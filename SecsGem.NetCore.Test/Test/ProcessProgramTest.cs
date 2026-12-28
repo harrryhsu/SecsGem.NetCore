@@ -61,5 +61,19 @@ namespace SecsGem.NetCore.Test.Test
             var ids = await _client.Function.S7F19CurrentProcessProgramDirRequest();
             Assert.That(ids.Count(), Is.EqualTo(0));
         }
+
+        [Test]
+        public async Task Inquiry_Does_Not_Create_A_Process_Program()
+        {
+            await _client.Function.S7F1ProcessProgramLoadInquire("TEST2", 4);
+            Assert.That(await _client.Function.S7F19CurrentProcessProgramDirRequest(), Is.EqualTo(new[] { "TEST1" }));
+
+            await _client.Function.S7F3ProcessProgramSend("TEST2", new byte[] { 1 });
+            Assert.That(await _client.Function.S7F19CurrentProcessProgramDirRequest(), Is.EqualTo(new[] { "TEST1", "TEST2" }));
+
+            // The permission is used up
+            await _client.Function.S7F17DeleteProcessProgramSend(new[] { "TEST2" });
+            Assert.That(await _client.Function.S7F3ProcessProgramSend("TEST2", new byte[] { 1 }), Is.EqualTo(SECS_RESPONSE.ACKC7.PPIDNotFound));
+        }
     }
 }

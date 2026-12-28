@@ -15,6 +15,12 @@ Requires .NET 8.
 - `S6F11EventReportSend` does nothing for a disabled collection event, set `Enabled = true` or let the host enable it with S2F37
 - Times (S2F18, S2F31, S5F9) are sent as `yyyy-MM-ddTHH:mm:ss.fffzzz`, the old format was longer than the 32 characters allowed
 - S1F3 is refused while offline like the other read functions
+- Values of status variables, data variables, equipment constants and command parameters are `object` and sent in the format of their type, e.g. `Value = 250` is I4, `250u` is U4, `25.5` is F8, `"250"` is text as before. The client returns them the same way
+- S2F15 converts to the type of the current `Value` or `Default` of the constant, so set one of them. Values that do not fit are rejected
+- `DataVariable.Id` is sent as U4 if it is a number, e.g. `"1000"`
+- `S5F1AlarmReportSend(id, false)` clears an alarm, see `Alarm.Active`. S5F5 reports if an alarm is set and not if it is enabled, `S5F5ListAlarmsRequest` sends S5F7 for that
+- S7F1 only grants the upload, the process program exists after S7F3
+- Text is sent as UTF-8, set `SecsGemOption.TextEncoding` if the other side uses something else
 - `Function.Select` and `Function.Deselect` are removed, select is automatic and secs4net does not support deselect
 - `TcpBufferSize` is now the socket receive buffer and defaults to 65536, remove an explicit 4096 since it makes large messages very slow on Linux
 - Messages with a device id other than `SecsGemOption.DeviceId` (default 0) are rejected with S9F1
@@ -210,7 +216,8 @@ All function's spec and naming are from [Hume software](http://www.hume.com/secs
     /// <summary>
     /// S5F1 Trigger alarm, message is only sent if kernel state is readable and alarm is enabled
     /// </summary>
-    Task<bool> S5F1AlarmReportSend(uint id, CancellationToken ct = default);
+    Task S5F1AlarmReportSend(uint id, CancellationToken ct = default);
+    Task S5F1AlarmReportSend(uint id, bool active, CancellationToken ct = default);
 
     /// <summary>
     /// S10F1 Send single line terminal display
@@ -262,6 +269,8 @@ Client interface is developed for testing purpose, but the actual usage is also 
         Target = new IPEndPoint(IPAddress.Parse(ip), port),
         // Device id, has to match the equipment
         DeviceId = 0,
+        // Encoding of text, applies to the whole process
+        TextEncoding = Encoding.UTF8,
         // Tcp receive buffer size, does not limit the message size
         TcpBufferSize = 65536,
         // Enable debug log through Logger 

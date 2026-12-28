@@ -87,5 +87,24 @@ namespace SecsGem.NetCore.Test.Test
             var reply = await _client.Function.Send(new SecsMessage(5, 3) { SecsItem = Item.L(Item.B(128), Item.U4(99)) });
             Assert.That(reply.SecsItem.FirstValue<byte>(), Is.Not.EqualTo(0));
         }
+
+        [Test]
+        public async Task Alarm_Set_And_Clear()
+        {
+            var received = new List<(bool Active, byte Code)>();
+            _client.OnEvent += (sender, evt) =>
+            {
+                if (evt is SecsGemAlarmEvent e) received.Add((e.Alarm.Active, e.Alarm.Code));
+                return Task.CompletedTask;
+            };
+            _alarm.Code = 4;
+
+            await _server.Function.S5F1AlarmReportSend(1);
+            Assert.That((await _client.Function.S5F5ListAlarmsRequest()).Single().Active, Is.True);
+            await _server.Function.S5F1AlarmReportSend(1, false);
+            Assert.That((await _client.Function.S5F5ListAlarmsRequest()).Single().Active, Is.False);
+
+            Assert.That(received, Is.EqualTo(new[] { (true, (byte)4), (false, (byte)4) }));
+        }
     }
 }

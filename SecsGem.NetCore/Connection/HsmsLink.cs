@@ -1,7 +1,6 @@
 using Microsoft.Extensions.Options;
 using Secs4Net;
 using SecsGem.NetCore.Error;
-using System.Text;
 
 namespace SecsGem.NetCore.Connection
 {
@@ -48,12 +47,6 @@ namespace SecsGem.NetCore.Connection
 
         public ushort DeviceId => _option.DeviceId;
 
-        static HsmsLink()
-        {
-            // secs4net defaults to 7 bit ASCII, which turns units like "°C" into "?C". UTF-8 is identical for plain ASCII.
-            Item.ASCIIEncoding = Encoding.UTF8;
-        }
-
         /// <exception cref="System.Net.Sockets.SocketException">Passive mode only, when the port can not be bound</exception>
         public HsmsLink(
             SecsGemOption option,
@@ -64,6 +57,10 @@ namespace SecsGem.NetCore.Connection
         )
         {
             _option = option;
+
+            // Process wide in secs4net, its default is 7 bit ASCII which turns "°C" into "?C"
+            Item.ASCIIEncoding = option.TextEncoding;
+
             _onState = onState;
             _onMessage = onMessage;
             _onError = onError;

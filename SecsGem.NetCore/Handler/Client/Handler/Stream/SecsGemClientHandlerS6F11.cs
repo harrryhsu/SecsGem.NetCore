@@ -28,7 +28,7 @@ namespace SecsGem.NetCore.Handler.Server
                             .Items
                             .Select(dv => new DataVariable
                             {
-                                Value = dv.ToText(),
+                                Value = dv.ToValue(),
                             })
                             .ToList()
                     })

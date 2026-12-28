@@ -29,9 +29,9 @@ namespace SecsGem.NetCore.Handler.Server
                 items.Select(x => L(
                     U4(x.Id),
                     A(x.Name),
-                    A(x.Min.ToString()),
-                    A(x.Max.ToString()),
-                    A(x.Default.ToString()),
+                    (x.Min ?? "").ToItem(),
+                    (x.Max ?? "").ToItem(),
+                    (x.Default ?? "").ToItem(),
                     A(x.Unit)
                 )).ToArray()
             ));

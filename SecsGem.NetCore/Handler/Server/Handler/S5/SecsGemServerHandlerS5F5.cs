@@ -25,7 +25,7 @@ namespace SecsGem.NetCore.Handler.Server
 
             await Context.ReplyAsync(L(
                 items.Select(x => L(
-                    B((byte)(x.Enabled ? 128 : 0)),
+                    B(x.Alcd),
                     U4(x.Id),
                     A(x.Description)
                 )).ToArray()

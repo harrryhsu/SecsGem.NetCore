@@ -10,7 +10,7 @@ namespace SecsGem.NetCore.Event.Server
 
         public Command Cmd;
 
-        public Dictionary<string, string> Params = new();
+        public Dictionary<string, object> Params = new();
 
         public SECS_RESPONSE.HCACK Return { get; set; } = SECS_RESPONSE.HCACK.Ok;
     }

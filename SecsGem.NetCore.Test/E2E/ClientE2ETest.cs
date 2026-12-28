@@ -39,7 +39,7 @@ namespace SecsGem.NetCore.Test.E2E
                     var values = ce.CollectionEvent.CollectionReports.SelectMany(x => x.DataVariables).Select(x => x.Value);
                     _received.Enqueue($"event {ce.CollectionEvent.Id} {string.Join(",", values)}");
                 }
-                if (evt is SecsGemAlarmEvent alarm) _received.Enqueue($"alarm {alarm.Alarm.Id} {alarm.Alarm.Description}");
+                if (evt is SecsGemAlarmEvent alarm) _received.Enqueue($"alarm {alarm.Alarm.Id} {alarm.Alarm.Active} {alarm.Alarm.Code} {alarm.Alarm.Description}");
                 return Task.CompletedTask;
             };
             await Connect();
@@ -95,7 +95,7 @@ namespace SecsGem.NetCore.Test.E2E
             Assert.That(names.Select(x => $"{x.Id} {x.Name}"), Is.EqualTo(new[] { "1 State", "300 Temperature" }));
 
             var values = await _client.Function.S1F3SelectedEquipmentStatusRequest(new uint[] { 1, 300 });
-            Assert.That(values, Is.EqualTo(new Dictionary<uint, string> { [1] = "IDLE", [300] = "250" }));
+            Assert.That(values, Is.EqualTo(new Dictionary<uint, object> { [1] = "IDLE", [300] = 250u }));
         }
 
         [Test]
@@ -103,7 +103,7 @@ namespace SecsGem.NetCore.Test.E2E
         {
             var info = (await _client.Function.S2F29EquipmentConstantNamelistRequest(new uint[] { 20 })).Single();
             Assert.That($"{info.Id} {info.Name} {info.Min} {info.Max} {info.Default} {info.Unit}", Is.EqualTo("20 Speed 0 500 50 rpm"));
-            Assert.That(await _client.Function.S2F13EquipmentConstantRequest(new uint[] { 20 }), Is.EqualTo(new Dictionary<uint, int> { [20] = 50 }));
+            Assert.That(await _client.Function.S2F13EquipmentConstantRequest(new uint[] { 20 }), Is.EqualTo(new Dictionary<uint, object> { [20] = 50u }));
         }
 
         [Test]
@@ -113,6 +113,15 @@ namespace SecsGem.NetCore.Test.E2E
             await _client.Function.S5F3EnableDisableAlarmSend(7, true);
             var alarms = await _client.Function.S5F7ListEnabledAlarmRequest();
             Assert.That(alarms.Select(x => $"{x.Id} {x.Description}"), Is.EqualTo(new[] { "7 Chamber too hot" }));
+        }
+
+        [Test]
+        public async Task Set_Equipment_Constant()
+        {
+            Task<SECS_RESPONSE.EAC> Set(object value) => _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = 20, Value = value } });
+            Assert.That(await Set(60u), Is.EqualTo(SECS_RESPONSE.EAC.Ok));
+            Assert.That(await Set(501u), Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
+            Assert.That((await _client.Function.S2F13EquipmentConstantRequest(new uint[] { 20 }))[20], Is.EqualTo(60));
         }
 
         [Test]
@@ -157,7 +166,9 @@ namespace SecsGem.NetCore.Test.E2E
             Assert.That((await _client.Function.S1F3SelectedEquipmentStatusRequest(new uint[] { 1 }))[1], Is.EqualTo("RUNNING"));
 
             await _equipment.Call("set_alarm", 7);
-            Assert.That(await Received(), Is.EqualTo("alarm 7 Chamber too hot"));
+            Assert.That(await Received(), Is.EqualTo("alarm 7 True 4 Chamber too hot"));
+            await _equipment.Call("clear_alarm", 7);
+            Assert.That(await Received(), Is.EqualTo("alarm 7 False 4 Chamber too hot"));
 
             await _client.Function.S1F15RequestOffLine();
             Assert.That(_client.State.Current, Is.EqualTo(GemClientStateModel.ControlOffLine));

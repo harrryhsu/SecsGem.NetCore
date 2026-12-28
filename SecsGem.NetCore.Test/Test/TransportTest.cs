@@ -312,5 +312,27 @@ namespace SecsGem.NetCore.Test.Test
             var reply = await Read();
             Assert.That(reply[2..4], Is.EqualTo(new byte[] { 9, 1 }));
         }
+
+        [TestCase(5, 5)]
+        [TestCase(2, 15)]
+        [TestCase(2, 41)]
+        [TestCase(1, 3)]
+        public async Task Deeply_Nested_List_Does_Not_Crash(byte s, byte f)
+        {
+            await Connect();
+            _server.Feature.EquipmentConstants.Add(new EquipmentConstant { Id = 1, Value = 1 });
+            var nested = Enumerable.Repeat(new byte[] { 0x01, 0x01 }, 200_000).SelectMany(x => x).Concat(new byte[] { 0x01, 0x00 });
+            byte[] body = (s, f) switch
+            {
+                (2, 15) => new byte[] { 0x01, 0x01, 0x01, 0x02, 0xB1, 0x04, 0, 0, 0, 1 }.Concat(nested).ToArray(),
+                (2, 41) => new byte[] { 0x01, 0x02, 0x41, 0x01, (byte)'A', 0x01, 0x01, 0x01, 0x02, 0x41, 0x01, (byte)'B' }.Concat(nested).ToArray(),
+                _ => nested.ToArray(),
+            };
+            await Write(Primary(s, f, 4, body));
+            Assert.That((await Read())[2..4], Is.EqualTo(new byte[] { 9, 7 }));
+
+            await Write(Primary(1, 1, 5));
+            Assert.That((await Read())[2..4], Is.EqualTo(new byte[] { 1, 2 }));
+        }
     }
 }

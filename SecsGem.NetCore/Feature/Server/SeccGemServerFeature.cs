@@ -18,6 +18,11 @@
 
         public List<ProcessProgram> ProcessPrograms { get; } = new();
 
+        /// <summary>
+        /// Granted with S7F1, not sent with S7F3 yet
+        /// </summary>
+        internal HashSet<string> GrantedProcessPrograms { get; } = new();
+
         public List<Terminal> Terminals { get; } = new();
 
         public GemServerDevice Device { get; } = new();

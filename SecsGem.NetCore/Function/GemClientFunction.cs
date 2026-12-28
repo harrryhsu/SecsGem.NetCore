@@ -105,7 +105,7 @@ namespace SecsGem.NetCore.Function
             return svs;
         }
 
-        public async Task<Dictionary<uint, string>> S1F3SelectedEquipmentStatusRequest(IEnumerable<uint> ids, CancellationToken ct = default)
+        public async Task<Dictionary<uint, object>> S1F3SelectedEquipmentStatusRequest(IEnumerable<uint> ids, CancellationToken ct = default)
         {
             // The reply has no id, so ask for the names first when everything is requested
             var requested = ids.ToList();
@@ -113,10 +113,10 @@ namespace SecsGem.NetCore.Function
 
             var msg = await _kernel.SendAsync(1, 3, L(requested.Select(x => U4(x)).ToArray()), ct);
 
-            Dictionary<uint, string> values = new();
+            Dictionary<uint, object> values = new();
             for (var i = 0; i < msg.SecsItem.Count; i++)
             {
-                values[requested[i]] = msg.SecsItem[i].ToText();
+                values[requested[i]] = msg.SecsItem[i].ToValue();
             }
 
             return values;
@@ -126,7 +126,7 @@ namespace SecsGem.NetCore.Function
         {
             if (ids == null) ids = Array.Empty<string>();
 
-            var msg = await _kernel.SendAsync(1, 21, L(ids.Select(x => A(x)).ToArray()), ct);
+            var msg = await _kernel.SendAsync(1, 21, L(ids.Select(x => x.ToVid()).ToArray()), ct);
 
             List<DataVariable> dvs = new();
             for (var i = 0; i < msg.SecsItem.Count; i++)
@@ -149,7 +149,7 @@ namespace SecsGem.NetCore.Function
             var msg = await _kernel.SendAsync(2, 15, L(
                 ecs.Select(ec => L(
                     U4(ec.Id),
-                    A(ec.Value.ToString())
+                    ec.Value.ToItem()
                 )).ToArray()
             ), ct);
 
@@ -169,9 +169,9 @@ namespace SecsGem.NetCore.Function
                 {
                     Id = msg.SecsItem[i][0].ToUInt(),
                     Name = msg.SecsItem[i][1].ToText(),
-                    Min = int.Parse(msg.SecsItem[i][2].ToText()),
-                    Max = int.Parse(msg.SecsItem[i][3].ToText()),
-                    Default = int.Parse(msg.SecsItem[i][4].ToText()),
+                    Min = msg.SecsItem[i][2].ToValue(),
+                    Max = msg.SecsItem[i][3].ToValue(),
+                    Default = msg.SecsItem[i][4].ToValue(),
                     Unit = msg.SecsItem[i][5].ToText(),
                 });
             }
@@ -179,7 +179,7 @@ namespace SecsGem.NetCore.Function
             return svs;
         }
 
-        public async Task<Dictionary<uint, int>> S2F13EquipmentConstantRequest(IEnumerable<uint> ids = null, CancellationToken ct = default)
+        public async Task<Dictionary<uint, object>> S2F13EquipmentConstantRequest(IEnumerable<uint> ids = null, CancellationToken ct = default)
         {
             // The reply has no id, so ask for the names first when everything is requested
             var requested = ids?.ToList() ?? new();
@@ -187,12 +187,12 @@ namespace SecsGem.NetCore.Function
 
             var msg = await _kernel.SendAsync(2, 13, L(requested.Select(x => U4(x)).ToArray()), ct);
 
-            Dictionary<uint, int> values = new();
+            Dictionary<uint, object> values = new();
             for (var i = 0; i < msg.SecsItem.Count; i++)
             {
                 // Unknown ids are returned as an empty list
                 if (msg.SecsItem[i].Format == SecsFormat.List) continue;
-                values[requested[i]] = int.Parse(msg.SecsItem[i].ToText());
+                values[requested[i]] = msg.SecsItem[i].ToValue();
             }
 
             return values;
@@ -237,7 +237,7 @@ namespace SecsGem.NetCore.Function
                             x => L(
                                 U4(x.Id),
                                 L(
-                                    x.DataVariables.Select(dv => A(dv.Id)).ToArray()
+                                    x.DataVariables.Select(dv => dv.Id.ToVid()).ToArray()
                                 )
                             )
                         )
@@ -342,14 +342,20 @@ namespace SecsGem.NetCore.Function
             return res;
         }
 
-        public async Task<SECS_RESPONSE.HCACK> S2F41HostCommandSend(string name, Dictionary<string, string> param, CancellationToken ct = default)
+        // CPVAL is the one value that can not be a float
+        private static Item ToParameter(object value)
+        {
+            return value is float or double ? A(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)) : value.ToItem();
+        }
+
+        public async Task<SECS_RESPONSE.HCACK> S2F41HostCommandSend(string name, Dictionary<string, object> param, CancellationToken ct = default)
         {
             var msg = await _kernel.SendAsync(2, 41, L(
                 A(name),
                 L(
                     param.Select(x => L(
                         A(x.Key),
-                        A(x.Value)
+                        ToParameter(x.Value)
                     )).ToArray()
                 )
             ), ct);
@@ -386,34 +392,34 @@ namespace SecsGem.NetCore.Function
             ), ct);
         }
 
+        /// <summary>
+        /// S5F5 List alarms, the reply does not tell which ones are enabled so S5F7 is sent as well
+        /// </summary>
         public async Task<IEnumerable<Alarm>> S5F5ListAlarmsRequest(IEnumerable<uint> ids = null, CancellationToken ct = default)
         {
             if (ids == null) ids = Array.Empty<uint>();
 
             var msg = await _kernel.SendAsync(5, 5, U4(ids.ToArray()), ct);
+            var enabled = (await S5F7ListEnabledAlarmRequest(ct)).Select(x => x.Id).ToHashSet();
 
-            var alarms = msg.SecsItem.Items.Select(x => new Alarm
-            {
-                Id = x[1].ToUInt(),
-                Enabled = x[0].FirstValue<byte>() >= 128,
-                Description = x[2].ToText(),
-            });
-
-            return alarms;
+            return ToAlarms(msg, x => enabled.Contains(x));
         }
 
         public async Task<IEnumerable<Alarm>> S5F7ListEnabledAlarmRequest(CancellationToken ct = default)
         {
-            var msg = await _kernel.SendAsync(5, 7, null, ct);
+            return ToAlarms(await _kernel.SendAsync(5, 7, null, ct), _ => true);
+        }
 
-            var alarms = msg.SecsItem.Items.Select(x => new Alarm
+        private static List<Alarm> ToAlarms(SecsMessage message, Func<uint, bool> isEnabled)
+        {
+            return message.SecsItem.Items.Select(x => new Alarm
             {
                 Id = x[1].ToUInt(),
-                Enabled = x[0].FirstValue<byte>() >= 128,
+                Enabled = isEnabled(x[1].ToUInt()),
+                Active = x[0].FirstValue<byte>() >= 128,
+                Code = (byte)(x[0].FirstValue<byte>() & 0x7F),
                 Description = x[2].ToText(),
-            });
-
-            return alarms;
+            }).ToList();
         }
 
         public async Task<SECS_RESPONSE.PPGNT> S7F1ProcessProgramLoadInquire(string id, uint length, CancellationToken ct = default)

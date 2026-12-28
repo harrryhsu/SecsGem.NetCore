@@ -32,7 +32,7 @@ namespace SecsGem.NetCore.Handler.Server
             });
 
             await Context.ReplyAsync(L(
-                items.Select(x => A(x.Value)).ToArray()
+                items.Select(x => x.Value.ToItem()).ToArray()
             ));
         }
     }

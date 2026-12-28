@@ -13,6 +13,7 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
+            var code = Context.Message.SecsItem[0].FirstValue<byte>();
             var id = Context.Message.SecsItem[1].ToUInt();
             var description = Context.Message.SecsItem[2].ToText();
 
@@ -22,7 +23,9 @@ namespace SecsGem.NetCore.Handler.Server
                 {
                     Description = description,
                     Id = id,
-                    Enabled = true
+                    Enabled = true,
+                    Active = code >= 128,
+                    Code = (byte)(code & 0x7F)
                 }
             });
 

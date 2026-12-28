@@ -1,4 +1,5 @@
 ﻿using System.Net;
+using System.Text;
 
 namespace SecsGem.NetCore
 {
@@ -13,6 +14,12 @@ namespace SecsGem.NetCore
         /// Device id, messages with a different device id are rejected with S9F1
         /// </summary>
         public ushort DeviceId { get; set; } = 0;
+
+        /// <summary>
+        /// Encoding of text items, use Encoding.Latin1 if the other side shows "Â°C" instead of "°C".
+        /// Applies to the whole process, the last created connection wins.
+        /// </summary>
+        public Encoding TextEncoding { get; set; } = Encoding.UTF8;
 
         /// <summary>
         /// Socket receive buffer size, does not limit the message size but small values make large messages very slow on Linux

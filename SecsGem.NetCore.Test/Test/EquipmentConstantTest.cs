@@ -105,7 +105,7 @@ namespace SecsGem.NetCore.Test.Test
             _server.Feature.EquipmentConstants.Add(new EquipmentConstant { Id = 7, Value = 70 });
 
             var values = await _client.Function.S2F13EquipmentConstantRequest();
-            Assert.That(values, Is.EqualTo(new Dictionary<uint, int> { [EC.Id] = EC.Value, [7] = 70 }));
+            Assert.That(values, Is.EqualTo(new Dictionary<uint, object> { [EC.Id] = EC.Value, [7] = 70 }));
         }
 
         [Test]
@@ -119,7 +119,7 @@ namespace SecsGem.NetCore.Test.Test
             };
 
             var values = await _client.Function.S2F13EquipmentConstantRequest(new uint[] { 99, EC.Id });
-            Assert.That(values, Is.EqualTo(new Dictionary<uint, int> { [EC.Id] = EC.Value }));
+            Assert.That(values, Is.EqualTo(new Dictionary<uint, object> { [EC.Id] = EC.Value }));
             Assert.That(nullSeen, Is.False);
         }
 
@@ -135,6 +135,32 @@ namespace SecsGem.NetCore.Test.Test
 
             Assert.That(ack, Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreConstantDoNotExist));
             Assert.That(EC.Value, Is.EqualTo(before));
+        }
+
+        [Test]
+        public async Task Constant_Keeps_Its_Type()
+        {
+            var ratio = new EquipmentConstant { Id = 2, Name = "Ratio", Value = 0.5, Min = 0, Max = 1.5 };
+            var recipe = new EquipmentConstant { Id = 3, Name = "Recipe", Value = "A" };
+            _server.Feature.EquipmentConstants.AddRange(new[] { ratio, recipe });
+
+            Task<SECS_RESPONSE.EAC> Set(uint id, object value) => _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = id, Value = value } });
+
+            // The host may send another format, the constant keeps its own
+            Assert.That(await Set(2, "1.25"), Is.EqualTo(SECS_RESPONSE.EAC.Ok));
+            Assert.That(ratio.Value, Is.EqualTo(1.25).And.TypeOf<double>());
+            Assert.That(await Set(1, 60L), Is.EqualTo(SECS_RESPONSE.EAC.Ok));
+            Assert.That(EC.Value, Is.EqualTo(60).And.TypeOf<int>());
+            Assert.That(await Set(3, "B"), Is.EqualTo(SECS_RESPONSE.EAC.Ok));
+
+            Assert.That(await Set(2, 1.6), Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
+            Assert.That(await Set(2, double.NaN), Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
+            Assert.That(await Set(1, 60.5), Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
+            Assert.That(await Set(1, "many"), Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
+            Assert.That(await Set(1, new[] { 1, 2 }), Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
+            Assert.That(await Set(1, null), Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
+
+            Assert.That(await _client.Function.S2F13EquipmentConstantRequest(), Is.EqualTo(new Dictionary<uint, object> { [1] = 60, [2] = 1.25, [3] = "B" }));
         }
     }
 }

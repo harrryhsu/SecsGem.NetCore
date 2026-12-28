@@ -101,6 +101,7 @@ namespace SecsGem.NetCore
                             break;
 
                         case HsmsLinkState.Closed:
+                            Feature.GrantedProcessPrograms.Clear();
                             if (!State.IsExact(GemServerStateModel.Disconnected))
                             {
                                 await State.TriggerAsync(GemServerStateTrigger.Disconnect, true);

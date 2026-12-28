@@ -30,7 +30,7 @@ namespace SecsGem.NetCore.Handler.Server
                             U4(x.Id),
                             L(
                                 x.DataVariables
-                                .Select(x => A(x.Value))
+                                .Select(x => x.Value.ToItem())
                                 .ToArray()
                         )
                     )).ToArray()

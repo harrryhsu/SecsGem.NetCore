@@ -6,6 +6,21 @@
 
         public string Description { get; set; }
 
+        /// <summary>
+        /// If the host wants to be notified
+        /// </summary>
         public bool Enabled { get; set; }
+
+        /// <summary>
+        /// True while the alarm is set, false once it is cleared
+        /// </summary>
+        public bool Active { get; set; }
+
+        /// <summary>
+        /// Category of ALCD, 0 to 127
+        /// </summary>
+        public byte Code { get; set; }
+
+        internal byte Alcd => (byte)((Active ? 0x80 : 0) | (Code & 0x7F));
     }
 }

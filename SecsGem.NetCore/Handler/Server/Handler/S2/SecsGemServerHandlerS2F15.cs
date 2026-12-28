@@ -14,16 +14,10 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            List<(EquipmentConstant Constant, int Value)> changes = new();
+            List<(EquipmentConstant Constant, object Value)> changes = new();
             foreach (var item in Context.Message.SecsItem.Items)
             {
                 var id = item[0].ToUInt();
-                if (!int.TryParse(item[1].ToText(), out var intVal))
-                {
-                    await Context.ReplyAsync(B((byte)SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
-                    return;
-                }
-
                 var ec = Context.Kernel.Feature.EquipmentConstants.FirstOrDefault(x => x.Id == id);
                 if (ec == null)
                 {
@@ -31,13 +25,13 @@ namespace SecsGem.NetCore.Handler.Server
                     return;
                 }
 
-                if (intVal > ec.Max || intVal < ec.Min)
+                if (!ItemHelper.TryConvert(item[1].ToValue(), ec.Value ?? ec.Default, out var value) || !ItemHelper.IsInRange(value, ec.Min, ec.Max))
                 {
                     await Context.ReplyAsync(B((byte)SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
                     return;
                 }
 
-                changes.Add((ec, intVal));
+                changes.Add((ec, value));
             }
 
             // Only applied once every item is valid

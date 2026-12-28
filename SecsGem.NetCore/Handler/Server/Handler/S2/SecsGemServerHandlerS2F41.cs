@@ -14,7 +14,7 @@ namespace SecsGem.NetCore.Handler.Server
         public override async Task Execute()
         {
             var cmd = Context.Message.SecsItem[0].ToText();
-            var param = Context.Message.SecsItem[1].Items.ToDictionary(x => x[0].ToText(), x => x[1].ToText());
+            var param = Context.Message.SecsItem[1].Items.ToDictionary(x => x[0].ToText(), x => x[1].ToValue());
             var existing = Context.Kernel.Feature.Commands.FirstOrDefault(x => x.Name == cmd);
             SECS_RESPONSE.HCACK ret;
 

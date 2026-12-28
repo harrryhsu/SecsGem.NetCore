@@ -8,19 +8,140 @@ namespace SecsGem.NetCore.Helper
     /// </summary>
     internal static class ItemHelper
     {
+        private const int MaxDepth = 32;
+
         /// <summary>
         /// Id in any integer format
         /// </summary>
-        public static uint ToUInt(this Item item) => item.ToUInts().First();
+        public static uint ToUInt(this Item item) => Convert.ToUInt32(item.Numbers().Single());
 
         /// <summary>
-        /// Ids as an array or as a list
+        /// Ids as an array or as a flat list
         /// </summary>
         public static uint[] ToUInts(this Item item)
         {
             return item.Format == SecsFormat.List
                 ? item.Items.Select(ToUInt).ToArray()
                 : item.Numbers().Select(x => Convert.ToUInt32(x)).ToArray();
+        }
+
+        /// <summary>
+        /// Value to item, see the Value property of StatusVariable for the formats
+        /// </summary>
+        public static Item ToItem(this object value)
+        {
+            return value switch
+            {
+                null => Item.L(),
+                Item x => x,
+                string x => Item.A(x),
+                bool x => Item.Boolean(x),
+                byte x => Item.U1(x),
+                ushort x => Item.U2(x),
+                uint x => Item.U4(x),
+                ulong x => Item.U8(x),
+                sbyte x => Item.I1(x),
+                short x => Item.I2(x),
+                int x => Item.I4(x),
+                long x => Item.I8(x),
+                float x => Item.F4(x),
+                double x => Item.F8(x),
+                // The runtime treats signed and unsigned arrays as the same type, so compare exactly
+                Array x when x.GetType() == typeof(bool[]) => Item.Boolean((bool[])x),
+                Array x when x.GetType() == typeof(byte[]) => Item.B((byte[])x),
+                Array x when x.GetType() == typeof(ushort[]) => Item.U2((ushort[])x),
+                Array x when x.GetType() == typeof(uint[]) => Item.U4((uint[])x),
+                Array x when x.GetType() == typeof(ulong[]) => Item.U8((ulong[])x),
+                Array x when x.GetType() == typeof(sbyte[]) => Item.I1((sbyte[])x),
+                Array x when x.GetType() == typeof(short[]) => Item.I2((short[])x),
+                Array x when x.GetType() == typeof(int[]) => Item.I4((int[])x),
+                Array x when x.GetType() == typeof(long[]) => Item.I8((long[])x),
+                Array x when x.GetType() == typeof(float[]) => Item.F4((float[])x),
+                Array x when x.GetType() == typeof(double[]) => Item.F8((double[])x),
+                System.Collections.IEnumerable x => Item.L(x.Cast<object>().Select(ToItem).ToArray()),
+                _ => Item.A(Convert.ToString(value, CultureInfo.InvariantCulture))
+            };
+        }
+
+        /// <summary>
+        /// Item to value: a single element as itself, several as an array, a list as object[], an empty list as null
+        /// </summary>
+        public static object ToValue(this Item item) => item.ToValue(0);
+
+        private static object ToValue(this Item item, int depth)
+        {
+            // Comes from the network, a stack overflow can not be caught
+            if (depth > MaxDepth) throw new FormatException("Too many nested lists");
+
+            return item.Format switch
+            {
+                SecsFormat.List => item.Count == 0 ? null : item.Items.Select(x => x.ToValue(depth + 1)).ToArray(),
+                SecsFormat.ASCII or SecsFormat.JIS8 => item.GetString(),
+                SecsFormat.Boolean => Elements<bool>(item),
+                SecsFormat.Binary or SecsFormat.U1 => Elements<byte>(item),
+                SecsFormat.U2 => Elements<ushort>(item),
+                SecsFormat.U4 => Elements<uint>(item),
+                SecsFormat.U8 => Elements<ulong>(item),
+                SecsFormat.I1 => Elements<sbyte>(item),
+                SecsFormat.I2 => Elements<short>(item),
+                SecsFormat.I4 => Elements<int>(item),
+                SecsFormat.I8 => Elements<long>(item),
+                SecsFormat.F4 => Elements<float>(item),
+                SecsFormat.F8 => Elements<double>(item),
+                _ => throw new NotSupportedException($"{item.Format} is not supported")
+            };
+        }
+
+        private static object Elements<T>(Item item) where T : unmanaged, IEquatable<T>
+        {
+            var values = item.GetMemory<T>().ToArray();
+            return values.Length == 1 ? values[0] : values;
+        }
+
+        /// <summary>
+        /// Variable id, numbers are sent as such since hosts usually do not use text ids
+        /// </summary>
+        public static Item ToVid(this string id)
+        {
+            return uint.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number.ToString(CultureInfo.InvariantCulture) == id
+                ? Item.U4(number)
+                : Item.A(id);
+        }
+
+        /// <summary>
+        /// Convert a received value to the type of the current one
+        /// </summary>
+        /// <returns>False if it does not fit without changing the value</returns>
+        public static bool TryConvert(object value, object current, out object result)
+        {
+            result = value;
+            if (current == null || current.GetType() == value?.GetType()) return true;
+            if (current is not IConvertible || value is not IConvertible) return false;
+
+            try
+            {
+                result = Convert.ChangeType(value, current.GetType(), CultureInfo.InvariantCulture);
+                // 1.5 to int would be rounded
+                return value is string || current is string or bool or float or double
+                    || Convert.ToDecimal(result) == Convert.ToDecimal(value);
+            }
+            catch (Exception ex) when (ex is FormatException or OverflowException or InvalidCastException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Limits only apply to numbers
+        /// </summary>
+        public static bool IsInRange(object value, object min, object max)
+        {
+            if (value is string or bool or not IConvertible) return true;
+
+            var number = Convert.ToDouble(value, CultureInfo.InvariantCulture);
+            return !double.IsNaN(number)
+                && (min == null || number >= Convert.ToDouble(min, CultureInfo.InvariantCulture))
+                && (max == null || number <= Convert.ToDouble(max, CultureInfo.InvariantCulture));
         }
 
         /// <summary>
@@ -42,9 +163,12 @@ namespace SecsGem.NetCore.Helper
         /// </summary>
         public static byte[] ToBytes(this Item item)
         {
-            return item.Format == SecsFormat.ASCII
-                ? Item.ASCIIEncoding.GetBytes(item.GetString())
-                : item.GetMemory<byte>().ToArray();
+            if (item.Format != SecsFormat.ASCII) return item.GetMemory<byte>().ToArray();
+
+            // Better refused than stored damaged, the original bytes are already lost here
+            var text = item.GetString();
+            if (text.Contains('\uFFFD')) throw new NotSupportedException("Body is not valid in SecsGemOption.TextEncoding");
+            return Item.ASCIIEncoding.GetBytes(text);
         }
 
         /// <summary>

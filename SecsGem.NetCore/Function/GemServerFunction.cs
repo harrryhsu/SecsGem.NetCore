@@ -51,20 +51,32 @@ namespace SecsGem.NetCore.Function
         }
 
         /// <summary>
-        /// S5F1 Trigger alarm, message is only sent if kernel state is readable and alarm is enabled
+        /// S5F1 Set alarm, message is only sent if kernel state is readable and alarm is enabled
         /// </summary>
         /// <exception cref="SecsGemInvalidOperationException"></exception>
         /// <exception cref="SecsGemConnectionException"></exception>
         /// <exception cref="SecsGemTransactionException"></exception>
-        public async Task S5F1AlarmReportSend(uint id, CancellationToken ct = default)
+        public Task S5F1AlarmReportSend(uint id, CancellationToken ct = default)
+        {
+            return S5F1AlarmReportSend(id, true, ct);
+        }
+
+        /// <summary>
+        /// S5F1 Set or clear alarm, message is only sent if kernel state is readable and alarm is enabled
+        /// </summary>
+        /// <exception cref="SecsGemInvalidOperationException"></exception>
+        /// <exception cref="SecsGemConnectionException"></exception>
+        /// <exception cref="SecsGemTransactionException"></exception>
+        public async Task S5F1AlarmReportSend(uint id, bool active, CancellationToken ct = default)
         {
             var alarm = _kernel.Feature.Alarms.FirstOrDefault(x => x.Id == id);
             if (alarm == null) throw new SecsGemException("Id not found");
+            alarm.Active = active;
             if (!_kernel.State.IsReadable) throw new SecsGemInvalidOperationException();
             if (!alarm.Enabled) return;
 
             await _kernel.SendAsync(5, 1, L(
-                B(128),
+                B(alarm.Alcd),
                 U4(alarm.Id),
                 A(alarm.Description)
             ), ct);
@@ -118,7 +130,7 @@ namespace SecsGem.NetCore.Function
                             U4(x.Id),
                             L(
                                 x.DataVariables
-                                    .Select(x => A(x.Value))
+                                    .Select(x => x.Value.ToItem())
                                     .ToArray()
                             )
                         )).ToArray()

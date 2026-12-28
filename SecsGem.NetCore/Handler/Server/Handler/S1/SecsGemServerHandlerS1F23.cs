@@ -32,7 +32,7 @@ namespace SecsGem.NetCore.Handler.Server
                     L(
                         x.CollectionReports
                             .SelectMany(x => x.DataVariables)
-                            .Select(x => A(x.Id))
+                            .Select(x => x.Id.ToVid())
                             .ToArray()
                     )
                 )).ToArray()

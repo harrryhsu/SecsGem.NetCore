@@ -78,5 +78,17 @@ namespace SecsGem.NetCore.Test.Test
             var values = await _client.Function.S1F3SelectedEquipmentStatusRequest(Array.Empty<uint>());
             Assert.That(values.Keys, Is.EqualTo(new uint[] { SV.Id }));
         }
+
+        [Test]
+        public async Task Value_Arrives_With_Its_Type()
+        {
+            foreach (var value in new object[] { 250u, -1.5, true, "text", new[] { 1, 2 }, null })
+            {
+                SV.Value = value;
+                var received = (await _client.Function.S1F3SelectedEquipmentStatusRequest(new[] { SV.Id }))[SV.Id];
+                Assert.That(received, Is.EqualTo(value));
+                Assert.That(received?.GetType(), Is.EqualTo(value?.GetType()));
+            }
+        }
     }
 }
