@@ -66,6 +66,7 @@ namespace SecsGem.NetCore.Handler.Common
                 {
                     var instance = (SecsGemStreamHandler<TKernel>)Activator.CreateInstance(handler.HandlerType);
                     instance.Context = context;
+                    context.BeforeReply = () => OnHandled(context.Kernel, handler.FunctionType);
                     await instance.Execute();
                     if (context.Later == null) Finish(context, handler);
                 }
@@ -73,7 +74,17 @@ namespace SecsGem.NetCore.Handler.Common
             // Failed after ReplyLater, that is already answered
             if (context.Later == null || context.HasReplied) return;
 
-            await _later.WaitAsync();
+            if (!_later.Wait(0))
+            {
+                await _later.WaitAsync();
+                // The operator may have taken control meanwhile
+                if (handler != null && !IsAllowed(context.Kernel, handler.FunctionType))
+                {
+                    _later.Release();
+                    await Answer(context, context.AbortAsync);
+                    return;
+                }
+            }
             // Queued here to keep the order of the messages, but nobody waits for it here
             _ = context.Turn == null ? RunLater(context, handler) : context.Turn.ExecuteAsync(() => RunLater(context, handler));
         }
@@ -85,9 +96,12 @@ namespace SecsGem.NetCore.Handler.Common
         {
             try
             {
+                // Nobody waits for it anymore, and a new session must not be surprised by it
+                if (context.IsClosed) return;
+
                 await Answer(context, async () =>
                 {
-                    // The operator may have taken control while it was waiting for its turn
+                    // Same as in Handle, it was waiting for its turn
                     if (context.Turn != null && !IsAllowed(context.Kernel, handler.FunctionType))
                     {
                         await context.AbortAsync();
@@ -131,6 +145,7 @@ namespace SecsGem.NetCore.Handler.Common
 
         private void Finish(SecsGemRequestContext<TKernel> context, SecsGemStreamHandlerCache handler)
         {
+            // Again, a handler may change something after its reply
             if (handler != null) OnHandled(context.Kernel, handler.FunctionType);
             if (!context.HasReplied) throw new SecsGemException($"{handler?.HandlerType} does not reply to the message");
         }

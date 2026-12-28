@@ -446,6 +446,24 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(_applied, Is.EqualTo(new[] { "2=70" }));
         }
 
+        /// <summary>
+        /// The equipment may lose power right after the reply
+        /// </summary>
+        [Test]
+        public async Task Settings_Are_Stored_Before_The_Reply()
+        {
+            using var storage = new Storage.SqliteStorage(_path);
+            for (var i = 0; i < 50; i++)
+            {
+                await _client.Function.S5F3EnableDisableAlarmSend(7, i % 2 == 0);
+                Assert.That(Read(storage, "alarms")[0][1].FirstValue<bool>(), Is.EqualTo(i % 2 == 0));
+                await _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = 2, Value = i } });
+                Assert.That(Read(storage, "constants")[0][1].FirstValue<int>(), Is.EqualTo(i));
+            }
+
+            static Item Read(Storage.SqliteStorage storage, string key) => NetCore.Helper.ItemHelper.Decode(storage.Get(key));
+        }
+
         [Test]
         public async Task Refused_Constants_Are_Not_Stored()
         {

@@ -5,6 +5,7 @@ using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Handler.Common;
 using SecsGem.NetCore.Handler.Server;
 using SecsGem.NetCore.State.Client;
+using SecsGem.NetCore.State.Server;
 using SecsGem.NetCore.Test.Helper;
 using System.Net;
 using System.Net.Sockets;
@@ -289,6 +290,112 @@ namespace SecsGem.NetCore.Test.Test
             _server.Equipment = new FakeEquipment { OnUnknown = x => new SecsMessage(11, 2, false) };
             var replies = await Task.WhenAll(Enumerable.Range(0, 300).Select(_ => _client.Function.Send(new SecsMessage(11, 1))));
             Assert.That(replies.Select(x => x.F), Is.All.EqualTo(2));
+        }
+
+        /// <summary>
+        /// The message line is full, the command waits behind it
+        /// </summary>
+        [Test]
+        public async Task Waiting_Command_Does_Not_Start_After_The_Operator_Took_Control()
+        {
+            using var release = new ManualResetEventSlim();
+            var started = 0;
+            var commands = 0;
+            ThreadPool.GetMinThreads(out var workers, out var io);
+            ThreadPool.SetMinThreads(150, io);
+            try
+            {
+                _server.Equipment = new FakeEquipment
+                {
+                    OnUnknown = _ =>
+                    {
+                        Interlocked.Increment(ref started);
+                        release.Wait(5000);
+                        return null;
+                    },
+                    OnCommand = _ =>
+                    {
+                        commands++;
+                        return SECS_RESPONSE.HCACK.Ok;
+                    }
+                };
+                for (var i = 0; i < 100; i++) await _client.Function.Send(new SecsMessage(11, 1, false));
+                for (var i = 0; i < 100 && started < 100; i++) await Task.Delay(20);
+                Assert.That(started, Is.EqualTo(100));
+
+                var command = _client.Function.S2F41HostCommandSend("START", new());
+                await Task.Delay(100);
+                Assert.That(command.IsCompleted, Is.False);
+                await _server.Function.GoOffline();
+                release.Set();
+                var ex = await AssertEx.ThrowAsync<SecsGemTransactionException>(() => command);
+                Assert.That(ex.SecsMessage.F, Is.EqualTo(0));
+                Assert.That(commands, Is.EqualTo(0));
+            }
+            finally
+            {
+                release.Set();
+                ThreadPool.SetMinThreads(workers, io);
+            }
+        }
+
+        [Test]
+        public async Task Waiting_Change_Of_A_Closed_Connection_Is_Dropped()
+        {
+            using var first = new ManualResetEventSlim();
+            using var entered = new ManualResetEventSlim();
+            var applied = new List<object>();
+            _server.Equipment = new FakeEquipment
+            {
+                OnConstants = x =>
+                {
+                    applied.Add(x[0].Value);
+                    entered.Set();
+                    first.Wait(5000);
+                    return SECS_RESPONSE.EAC.Ok;
+                }
+            };
+            EquipmentConstant[] Speed(int value) => new[] { new EquipmentConstant { Id = 2, Value = value } };
+
+            var lost = new[] { _client.Function.S2F15NewEquipmentConstantSend(Speed(60)) }.ToList();
+            Assert.That(entered.Wait(3000));
+            lost.Add(_client.Function.S2F15NewEquipmentConstantSend(Speed(70)));
+            await _client.Function.S1F3SelectedEquipmentStatusRequest(new SecsId[] { 1 });
+            await _client.DisposeAsync();
+            foreach (var x in lost) await AssertEx.ThrowAsync<SecsGemConnectionException>(() => x);
+            await _server.State.WaitForState(GemServerStateModel.Disconnected, 3000);
+
+            // A new session is online before it is its turn
+            _client = new(new SecsGemOption { Target = Target, ActiveConnect = true, T3 = 5000 });
+            await _client.ConnectAsync();
+            await _client.State.WaitForState(GemClientStateModel.ControlOffLine, 3000);
+            await _client.Function.S1F17RequestOnline();
+            var next = _client.Function.S2F15NewEquipmentConstantSend(Speed(80));
+            first.Set();
+            Assert.That(await next, Is.EqualTo(SECS_RESPONSE.EAC.Ok));
+            Assert.That(applied, Is.EqualTo(new object[] { 60, 80 }));
+        }
+
+        [Test]
+        public async Task Too_Many_Running_Commands_Are_Refused()
+        {
+            using var finish = new ManualResetEventSlim();
+            _server._option.CommandReplyTimeout = 50;
+            _server.Equipment = new FakeEquipment
+            {
+                OnCommand = x =>
+                {
+                    if (x.Command.Name == "START") finish.Wait(10000);
+                    return SECS_RESPONSE.HCACK.Ok;
+                }
+            };
+            Task<SECS_RESPONSE.HCACK> Send(string name) => _client.Function.S2F41HostCommandSend(name, new());
+
+            for (var i = 0; i < 20; i++) Assert.That(await Send("START"), Is.EqualTo(SECS_RESPONSE.HCACK.AsyncCompletion));
+            Assert.That(await Send("STOP"), Is.EqualTo(SECS_RESPONSE.HCACK.CannotDoNow));
+            finish.Set();
+            await Task.Delay(300);
+            Assert.That(await Send("STOP"), Is.EqualTo(SECS_RESPONSE.HCACK.Ok));
         }
     }
 }

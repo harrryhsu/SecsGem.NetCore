@@ -53,6 +53,8 @@ namespace SecsGem.NetCore.Connection
         /// </summary>
         public Task Connected => _connected.Task;
 
+        public bool IsClosed => _disposed != 0;
+
         public ushort DeviceId => _option.DeviceId;
 
         /// <exception cref="System.Net.Sockets.SocketException">Passive mode only, when the port can not be bound</exception>

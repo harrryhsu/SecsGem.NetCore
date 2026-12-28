@@ -34,8 +34,24 @@ namespace SecsGem.NetCore.Handler.Server
             var request = new CommandRequest { Command = command, Params = values, Target = target };
             context.ReplyLater(async () =>
             {
+                if (!kernel.Commands.Wait(0))
+                {
+                    await Reply(SECS_RESPONSE.HCACK.CannotDoNow);
+                    return;
+                }
+
                 // On another thread, the equipment may block instead of await
-                var running = Task.Run(() => kernel.CallAsync(x => x.ExecuteCommand(request), SECS_RESPONSE.HCACK.CannotDoNow));
+                var running = Task.Run(async () =>
+                {
+                    try
+                    {
+                        return await kernel.CallAsync(x => x.ExecuteCommand(request), SECS_RESPONSE.HCACK.CannotDoNow);
+                    }
+                    finally
+                    {
+                        kernel.Commands.Release();
+                    }
+                });
                 using var answered = new CancellationTokenSource();
                 if (await Task.WhenAny(running, Task.Delay(kernel._option.CommandReplyTimeout, answered.Token)) == running)
                 {

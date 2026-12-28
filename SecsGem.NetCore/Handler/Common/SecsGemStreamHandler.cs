@@ -24,6 +24,13 @@ namespace SecsGem.NetCore.Handler.Common
 
         public bool HasReplied { get; private set; }
 
+        /// <summary>
+        /// Saves what the message changed, the other side relies on it once it has the reply
+        /// </summary>
+        internal Action BeforeReply { get; set; }
+
+        internal bool IsClosed => _link.IsClosed;
+
         internal Func<Task> Later { get; private set; }
 
         /// <summary>
@@ -71,6 +78,8 @@ namespace SecsGem.NetCore.Handler.Common
         internal async Task ReplyAsync(SecsMessage reply)
         {
             if (HasReplied) throw new InvalidOperationException($"Replied has already been set: {Message}");
+
+            BeforeReply?.Invoke();
 
             // Nothing goes on the wire if the sender did not ask for a reply
             if (Message.ReplyExpected)

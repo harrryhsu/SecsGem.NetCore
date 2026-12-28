@@ -189,7 +189,8 @@ Other messages are handled while a method runs, so a slow one does not block the
 
 | Method | At the same time |
 | --- | --- |
-| `ExecuteCommand`, `ReadVariables`, `UnknownMessage`, `Error` | Several calls, so STOP arrives while START is running |
+| `ExecuteCommand` | Up to 20 calls, so STOP arrives while START is running. More are refused with CannotDoNow |
+| `ReadVariables`, `UnknownMessage`, `Error` | Several calls |
 | `ApplyConstants`, `ChangeProcessProgram`, `DisplayText`, `SetTime` | One call each, in the order of the messages |
 | `StateChanged` | One call, messages wait until it returns |
 

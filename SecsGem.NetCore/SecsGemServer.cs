@@ -58,6 +58,11 @@ namespace SecsGem.NetCore
         internal AsyncExecutionLock ClockTurn { get; } = new();
 
         /// <summary>
+        /// Commands that are running, also those the host was told finish later. More are refused.
+        /// </summary>
+        internal SemaphoreSlim Commands { get; } = new(20);
+
+        /// <summary>
         /// Cancelled when the server stops
         /// </summary>
         internal CancellationToken Stopping { get; }
