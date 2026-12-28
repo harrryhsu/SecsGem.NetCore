@@ -24,6 +24,8 @@ namespace SecsGem.NetCore.Storage
 
         private bool _transmitting;
 
+        private long _bytes;
+
         public bool Active { get; private set; }
 
         public uint Count { get; private set; }
@@ -43,6 +45,7 @@ namespace SecsGem.NetCore.Storage
         {
             _storage = storage;
             Count = Total = (uint)storage.CountSpool();
+            _bytes = storage.GetSpoolBytes();
             Active = Count > 0;
             StartTime = storage.GetSpoolStart() ?? "";
         }
@@ -79,6 +82,7 @@ namespace SecsGem.NetCore.Storage
                 if (Active || _storage == null || _selected.Count == 0 || _kernel._option.SpoolMax <= 0) return;
                 Active = true;
                 Count = Total = 0;
+                _bytes = 0;
                 StartTime = DateTime.Now.ToSecsTime();
                 FullTime = "";
             }
@@ -93,14 +97,18 @@ namespace SecsGem.NetCore.Storage
                 if (!Active || !_selected.TryGetValue(message.S, out var functions) || (functions.Length > 0 && !functions.Contains(message.F))) return false;
 
                 Total++;
-                if (Count >= _kernel._option.SpoolMax)
+                var body = message.SecsItem?.Encode();
+                var size = body?.Length ?? 0;
+                while (Count >= _kernel._option.SpoolMax || _bytes + size > _kernel._option.SpoolMaxBytes)
                 {
                     if (FullTime == "") FullTime = DateTime.Now.ToSecsTime();
-                    if (!_kernel._option.SpoolOverwrite) return true;
-                    Count -= (uint)_storage.RemoveSpool(_storage.PeekSpool()?.Id ?? 0);
+                    if (!_kernel._option.SpoolOverwrite || size > _kernel._option.SpoolMaxBytes) return true;
+                    if (_storage.PeekSpool() is not SpooledMessage oldest) return true;
+                    Remove(oldest);
                 }
-                _storage.AddSpool(DateTime.Now.ToSecsTime(), message.S, message.F, message.ReplyExpected, message.SecsItem?.Encode());
+                _storage.AddSpool(DateTime.Now.ToSecsTime(), message.S, message.F, message.ReplyExpected, body);
                 Count++;
+                _bytes += size;
                 return true;
             }
         }
@@ -156,7 +164,7 @@ namespace SecsGem.NetCore.Storage
                         // The host has it but does not like it, sending it again would block the ones behind it
                     }
 
-                    lock (_lock) Count -= (uint)_storage.RemoveSpool(message.Id);
+                    lock (_lock) Remove(message);
                 }
             }
             catch (SecsGemException)
@@ -169,10 +177,19 @@ namespace SecsGem.NetCore.Storage
             }
         }
 
+        private void Remove(SpooledMessage message)
+        {
+            // May already be overwritten
+            if (_storage.RemoveSpool(message.Id) == 0) return;
+            Count--;
+            _bytes -= message.Body?.Length ?? 0;
+        }
+
         private void Deactivate()
         {
             Active = false;
             Count = 0;
+            _bytes = 0;
             _kernel.Function.Raise(GemEvent.SpoolingDeactivated);
         }
     }

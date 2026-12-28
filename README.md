@@ -230,7 +230,7 @@ With `SecsGemOption.StoragePath` reports, links, enabled events and alarms, equi
 
 ### Spooling
 
-If the host turned it on with S2F43, `S5F1`, `S5F9`, `S6F1` and `S6F11` are kept while the connection is lost instead of throwing, until the host asks for them with S6F23. `SpoolMax` and `SpoolOverwrite` set the limit.
+If the host turned it on with S2F43, `S5F1`, `S5F9`, `S6F1` and `S6F11` are kept while the connection is lost instead of throwing, until the host asks for them with S6F23. `SpoolMax`, `SpoolMaxBytes` and `SpoolOverwrite` set the limit.
 
 SecsGem.Function provides active methods that you can use to send event to host, the method will throw if there is a tcp error or invalid state.
 
@@ -278,7 +278,8 @@ All function's spec and naming are from [Hume software](http://www.hume.com/secs
     public Task<bool> GoOnlineLocal();
 
     /// <summary>
-    /// The operator takes the equipment offline, the host can not bring it online again
+    /// The operator takes the equipment offline, the host can not bring it online again, not even with a new connection.
+    /// Not kept if the process stops, InitialControlState decides then
     /// </summary>
     public Task<bool> GoOffline();
 

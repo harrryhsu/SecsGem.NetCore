@@ -16,7 +16,7 @@ namespace SecsGem.NetCore.Handler.Server
             {
                 res = 2; // Already online
             }
-            else if (!Context.Kernel.State.IsExact(GemServerStateModel.ControlOffLine))
+            else if (Context.Kernel.State.OperatorOffline || !Context.Kernel.State.IsExact(GemServerStateModel.ControlOffLine))
             {
                 res = 1; // The operator took it offline
             }

@@ -185,6 +185,30 @@ namespace SecsGem.NetCore.Test.Test
             await _server.State.WaitForState(state, 3000);
         }
 
+        [TestCase(true, GemServerStateModel.ControlOffLine)]
+        [TestCase(true, GemServerStateModel.ControlOnlineRemote)]
+        [TestCase(false, GemServerStateModel.ControlOffLine)]
+        [TestCase(false, GemServerStateModel.ControlOnlineRemote)]
+        public async Task Host_Can_Not_Undo_Operator_Offline_By_Reconnecting(bool connected, GemServerStateModel initial)
+        {
+            _server._option.InitialControlState = initial;
+            if (connected) Assert.That(await _server.Function.GoOffline());
+            await Disconnect();
+            if (!connected) Assert.That(await _server.Function.GoOffline());
+
+            await StartClient(false);
+            await _server.State.WaitForState(GemServerStateModel.ControlEquipmentOffLine, 3000);
+            Assert.That(await _client.Function.S1F17RequestOnline(), Is.False);
+            await Task.Delay(200);
+            Assert.That(_server.State.Current, Is.EqualTo(GemServerStateModel.ControlEquipmentOffLine));
+
+            // Until the operator changes it
+            Assert.That(await _server.Function.GoOnlineRemote());
+            await Disconnect();
+            await StartClient(initial == GemServerStateModel.ControlOffLine);
+            await _server.State.WaitForState(GemServerStateModel.ControlOnlineRemote, 3000);
+        }
+
         [Test]
         public async Task Process_State_And_Terminal()
         {
@@ -467,6 +491,22 @@ namespace SecsGem.NetCore.Test.Test
             await AssertReceived(expected.Split(',').Select(x => "event 10 " + x).ToArray());
         }
 
+        [TestCase(false, "A,B")]
+        [TestCase(true, "D")]
+        public async Task Spool_Size_Limit(bool overwrite, string expected)
+        {
+            await Subscribe(10, 3);
+            await _client.Function.S2F43ResetSpooling(new() { [6] = Array.Empty<byte>() });
+            (_server._option.SpoolMaxBytes, _server._option.SpoolOverwrite) = (1000, overwrite);
+            await Disconnect();
+            // The third is larger than the limit itself, the last only fits alone
+            await SendLots(new string('A', 400), new string('B', 400), new string('C', 2000), new string('D', 900));
+            await StartClient();
+            await _client.Function.S6F23RequestSpooledData();
+            await TaskHelperWait(() => !_server.Spool.Active);
+            lock (_received) Assert.That(string.Join(",", _received.Select(x => x["event 10 ".Length])), Is.EqualTo(expected));
+        }
+
         [Test]
         public async Task Spool_Purge_And_Selection()
         {
@@ -515,6 +555,22 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(_server.Traces.ToItem().Count, Is.EqualTo(0));
             await Restart();
             Assert.That(_server.Traces.ToItem().Count, Is.EqualTo(0));
+        }
+
+        [Test]
+        public async Task Trace_With_Too_Much_Data_Stops()
+        {
+            _server.Traces.MaxBufferedBytes = 10_000;
+            _server.Feature.StatusVariables[0].Value = new string('X', 1000);
+            var ids = Enumerable.Repeat((SecsId)1, 4).ToArray();
+            await _client.Function.S2F23TraceInitializeSend("BIG", TimeSpan.FromMilliseconds(20), 100, 100, ids);
+            await TaskHelperWait(() => _server.Traces.ToItem().Count == 0);
+            Assert.That(_received, Is.Empty);
+
+            // What it held is free again, 8000 bytes fit
+            await _client.Function.S2F23TraceInitializeSend("OK", TimeSpan.FromMilliseconds(20), 4, 2, ids);
+            await TaskHelperWait(() => _server.Traces.ToItem().Count == 0);
+            await TaskHelperWait(() => { lock (_received) return _received.Count == 2; });
         }
 
         [TestCase("000000", 1u, 1u, 1u, 3)]

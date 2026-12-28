@@ -36,6 +36,8 @@ namespace SecsGem.NetCore.Storage
 
         public long CountSpool() => Scalar("SELECT COUNT(*) FROM spool") as long? ?? 0;
 
+        public long GetSpoolBytes() => Scalar("SELECT TOTAL(LENGTH(body)) FROM spool") is double x ? (long)x : 0;
+
         public string GetSpoolStart() => Scalar("SELECT time FROM spool ORDER BY id LIMIT 1") as string;
 
         public void AddSpool(string time, byte stream, byte function, bool reply, byte[] body)

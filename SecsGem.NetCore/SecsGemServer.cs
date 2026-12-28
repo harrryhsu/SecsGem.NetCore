@@ -52,7 +52,11 @@ namespace SecsGem.NetCore
             _option = option;
             Function = new(this);
             Feature = new();
-            State = new(this) { OnlineLocal = option.InitialControlState == GemServerStateModel.ControlOnlineLocal };
+            State = new(this)
+            {
+                OnlineLocal = option.InitialControlState == GemServerStateModel.ControlOnlineLocal,
+                OperatorOffline = option.InitialControlState == GemServerStateModel.ControlEquipmentOffLine
+            };
             Spool = new(this);
             Traces = new(this);
         }
@@ -324,8 +328,8 @@ namespace SecsGem.NetCore
                     if (old != GemServerStateModel.Selected) break;
 
                     // Communication is established
-                    if (_option.InitialControlState == GemServerStateModel.ControlEquipmentOffLine) await State.TriggerAsync(GemServerStateTrigger.GoEquipmentOffline, true);
-                    else if (_option.InitialControlState > GemServerStateModel.ControlOffLine) AfterMessage(() => State.OnlineLocal ? Function.GoOnlineLocal() : Function.GoOnlineRemote());
+                    if (State.OperatorOffline) await State.TriggerAsync(GemServerStateTrigger.GoEquipmentOffline, true);
+                    else if (_option.InitialControlState > GemServerStateModel.ControlOffLine) AfterMessage(Function.AttemptOnline);
                     break;
             }
         }

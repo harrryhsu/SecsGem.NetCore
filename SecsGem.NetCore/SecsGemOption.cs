@@ -86,7 +86,12 @@ namespace SecsGem.NetCore
         public int SpoolMax { get; set; } = 10000;
 
         /// <summary>
-        /// Server only, drop the oldest message instead of the new one once SpoolMax is reached
+        /// Server only, size of the messages kept while the host is away, the first limit that is reached counts
+        /// </summary>
+        public long SpoolMaxBytes { get; set; } = 100 * 1024 * 1024;
+
+        /// <summary>
+        /// Server only, drop the oldest messages instead of the new one once SpoolMax or SpoolMaxBytes is reached
         /// </summary>
         public bool SpoolOverwrite { get; set; } = false;
 

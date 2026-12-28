@@ -274,22 +274,34 @@ namespace SecsGem.NetCore.Function
         /// The operator selects remote control. Goes online if the host answers S1F1, without a connection it is used the next time.
         /// </summary>
         /// <returns>If the equipment is online remote</returns>
-        public Task<bool> GoOnlineRemote() => GoOnline(false, GemServerStateModel.ControlOnlineRemote, GemServerStateTrigger.GoOnlineRemote);
+        public Task<bool> GoOnlineRemote() => SelectOnline(false);
 
         /// <summary>
         /// The operator selects local control, the host can read but not operate. Goes online if the host answers S1F1,
         /// without a connection it is used the next time.
         /// </summary>
         /// <returns>If the equipment is online local</returns>
-        public Task<bool> GoOnlineLocal() => GoOnline(true, GemServerStateModel.ControlOnlineLocal, GemServerStateTrigger.GoOnlineLocal);
+        public Task<bool> GoOnlineLocal() => SelectOnline(true);
 
-        private async Task<bool> GoOnline(bool local, GemServerStateModel target, GemServerStateTrigger trigger)
+        private Task<bool> SelectOnline(bool local)
         {
             _kernel.State.OnlineLocal = local;
-            if (_kernel.State.IsExact(target)) return true;
-            if (!_kernel.State.IsMoreThan(GemServerStateModel.ControlEquipmentOffLine)) return false;
+            _kernel.State.OperatorOffline = false;
+            return AttemptOnline();
+        }
 
-            if (!_kernel.State.IsReadable)
+        /// <summary>
+        /// Go online the way the operator selected, unless the operator took the equipment offline
+        /// </summary>
+        internal async Task<bool> AttemptOnline()
+        {
+            var state = _kernel.State;
+            var local = state.OnlineLocal;
+            if (state.OperatorOffline) return false;
+            if (state.IsExact(local ? GemServerStateModel.ControlOnlineLocal : GemServerStateModel.ControlOnlineRemote)) return true;
+            if (!state.IsMoreThan(GemServerStateModel.ControlEquipmentOffLine)) return false;
+
+            if (!state.IsReadable)
             {
                 try
                 {
@@ -299,18 +311,28 @@ namespace SecsGem.NetCore.Function
                 {
                     return false;
                 }
+                // The operator changed their mind while waiting for the host
+                if (state.OperatorOffline || state.OnlineLocal != local) return false;
             }
-            return await _kernel.State.TriggerAsync(trigger, false);
+            return await state.TriggerAsync(local ? GemServerStateTrigger.GoOnlineLocal : GemServerStateTrigger.GoOnlineRemote, false);
         }
 
         /// <summary>
-        /// The operator takes the equipment offline, the host can not bring it online again
+        /// The operator takes the equipment offline. The host can not bring it online again, not even with a new connection,
+        /// and it stays offline without a connection too.
         /// </summary>
-        /// <returns>If the equipment is offline</returns>
+        /// <returns>False if the StateChange event refused it</returns>
         public async Task<bool> GoOffline()
         {
-            return _kernel.State.IsExact(GemServerStateModel.ControlEquipmentOffLine)
-                || (_kernel.State.IsMoreThan(GemServerStateModel.ControlOffLine) && await _kernel.State.TriggerAsync(GemServerStateTrigger.GoEquipmentOffline, false));
+            var state = _kernel.State;
+            var before = state.OperatorOffline;
+            state.OperatorOffline = true;
+            if (!state.IsMoreThan(GemServerStateModel.ControlOffLine)) return true;
+            if (await state.TriggerAsync(GemServerStateTrigger.GoEquipmentOffline, false)) return true;
+
+            // Refused, or the connection was lost meanwhile and the choice holds for the next one
+            if (state.IsMoreThan(GemServerStateModel.ControlOffLine)) state.OperatorOffline = before;
+            return state.OperatorOffline;
         }
 
         /// <summary>

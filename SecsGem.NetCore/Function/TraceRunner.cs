@@ -19,6 +19,13 @@ namespace SecsGem.NetCore.Function
 
         private const int MaxValuesPerMessage = 100_000;
 
+        /// <summary>
+        /// Samples waiting for their group to be complete, all traces together. The host chooses how many, but not how large a value is.
+        /// </summary>
+        internal long MaxBufferedBytes { get; set; } = 64 * 1024 * 1024;
+
+        private long _buffered;
+
         private readonly SecsGemServer _kernel;
 
         private readonly ConcurrentDictionary<SecsId, Trace> _traces = new();
@@ -69,8 +76,9 @@ namespace SecsGem.NetCore.Function
             if (_traces.TryRemove(id, out var trace)) trace.Cts.Cancel();
         }
 
-        private async Task Run(SecsId id, Trace trace, List<StatusVariable> variables, TimeSpan period, ulong total, int size)
+        private async Task Run(SecsId id, Trace trace, List<StatusVariable> variables, TimeSpan period, ulong total, int groupSize)
         {
+            var buffered = 0L;
             try
             {
                 using var timer = new PeriodicTimer(period);
@@ -83,28 +91,49 @@ namespace SecsGem.NetCore.Function
                     if (!_kernel.State.IsReadable && !_kernel.Spool.Active) continue;
 
                     await _kernel.RefreshAsync(variables);
-                    values.AddRange(variables.Select(x => x.Value.ToItem()));
+                    foreach (var x in variables)
+                    {
+                        var value = x.Value.ToItem();
+                        var size = value.Encode().Length;
+                        buffered += size;
+                        if (Interlocked.Add(ref _buffered, size) > MaxBufferedBytes) throw new InvalidOperationException("Too much data to keep, use a smaller group size");
+                        values.Add(value);
+                    }
                     sample++;
-                    if (sample % (ulong)size != 0 && sample != total) continue;
+                    if (sample % (ulong)groupSize != 0 && sample != total) continue;
 
                     var message = new SecsMessage(6, 1, false)
                     {
                         SecsItem = L(id.ToItem(), sample <= uint.MaxValue ? U4((uint)sample) : U8(sample), A(DateTime.Now.ToSecsTime()), L(values.ToArray()))
                     };
                     values.Clear();
+                    Interlocked.Add(ref _buffered, -buffered);
+                    buffered = 0;
                     try
                     {
                         await _kernel.SendOrSpoolAsync(message);
                     }
                     catch (SecsGemException) { } // Already reported, the next sample may work again
                 }
-
-                if (_traces.TryRemove(new(id, trace))) _kernel.SaveSettings("traces");
             }
             catch (OperationCanceledException) { }
             catch (Exception ex)
             {
                 await _kernel.Emit(new SecsGemErrorEvent { Message = $"Trace {id} stopped", Exception = new SecsGemException("Trace stopped", ex) });
+            }
+            finally
+            {
+                Interlocked.Add(ref _buffered, -buffered);
+            }
+
+            // Done or failed, a cancelled one is already gone
+            try
+            {
+                if (_traces.TryRemove(new(id, trace))) _kernel.SaveSettings("traces");
+            }
+            catch (Exception ex)
+            {
+                await _kernel.Emit(new SecsGemErrorEvent { Message = $"Trace {id} not removed", Exception = new SecsGemException("Storage failed", ex) });
             }
         }
 

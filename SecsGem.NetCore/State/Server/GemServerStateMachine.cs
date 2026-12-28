@@ -20,6 +20,11 @@ namespace SecsGem.NetCore.State.Server
         /// </summary>
         internal bool OnlineLocal { get; set; }
 
+        /// <summary>
+        /// The operator took the equipment offline, holds across connections until the operator goes online
+        /// </summary>
+        internal bool OperatorOffline { get; set; }
+
         public GemServerStateMachine(SecsGemServer kernel)
         {
             _kernel = kernel;
