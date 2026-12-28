@@ -8,7 +8,7 @@ using SecsGem.NetCore.Function;
 using SecsGem.NetCore.Handler.Common;
 using SecsGem.NetCore.Handler.Server;
 using SecsGem.NetCore.Mutex;
-using SecsGem.NetCore.State.Server;
+using SecsGem.NetCore.State;
 using SecsGem.NetCore.Storage;
 
 namespace SecsGem.NetCore
@@ -33,7 +33,7 @@ namespace SecsGem.NetCore
 
         public GemServerFunction Function { get; }
 
-        public GemServerStateMachine State { get; }
+        public GemServerState State { get; }
 
         public SecsGemServerRequestHandler Handler { get; } = new();
 
@@ -167,25 +167,26 @@ namespace SecsGem.NetCore
             switch (state)
             {
                 case HsmsLinkState.Connected:
-                    await State.TriggerAsync(GemServerStateTrigger.Connect);
+                    await State.MoveToAsync(GemConnectionState.Connected);
                     break;
 
                 case HsmsLinkState.Selected:
-                    if (!await State.TriggerAsync(GemServerStateTrigger.Select))
+                    if (!await State.MoveToAsync(GemConnectionState.Selected))
                     {
                         // Not expected, start over with a new connection
+                        await ReportAsync(new SecsGemException($"Selected while {State.Connection}"));
                         await link.DisposeAsync();
                     }
                     else
                     {
-                        _ = link.RetryAsync(() => State.IsExact(GemServerStateModel.Selected), Function.S1F13EstablishCommunicationRequest);
+                        _ = link.RetryAsync(() => State.Connection == GemConnectionState.Selected, Function.S1F13EstablishCommunicationRequest);
                     }
                     break;
 
                 case HsmsLinkState.Closed:
                     _ = Task.Run(ListenAgain);
                     ExpectedProcessPrograms.Clear();
-                    if (!State.IsExact(GemServerStateModel.Disconnected)) await State.TriggerAsync(GemServerStateTrigger.Disconnect);
+                    await State.MoveToAsync(GemConnectionState.Disconnected);
                     break;
             }
         }
@@ -199,38 +200,23 @@ namespace SecsGem.NetCore
 
         internal void SaveSettings(params string[] keys) => _settings?.Save(keys);
 
-        internal async Task OnStateChanged(GemServerStateModel from, GemServerStateModel to)
+        internal async Task OnConnectionChanged(GemConnectionState from, GemConnectionState to)
         {
-            var wasOnline = from >= GemServerStateModel.ControlOnlineLocal;
-            switch (to)
-            {
-                // Still connecting, nothing the equipment can do with it
-                case GemServerStateModel.Connected or GemServerStateModel.Selected:
-                    return;
+            var wasOnline = from == GemConnectionState.Communicating && State.Control >= GemControlState.OnlineLocal;
+            if (to == GemConnectionState.Disconnected && wasOnline && !Stopping.IsCancellationRequested) Spool.Activate();
 
-                case GemServerStateModel.Disconnected:
-                    if (wasOnline && !Stopping.IsCancellationRequested) Spool.Activate();
-                    break;
+            await NotifyAsync(x => x.ConnectionChanged(from, to));
 
-                case GemServerStateModel.ControlOnlineLocal:
-                    Function.Raise(GemEvent.ControlLocal);
-                    break;
+            if (to == GemConnectionState.Communicating) AfterMessage(Function.AttemptOnline);
+        }
 
-                case GemServerStateModel.ControlOnlineRemote:
-                    Function.Raise(GemEvent.ControlRemote);
-                    break;
+        internal async Task OnControlChanged(GemControlState from, GemControlState to)
+        {
+            if (to == GemControlState.OnlineLocal) Function.Raise(GemEvent.ControlLocal);
+            else if (to == GemControlState.OnlineRemote) Function.Raise(GemEvent.ControlRemote);
+            else if (from >= GemControlState.OnlineLocal) Function.Raise(GemEvent.ControlOffline);
 
-                default:
-                    if (wasOnline) Function.Raise(GemEvent.ControlOffline);
-                    break;
-            }
-
-            await NotifyAsync(x => x.StateChanged(from, to));
-
-            // Communication is established, unless the equipment already went somewhere else
-            if (from != GemServerStateModel.Selected || !State.IsExact(GemServerStateModel.ControlOffLine)) return;
-            if (State.OperatorOffline) await State.TriggerAsync(GemServerStateTrigger.GoEquipmentOffline);
-            else if (_option.InitialControlState > GemServerStateModel.ControlOffLine) AfterMessage(Function.AttemptOnline);
+            await NotifyAsync(x => x.ControlChanged(from, to));
         }
     }
 }

@@ -1,5 +1,5 @@
 using SecsGem.NetCore.Enum;
-using SecsGem.NetCore.State.Server;
+using SecsGem.NetCore.State;
 using System.Net;
 using System.Text;
 
@@ -75,10 +75,10 @@ namespace SecsGem.NetCore
         public uint? StandardIdStart { get; set; } = 900000;
 
         /// <summary>
-        /// Server only, control state after communication is established: ControlEquipmentOffLine, ControlOffLine to wait for the host,
-        /// ControlOnlineLocal or ControlOnlineRemote to go online right away
+        /// Server only, control state after the start: EquipmentOffline, HostOffline to wait for the host, OnlineLocal or OnlineRemote
+        /// to go online once the host is there. A lost connection does not go back to it.
         /// </summary>
-        public GemServerStateModel InitialControlState { get; set; } = GemServerStateModel.ControlOffLine;
+        public GemControlState InitialControlState { get; set; } = GemControlState.HostOffline;
 
         /// <summary>
         /// Server only, messages kept while the host is away if it asked for spooling, 0 to not support it

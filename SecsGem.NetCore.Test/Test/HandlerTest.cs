@@ -4,8 +4,7 @@ using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Handler.Common;
 using SecsGem.NetCore.Handler.Server;
-using SecsGem.NetCore.State.Client;
-using SecsGem.NetCore.State.Server;
+using SecsGem.NetCore.State;
 using SecsGem.NetCore.Test.Helper;
 using System.Net;
 using System.Net.Sockets;
@@ -113,7 +112,7 @@ namespace SecsGem.NetCore.Test.Test
                     await Task.Delay(200);
                 }
             }
-            await _client.State.WaitForState(GemClientStateModel.ControlOffLine, 3000);
+            await _client.State.WaitForConnection(GemConnectionState.Communicating, 3000);
         }
 
         [Test]
@@ -363,12 +362,12 @@ namespace SecsGem.NetCore.Test.Test
             await _client.Function.S1F3SelectedEquipmentStatusRequest(new SecsId[] { 1 });
             await _client.DisposeAsync();
             foreach (var x in lost) await AssertEx.ThrowAsync<SecsGemConnectionException>(() => x);
-            await _server.State.WaitForState(GemServerStateModel.Disconnected, 3000);
+            await _server.State.WaitForConnection(GemConnectionState.Disconnected, 3000);
 
             // A new session is online before it is its turn
             _client = new(new SecsGemOption { Target = Target, T3 = 5000 });
             await _client.ConnectAsync();
-            await _client.State.WaitForState(GemClientStateModel.ControlOffLine, 3000);
+            await _client.State.WaitForConnection(GemConnectionState.Communicating, 3000);
             await _client.Function.S1F17RequestOnline();
             var next = _client.Function.S2F15NewEquipmentConstantSend(Speed(80));
             first.Set();

@@ -1,5 +1,4 @@
-using SecsGem.NetCore.State.Client;
-using SecsGem.NetCore.State.Server;
+using SecsGem.NetCore.State;
 using SecsGem.NetCore.Test.Helper;
 using System.Diagnostics;
 using System.Net;
@@ -55,8 +54,8 @@ namespace SecsGem.NetCore.Test
 
             await AssertEx.DoesNotThrowAsync(async () =>
             {
-                await _client.State.WaitForState(GemClientStateModel.ControlOffLine);
-                await _server.State.WaitForState(GemServerStateModel.ControlOffLine);
+                await _client.State.WaitForConnection(GemConnectionState.Communicating);
+                await _server.State.WaitForConnection(GemConnectionState.Communicating);
             });
 
             await AfterSetup();

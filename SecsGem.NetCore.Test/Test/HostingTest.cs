@@ -3,7 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Extension;
 using SecsGem.NetCore.Feature.Server;
-using SecsGem.NetCore.State.Server;
+using SecsGem.NetCore.Test.Helper;
 
 namespace SecsGem.NetCore.Test.Test
 {
@@ -25,8 +25,8 @@ namespace SecsGem.NetCore.Test.Test
 
             ScopedEquipment.Calls.Clear();
             // Not possible without a connection
-            await server.State.TriggerAsync(GemServerStateTrigger.GoOnlineRemote);
-            await server.State.TriggerAsync(GemServerStateTrigger.GoOnlineRemote);
+            await AssertEx.ThrowAsync<SecsGemConnectionException>(() => server.Function.Send(new Secs4Net.SecsMessage(1, 1)));
+            await AssertEx.ThrowAsync<SecsGemConnectionException>(() => server.Function.Send(new Secs4Net.SecsMessage(1, 1)));
             Assert.That(ScopedEquipment.Calls, Is.EqualTo(new[] { "Error", "Dispose", "Error", "Dispose" }));
 
             // A mistake in the setup is not something to start with

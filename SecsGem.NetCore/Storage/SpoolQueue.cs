@@ -96,7 +96,7 @@ namespace SecsGem.NetCore.Storage
         public async Task SendAsync(SecsMessage message, bool force = false, CancellationToken ct = default)
         {
             if (TryAdd(message)) return;
-            var online = _kernel.State.IsReadable;
+            var online = _kernel.State.IsOnline;
             if (!online && !force) throw new SecsGemInvalidOperationException();
 
             try
@@ -161,7 +161,7 @@ namespace SecsGem.NetCore.Storage
         {
             try
             {
-                while (_kernel.State.IsReadable)
+                while (_kernel.State.IsOnline)
                 {
                     SpooledMessage message;
                     lock (_lock)

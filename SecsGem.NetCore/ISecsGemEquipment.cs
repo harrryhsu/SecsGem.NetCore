@@ -1,6 +1,6 @@
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Feature.Server;
-using SecsGem.NetCore.State.Server;
+using SecsGem.NetCore.State;
 
 namespace SecsGem.NetCore
 {
@@ -43,9 +43,14 @@ namespace SecsGem.NetCore
         Task<SECS_RESPONSE.ACKC7> ChangeProcessProgram(ProcessProgram program, ProcessProgramChange change) => Task.FromResult(SECS_RESPONSE.ACKC7.Accept);
 
         /// <summary>
-        /// The host connected or disconnected, or the equipment went online or offline. It already happened,
-        /// use GoOffline to keep the host from going online. Messages wait until this returns.
+        /// The host connected or disconnected, it already happened. Messages wait until this returns.
         /// </summary>
-        Task StateChanged(GemServerStateModel from, GemServerStateModel to) => Task.CompletedTask;
+        Task ConnectionChanged(GemConnectionState from, GemConnectionState to) => Task.CompletedTask;
+
+        /// <summary>
+        /// The equipment went online or offline, or changed between local and remote. It already happened,
+        /// use GoOffline to keep the host from going online. Messages wait until this returns if the host caused it.
+        /// </summary>
+        Task ControlChanged(GemControlState from, GemControlState to) => Task.CompletedTask;
     }
 }

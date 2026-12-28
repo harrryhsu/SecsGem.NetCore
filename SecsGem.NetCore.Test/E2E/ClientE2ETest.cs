@@ -1,7 +1,7 @@
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Feature.Server;
-using SecsGem.NetCore.State.Client;
+using SecsGem.NetCore.State;
 using SecsGem.NetCore.Test.Helper;
 using System.Collections.Concurrent;
 using System.Net;
@@ -60,7 +60,7 @@ namespace SecsGem.NetCore.Test.E2E
                     await Task.Delay(200);
                 }
             }
-            await _client.State.WaitForState(GemClientStateModel.ControlOffLine, 5000);
+            await _client.State.WaitForConnection(GemConnectionState.Communicating, 5000);
             Assert.That(await _client.Function.S1F17RequestOnline(), Is.True);
         }
 
@@ -176,7 +176,7 @@ namespace SecsGem.NetCore.Test.E2E
             Assert.That(await Received(), Is.EqualTo("alarm 7 False 4 Chamber too hot"));
 
             await _client.Function.S1F15RequestOffLine();
-            Assert.That(_client.State.Current, Is.EqualTo(GemClientStateModel.ControlOffLine));
+            Assert.That(_client.State.EquipmentOnline, Is.False);
             Assert.That(await _equipment.Call("control_state"), Does.Contain("OFFLINE"));
         }
 
@@ -186,7 +186,7 @@ namespace SecsGem.NetCore.Test.E2E
             await Subscribe();
 
             _equipment.Dispose();
-            await _client.State.WaitForState(GemClientStateModel.Disconnected, 3000);
+            await _client.State.WaitForConnection(GemConnectionState.Disconnected, 3000);
 
             _equipment = await Peer.Start("equipment", _target.Port);
             await _equipment.Call("connect");

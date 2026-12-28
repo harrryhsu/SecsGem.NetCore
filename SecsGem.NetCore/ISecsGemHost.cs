@@ -1,6 +1,6 @@
 using SecsGem.NetCore.Feature.Client;
 using SecsGem.NetCore.Feature.Server;
-using SecsGem.NetCore.State.Client;
+using SecsGem.NetCore.State;
 
 namespace SecsGem.NetCore
 {
@@ -33,6 +33,11 @@ namespace SecsGem.NetCore
         /// <summary>
         /// The state of the connection changed, it already happened
         /// </summary>
-        Task StateChanged(GemClientStateModel from, GemClientStateModel to) => Task.CompletedTask;
+        Task ConnectionChanged(GemConnectionState from, GemConnectionState to) => Task.CompletedTask;
+
+        /// <summary>
+        /// The answer of the equipment shows that it is online or offline now, see SecsGemClient.State.EquipmentOnline
+        /// </summary>
+        Task EquipmentOnlineChanged(bool online) => Task.CompletedTask;
     }
 }

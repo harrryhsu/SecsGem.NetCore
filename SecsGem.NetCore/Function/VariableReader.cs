@@ -2,7 +2,6 @@ using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Helper;
-using SecsGem.NetCore.State.Server;
 
 namespace SecsGem.NetCore.Function
 {
@@ -48,13 +47,7 @@ namespace SecsGem.NetCore.Function
             return variable switch
             {
                 GemVariable.Clock => DateTime.Now.ToSecsTime(_kernel._option.TimeFormat),
-                GemVariable.ControlState => _kernel.State.Current switch
-                {
-                    GemServerStateModel.ControlOnlineRemote => (byte)5,
-                    GemServerStateModel.ControlOnlineLocal => (byte)4,
-                    GemServerStateModel.ControlEquipmentOffLine => (byte)1,
-                    _ => (byte)3
-                },
+                GemVariable.ControlState => (byte)_kernel.State.Control,
                 GemVariable.ProcessState => feature.ProcessState,
                 GemVariable.PreviousProcessState => feature.PreviousProcessState,
                 GemVariable.EventsEnabled => Ids(feature.CollectionEvents.Where(x => x.Enabled).Select(x => x.Id)),

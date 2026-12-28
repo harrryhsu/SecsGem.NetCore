@@ -1,7 +1,6 @@
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Feature.Server;
-using SecsGem.NetCore.State.Client;
-using SecsGem.NetCore.State.Server;
+using SecsGem.NetCore.State;
 using SecsGem.NetCore.Test.Helper;
 using System.Buffers.Binary;
 using System.Net.Sockets;
@@ -57,7 +56,7 @@ namespace SecsGem.NetCore.Test.Test
         /// <summary>
         /// Raw host up to control online, retries since the port is closed for a moment between two sessions
         /// </summary>
-        private async Task Connect()
+        private async Task Connect(bool again = false)
         {
             for (var i = 0; ; i++)
             {
@@ -82,7 +81,7 @@ namespace SecsGem.NetCore.Test.Test
             await Write(Primary(1, 13, 2, 0x01, 0x00));
             Assert.That((await Read())[..14], Is.EqualTo(new byte[] { 0, 0, 1, 14, 0, 0, 0, 0, 0, 2, 0x01, 0x02, 0x21, 0x01 }));
             await Write(Primary(1, 17, 3));
-            Assert.That(await Read(), Is.EqualTo(new byte[] { 0, 0, 1, 18, 0, 0, 0, 0, 0, 3, 0x21, 0x01, 0x00 }));
+            Assert.That(await Read(), Is.EqualTo(new byte[] { 0, 0, 1, 18, 0, 0, 0, 0, 0, 3, 0x21, 0x01, (byte)(again ? 2 : 0) }));
         }
 
         [Test]
@@ -184,7 +183,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Large_Message(int size)
         {
             await _client.ConnectAsync();
-            await _client.State.WaitForState(GemClientStateModel.ControlOffLine);
+            await _client.State.WaitForConnection(GemConnectionState.Communicating);
             await _client.Function.S1F17RequestOnline();
 
             var body = Enumerable.Range(0, size).Select(x => (byte)x).ToArray();
@@ -199,11 +198,11 @@ namespace SecsGem.NetCore.Test.Test
         {
             for (var i = 0; i < 12; i++)
             {
-                await Connect();
+                await Connect(i > 0);
                 if (i % 3 == 0) _host.LingerState = new LingerOption(true, 0); // RST
                 if (i % 3 == 1) await Write(Frame(new byte[] { 0xFF, 0xFF, 0, 0, 0, 9, 0, 0, 0, 9 })); // Separate.req, then close right after
                 _host.Dispose();
-                await _server.State.WaitForState(GemServerStateModel.Disconnected);
+                await _server.State.WaitForConnection(GemConnectionState.Disconnected);
             }
         }
 
@@ -211,14 +210,14 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Client_Notices_Server_Drop_And_Connects_Again()
         {
             await _client.ConnectAsync();
-            await _client.State.WaitForState(GemClientStateModel.ControlOffLine);
+            await _client.State.WaitForConnection(GemConnectionState.Communicating);
             await _server.Function.Separate();
-            await _client.State.WaitForState(GemClientStateModel.Disconnected);
-            await _server.State.WaitForState(GemServerStateModel.Disconnected);
+            await _client.State.WaitForConnection(GemConnectionState.Disconnected);
+            await _server.State.WaitForConnection(GemConnectionState.Disconnected);
             await Task.Delay(200);
 
             await _client.ConnectAsync();
-            await _client.State.WaitForState(GemClientStateModel.ControlOffLine);
+            await _client.State.WaitForConnection(GemConnectionState.Communicating);
         }
 
         [Test]
@@ -238,14 +237,14 @@ namespace SecsGem.NetCore.Test.Test
         {
             await _server.DisposeAsync();
             await AssertEx.ThrowAsync<SecsGemConnectionException>(() => _client.ConnectAsync());
-            Assert.That(_client.State.Current, Is.EqualTo(GemClientStateModel.Disconnected));
+            Assert.That(_client.State.Connection, Is.EqualTo(GemConnectionState.Disconnected));
         }
 
         [Test]
         public async Task Blocking_After_A_Reply_Does_Not_Stall_Receiving()
         {
             await _client.ConnectAsync();
-            await _client.State.WaitForState(GemClientStateModel.ControlOffLine);
+            await _client.State.WaitForConnection(GemConnectionState.Communicating);
             await _client.Function.S1F17RequestOnline().ConfigureAwait(false);
             Assert.That(_client.Function.S2F17DateAndTimeRequest().GetAwaiter().GetResult(), Is.Not.Empty);
         }
@@ -254,7 +253,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Abort_Has_Code()
         {
             await _client.ConnectAsync();
-            await _client.State.WaitForState(GemClientStateModel.ControlOffLine);
+            await _client.State.WaitForConnection(GemConnectionState.Communicating);
             var ex = await AssertEx.ThrowAsync<SecsGemTransactionException>(() => _client.Function.S2F17DateAndTimeRequest());
             Assert.That(ex.Code, Is.EqualTo("abort"));
         }
@@ -263,11 +262,11 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Failing_Host_Still_Disconnects()
         {
             // A failing host can not keep the state from following the connection
-            _client.Host = new FakeHost { OnState = (_, _) => throw new Exception("Handler failed") };
+            _client.Host = new FakeHost { OnConnection = (_, _) => throw new Exception("Handler failed") };
             await _client.ConnectAsync();
-            await _client.State.WaitForState(GemClientStateModel.ControlOffLine);
+            await _client.State.WaitForConnection(GemConnectionState.Communicating);
             await _server.DisposeAsync();
-            await _client.State.WaitForState(GemClientStateModel.Disconnected);
+            await _client.State.WaitForConnection(GemConnectionState.Disconnected);
         }
 
         [SecsGem.NetCore.Handler.Common.SecsGemStream(1, 13)]

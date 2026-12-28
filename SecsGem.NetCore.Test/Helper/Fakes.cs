@@ -4,8 +4,7 @@ using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Feature.Client;
 using SecsGem.NetCore.Feature.Common;
 using SecsGem.NetCore.Feature.Server;
-using SecsGem.NetCore.State.Client;
-using SecsGem.NetCore.State.Server;
+using SecsGem.NetCore.State;
 
 namespace SecsGem.NetCore.Test.Helper
 {
@@ -28,7 +27,9 @@ namespace SecsGem.NetCore.Test.Helper
 
         public Func<SecsMessage, SecsMessage> OnUnknown { get; set; } = _ => null;
 
-        public Func<GemServerStateModel, GemServerStateModel, Task> OnState { get; set; } = (_, _) => Task.CompletedTask;
+        public Func<GemControlState, GemControlState, Task> OnControl { get; set; } = (_, _) => Task.CompletedTask;
+
+        public Action<GemConnectionState, GemConnectionState> OnConnection { get; set; } = (_, _) => { };
 
         public Action<SecsGemException> OnError { get; set; } = _ => { };
 
@@ -47,7 +48,9 @@ namespace SecsGem.NetCore.Test.Helper
 
         public async Task<SecsMessage> UnknownMessage(SecsMessage message) => await Later(() => OnUnknown(message));
 
-        public Task StateChanged(GemServerStateModel from, GemServerStateModel to) => OnState(from, to);
+        public Task ControlChanged(GemControlState from, GemControlState to) => OnControl(from, to);
+
+        public async Task ConnectionChanged(GemConnectionState from, GemConnectionState to) => OnConnection(from, to);
 
         public async Task Error(SecsGemException error) => await Later(() => { OnError(error); return 0; });
 
@@ -71,7 +74,9 @@ namespace SecsGem.NetCore.Test.Helper
 
         public Func<TerminalText, SECS_RESPONSE.ACKC10> OnText { get; set; } = _ => SECS_RESPONSE.ACKC10.Accepted;
 
-        public Action<GemClientStateModel, GemClientStateModel> OnState { get; set; } = (_, _) => { };
+        public Action<GemConnectionState, GemConnectionState> OnConnection { get; set; } = (_, _) => { };
+
+        public Action<bool> OnOnline { get; set; } = _ => { };
 
         public Action<SecsGemException> OnError { get; set; } = _ => { };
 
@@ -83,7 +88,9 @@ namespace SecsGem.NetCore.Test.Helper
 
         public async Task<SECS_RESPONSE.ACKC10> DisplayText(TerminalText text) => OnText(text);
 
-        public async Task StateChanged(GemClientStateModel from, GemClientStateModel to) => OnState(from, to);
+        public async Task ConnectionChanged(GemConnectionState from, GemConnectionState to) => OnConnection(from, to);
+
+        public async Task EquipmentOnlineChanged(bool online) => OnOnline(online);
 
         public async Task Error(SecsGemException error) => OnError(error);
     }

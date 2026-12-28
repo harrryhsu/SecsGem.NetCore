@@ -1,6 +1,6 @@
 using Secs4Net;
 using SecsGem.NetCore.Handler.Common;
-using SecsGem.NetCore.State.Server;
+using SecsGem.NetCore.State;
 using static Secs4Net.Item;
 
 namespace SecsGem.NetCore.Handler.Server
@@ -12,8 +12,8 @@ namespace SecsGem.NetCore.Handler.Server
         public override async Task Execute()
         {
             // Allowed at any time, already communicating is a success
-            await Context.Kernel.State.TriggerAsync(GemServerStateTrigger.EstablishCommunication);
-            var res = (byte)(Context.Kernel.State.IsMoreThan(GemServerStateModel.ControlEquipmentOffLine) ? 0 : 1);
+            await Context.Kernel.State.EstablishAsync();
+            var res = (byte)(Context.Kernel.State.Connection == GemConnectionState.Communicating ? 0 : 1);
 
             await Context.ReplyAsync(L(
                 B(res),

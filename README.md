@@ -46,19 +46,22 @@ Requires .NET 10.
   | `SetEquipmentConstant` | `ApplyConstants`, can refuse now |
   | `TerminalDisplay` | `DisplayText` |
   | `SetTime` | `SetTime` |
-  | `StateChange` | `StateChanged`, after the change and can not refuse it, use `GoOffline` to keep the host from going online |
+  | `StateChange` | `ConnectionChanged` and `ControlChanged`, after the change and can not refuse it, use `GoOffline` to keep the host from going online |
   | `OrphanMessage` | `UnknownMessage` |
   | `Error` | `Error`, gets the `SecsGemException` |
   | `Message` | event `MessageReceived` |
   | `Init` | `UseSecsGem<T>(feature => ...)` |
   | `GetEquipmentConstant`, `DataChange`, `Stop` | removed, the library keeps the values and settings |
 
-- The client works the same way with `ISecsGemHost` and `SecsGemClient.Host`: `AlarmReceived`, `EventReceived`, `TraceReceived`, `ExceptionReceived`, `StateChanged`. A state change can not be refused there either
+- The client works the same way with `ISecsGemHost` and `SecsGemClient.Host`: `AlarmReceived`, `EventReceived`, `TraceReceived`, `ExceptionReceived`, `ConnectionChanged`, `EquipmentOnlineChanged`. A state change can not be refused there either
 - Commands, terminal messages and setting the clock are refused if the method is not implemented, they were accepted before
 - If reading variables fails the host gets empty values instead of old ones
 - `DataVariable.Description` is now `Name`, all variables have `Name` and `Unit`
 - `TaskHelper`, `AsyncExecutionLock` and `SecsGemStreamHandlerCache` are not public anymore
-- `State.TriggerAsync` is not public anymore, use `GoOnlineRemote`, `GoOnlineLocal` and `GoOffline`
+- `State.Current` is split into `State.Connection` and `State.Control`, see [Connection and control state](#connection-and-control-state). `ControlEquipmentOffLine` is now `GemControlState.EquipmentOffline`, `ControlOffLine` is `HostOffline`. The client has `State.EquipmentOnline` instead of a control state
+- `IsReadable` is now `IsOnline`, `IsOperable` is `CanOperate`, `WaitForState` is `WaitForConnection` and `WaitForControl`
+- A lost connection does not take the equipment offline anymore, the host continues without S1F17. If it sends S1F17 anyway the answer is 2, already online. `InitialControlState` only applies to the start
+- `State.TriggerAsync` is removed, use `GoOnlineRemote`, `GoOnlineLocal` and `GoOffline`
 - Message handlers of the client are in `SecsGem.NetCore.Handler.Client`
 - A constant without `Value` starts with its `Default`, report changes made on the equipment with `Function.SetEquipmentConstant`
 - The variables and events GEM requires are added with ids from 900001, see [Standard variables and events](#standard-variables-and-events)
@@ -189,7 +192,8 @@ Without a host create it directly:
         public async Task<SECS_RESPONSE.ACKC7> ChangeProcessProgram(ProcessProgram program, ProcessProgramChange change) => SECS_RESPONSE.ACKC7.Accept;
 
         // Already happened
-        public async Task StateChanged(GemServerStateModel from, GemServerStateModel to) { }
+        public async Task ConnectionChanged(GemConnectionState from, GemConnectionState to) { }
+        public async Task ControlChanged(GemControlState from, GemControlState to) { }
 
         // Connection, bad messages, and exceptions of the methods above
         public async Task Error(SecsGemException error) => Console.WriteLine(error);
@@ -202,9 +206,28 @@ Other messages are handled while a method runs, so a slow one does not block the
 | `ExecuteCommand` | Up to 20 calls, so STOP arrives while START is running. More are refused with CannotDoNow |
 | `ReadVariables`, `UnknownMessage`, `Error` | Several calls |
 | `ApplyConstants`, `ChangeProcessProgram`, `DisplayText`, `SetTime` | One call each, in the order of the messages |
-| `StateChanged` | One call, messages wait until it returns |
+| `ConnectionChanged` | One call, messages wait until it returns |
+| `ControlChanged` | Messages wait until it returns if the host caused the change. The operator can cause another one meanwhile |
 
 A handler of your own (`SecsGemServer.Handler.Register`) does the same with `Context.ReplyLater(async () => { ...; await Context.ReplyAsync(item); })`.
+
+### Connection and control state
+
+They are independent, a lost connection does not change who controls the equipment:
+
+| `State.Connection` | |
+| --- | --- |
+| `Disconnected`, `Connected`, `Selected` | Nothing to do, the library continues by itself |
+| `Communicating` | S1F13 is accepted, ready to use |
+
+| `State.Control` | |
+| --- | --- |
+| `EquipmentOffline` | The operator took it offline with `GoOffline`, the host can not bring it online |
+| `HostOffline` | Waits for S1F17 of the host, or for the operator |
+| `OnlineLocal` | The host can read and set up reports, events and so on |
+| `OnlineRemote` | The host can also send commands, constants and process programs |
+
+`State.IsOnline` and `State.CanOperate` tell if the host can do that right now, so they also need a connection. After the start the control state is `InitialControlState`, an online one is reached once the host answers S1F1. `GoOnlineLocal` and `GoOnlineRemote` without a connection do the same with the next one.
 
 ### If something fails
 
@@ -254,13 +277,13 @@ SecsGem.Function provides active methods that you can use to send event to host,
 All function's spec and naming are from [Hume software](http://www.hume.com/secs/)
 
     /// <summary>
-    /// S1F13 Establish communication to transition into control offline state
+    /// S1F13 Establish communication, sent automatically after the host connected
     /// </summary>
-    /// <returns>If state transition succeeded</returns>
+    /// <returns>If the host accepted it</returns>
     public async Task<bool> S1F13EstablishCommunicationRequest(CancellationToken ct = default);
 
     /// <summary>
-    /// S5F1 Trigger alarm, message is only sent if kernel state is readable and alarm is enabled
+    /// S5F1 Trigger alarm, message is only sent if the equipment is online and the alarm is enabled
     /// </summary>
     Task S5F1AlarmReportSend(SecsId id, CancellationToken ct = default);
     Task S5F1AlarmReportSend(SecsId id, bool active, CancellationToken ct = default);

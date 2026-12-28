@@ -3,7 +3,7 @@ using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Feature.Server;
-using SecsGem.NetCore.State.Server;
+using SecsGem.NetCore.State;
 using static Secs4Net.Item;
 
 namespace SecsGem.NetCore.Function
@@ -18,9 +18,9 @@ namespace SecsGem.NetCore.Function
         }
 
         /// <summary>
-        /// S1F13 Establish communication to transition into control offline state
+        /// S1F13 Establish communication, sent automatically after the host connected
         /// </summary>
-        /// <returns>If state transition succeeded</returns>
+        /// <returns>If the host accepted it</returns>
         /// <exception cref="SecsGemConnectionException"></exception>
         /// <exception cref="SecsGemTransactionException"></exception>
         public async Task<bool> S1F13EstablishCommunicationRequest(CancellationToken ct = default)
@@ -33,10 +33,7 @@ namespace SecsGem.NetCore.Function
             var ack = reply.SecsItem[0].FirstValue<byte>();
             if (ack == 0)
             {
-                if (_kernel.State.IsExact(GemServerStateModel.Selected))
-                {
-                    await _kernel.State.TriggerAsync(GemServerStateTrigger.EstablishCommunication);
-                }
+                await _kernel.State.EstablishAsync();
                 return true;
             }
             else
@@ -99,7 +96,7 @@ namespace SecsGem.NetCore.Function
         /// <exception cref="SecsGemTransactionException"></exception>
         public async Task<SECS_RESPONSE.ACKC10> S10F1TerminalRequest(byte id, string text, CancellationToken ct = default)
         {
-            if (!_kernel.State.IsReadable) throw new SecsGemInvalidOperationException();
+            if (!_kernel.State.IsOnline) throw new SecsGemInvalidOperationException();
 
             var reply = await _kernel.SendAsync(10, 1, L(
                 B(id),
@@ -124,7 +121,7 @@ namespace SecsGem.NetCore.Function
 
         private void CheckReportable()
         {
-            if (!_kernel.State.IsReadable && !_kernel.Spool.Active) throw new SecsGemInvalidOperationException();
+            if (!_kernel.State.IsOnline && !_kernel.Spool.Active) throw new SecsGemInvalidOperationException();
         }
 
         private ICollectionEvent Find(SecsId id) => _kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Id == id) ?? throw new SecsGemException("Id not found");
@@ -155,7 +152,9 @@ namespace SecsGem.NetCore.Function
             {
                 try
                 {
-                    await SendEvent(FindStandard(id), values, id == GemEvent.ControlOffline);
+                    // This one is about being offline, so it is sent anyway
+                    var force = id == GemEvent.ControlOffline && _kernel.State.Connection == GemConnectionState.Communicating;
+                    await SendEvent(FindStandard(id), values, force);
                 }
                 catch (SecsGemException) { } // Already reported
             });
@@ -283,7 +282,8 @@ namespace SecsGem.NetCore.Function
         }
 
         /// <summary>
-        /// The operator selects remote control. Goes online if the host answers S1F1, without a connection it is used the next time.
+        /// The operator selects remote control. Goes online if the host answers S1F1, without a connection
+        /// that is tried again with the next one.
         /// </summary>
         /// <returns>If the equipment is online remote</returns>
         public Task<bool> GoOnlineRemote() => SelectOnline(false);
@@ -291,56 +291,45 @@ namespace SecsGem.NetCore.Function
         /// <summary>
         /// The operator selects local control, the host can read, set up reports, events and so on, but not send commands,
         /// constants or process programs. Goes online if the host answers S1F1,
-        /// without a connection it is used the next time.
+        /// without a connection that is tried again with the next one.
         /// </summary>
         /// <returns>If the equipment is online local</returns>
         public Task<bool> GoOnlineLocal() => SelectOnline(true);
 
         private async Task<bool> SelectOnline(bool local)
         {
-            await _kernel.State.Choose(local ? GemServerStateModel.ControlOnlineLocal : GemServerStateModel.ControlOnlineRemote);
-            return await AttemptOnline();
+            await _kernel.State.OperatorOnline(local);
+            await AttemptOnline();
+            // The operator may have changed their mind while waiting for the host
+            return _kernel.State.Control == (local ? GemControlState.OnlineLocal : GemControlState.OnlineRemote);
         }
 
         /// <summary>
-        /// Go online the way the operator selected, unless the operator took the equipment offline
+        /// Ask the host if the equipment is supposed to go online by itself
         /// </summary>
-        internal async Task<bool> AttemptOnline()
+        internal async Task AttemptOnline()
         {
-            var state = _kernel.State;
-            var choice = state.Choice;
-            if (choice == GemServerStateModel.ControlEquipmentOffLine) return false;
-            if (state.IsExact(choice)) return true;
-            if (!state.IsMoreThan(GemServerStateModel.ControlEquipmentOffLine)) return false;
+            if (!_kernel.State.IsWaitingForHost) return;
 
-            if (!state.IsReadable)
+            try
             {
-                try
-                {
-                    await _kernel.SendAsync(1, 1);
-                }
-                catch (SecsGemException)
-                {
-                    return false;
-                }
+                await _kernel.SendAsync(1, 1);
             }
-
-            // Does nothing if the operator changed their mind while waiting for the host
-            await state.TriggerAsync(choice == GemServerStateModel.ControlOnlineLocal ? GemServerStateTrigger.GoOnlineLocal : GemServerStateTrigger.GoOnlineRemote);
-            return state.IsExact(choice);
+            catch (SecsGemException)
+            {
+                return;
+            }
+            await _kernel.State.HostAnswered();
         }
 
         /// <summary>
-        /// The operator takes the equipment offline. The host can not bring it online again, not even with a new connection,
-        /// and it stays offline without a connection too.
+        /// The operator takes the equipment offline. The host can not bring it online again, not even with a new connection.
         /// </summary>
         /// <returns>False if the operator went online again meanwhile</returns>
         public async Task<bool> GoOffline()
         {
-            var state = _kernel.State;
-            await state.Choose(GemServerStateModel.ControlEquipmentOffLine);
-            if (state.IsMoreThan(GemServerStateModel.ControlOffLine)) await state.TriggerAsync(GemServerStateTrigger.GoEquipmentOffline);
-            return state.OperatorOffline;
+            await _kernel.State.OperatorOffline();
+            return _kernel.State.Control == GemControlState.EquipmentOffline;
         }
 
         /// <summary>

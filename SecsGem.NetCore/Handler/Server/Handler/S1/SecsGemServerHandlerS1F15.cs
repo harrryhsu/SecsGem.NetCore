@@ -1,6 +1,5 @@
 using Secs4Net;
 using SecsGem.NetCore.Handler.Common;
-using SecsGem.NetCore.State.Server;
 using static Secs4Net.Item;
 
 namespace SecsGem.NetCore.Handler.Server
@@ -11,10 +10,7 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            if (Context.Kernel.State.IsReadable)
-            {
-                await Context.Kernel.State.TriggerAsync(GemServerStateTrigger.GoOffline);
-            }
+            await Context.Kernel.State.HostOffline();
             await Context.ReplyAsync(B(0x0));
         }
     }

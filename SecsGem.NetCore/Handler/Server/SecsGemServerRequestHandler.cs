@@ -1,5 +1,5 @@
 using SecsGem.NetCore.Handler.Common;
-using SecsGem.NetCore.State.Server;
+using SecsGem.NetCore.State;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -7,9 +7,9 @@ namespace SecsGem.NetCore.Handler.Server
     {
         private protected override bool IsAllowed(SecsGemServer kernel, SecsGemFunctionType type) => type switch
         {
-            SecsGemFunctionType.Communication => kernel.State.IsMoreThan(GemServerStateModel.Selected),
-            SecsGemFunctionType.Operation => kernel.State.IsOperable,
-            _ => kernel.State.IsReadable
+            SecsGemFunctionType.Communication => kernel.State.Connection >= GemConnectionState.Selected,
+            SecsGemFunctionType.Operation => kernel.State.CanOperate,
+            _ => kernel.State.IsOnline
         };
 
         private protected override void OnHandled(SecsGemServer kernel, SecsGemFunctionType type)

@@ -3,7 +3,6 @@ using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Feature.Server;
-using SecsGem.NetCore.State.Client;
 using static Secs4Net.Item;
 
 namespace SecsGem.NetCore.Function
@@ -38,16 +37,13 @@ namespace SecsGem.NetCore.Function
             else
             {
                 _kernel.Device.Set(msg.SecsItem[1]);
-                if (_kernel.State.IsExact(GemClientStateModel.Selected))
-                {
-                    await _kernel.State.TriggerAsync(GemClientStateTrigger.EstablishCommunication);
-                }
+                await _kernel.State.EstablishAsync();
                 return true;
             }
         }
 
         /// <summary>
-        /// S1F1 Ask if the equipment is online, also corrects State if it is not up to date
+        /// S1F1 Ask if the equipment is online, also corrects State.EquipmentOnline if it is not up to date
         /// </summary>
         public async Task<bool> S1F1AreYouOnline(CancellationToken ct = default)
         {
@@ -60,7 +56,7 @@ namespace SecsGem.NetCore.Function
                 return false;
             }
 
-            if (_kernel.State.IsExact(GemClientStateModel.ControlOffLine)) await _kernel.State.TriggerAsync(GemClientStateTrigger.GoOnline);
+            await _kernel.State.SetOnlineAsync(true);
             return true;
         }
 
@@ -68,7 +64,7 @@ namespace SecsGem.NetCore.Function
         {
             await _kernel.SendAsync(1, 15, null, ct);
 
-            await _kernel.State.TriggerAsync(GemClientStateTrigger.GoOffline);
+            await _kernel.State.SetOnlineAsync(false);
         }
 
         public async Task<bool> S1F17RequestOnline(CancellationToken ct = default)
@@ -76,7 +72,7 @@ namespace SecsGem.NetCore.Function
             var msg = await _kernel.SendAsync(1, 17, null, ct);
             var ack = msg.SecsItem.FirstValue<byte>() != 1;
 
-            await _kernel.State.TriggerAsync(ack ? GemClientStateTrigger.GoOnline : GemClientStateTrigger.GoOffline);
+            await _kernel.State.SetOnlineAsync(ack);
 
             return ack;
         }

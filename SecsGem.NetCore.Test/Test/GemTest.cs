@@ -2,8 +2,7 @@ using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Feature.Server;
-using SecsGem.NetCore.State.Client;
-using SecsGem.NetCore.State.Server;
+using SecsGem.NetCore.State;
 using SecsGem.NetCore.Test.Helper;
 using System.Net;
 using System.Net.Sockets;
@@ -94,7 +93,7 @@ namespace SecsGem.NetCore.Test.Test
                 OnTrace = x => Add($"trace {x.Id} {x.Sample} {string.Join(",", x.Values)}"),
             };
             await _client.ConnectAsync();
-            await _client.State.WaitForState(GemClientStateModel.ControlOffLine, 3000);
+            await _client.State.WaitForConnection(GemConnectionState.Communicating, 3000);
             if (online) Assert.That(await _client.Function.S1F17RequestOnline());
         }
 
@@ -156,7 +155,7 @@ namespace SecsGem.NetCore.Test.Test
 
             Assert.That(await _server.Function.GoOffline());
             await AssertReceived($"event {Id(GemEvent.ControlOffline)}");
-            Assert.That(_server.State.Current, Is.EqualTo(GemServerStateModel.ControlEquipmentOffLine));
+            Assert.That(_server.State.Control, Is.EqualTo(GemControlState.EquipmentOffline));
 
             // The host can not take it back, only the operator
             Assert.That(await _client.Function.S1F17RequestOnline(), Is.False);
@@ -169,9 +168,9 @@ namespace SecsGem.NetCore.Test.Test
         {
             await _server.Function.GoOnlineLocal();
             await _client.Function.S1F15RequestOffLine();
-            Assert.That(_server.State.Current, Is.EqualTo(GemServerStateModel.ControlOffLine));
+            Assert.That(_server.State.Control, Is.EqualTo(GemControlState.HostOffline));
             Assert.That(await _client.Function.S1F17RequestOnline());
-            Assert.That(_server.State.Current, Is.EqualTo(GemServerStateModel.ControlOnlineLocal));
+            Assert.That(_server.State.Control, Is.EqualTo(GemControlState.OnlineLocal));
         }
 
         [Test]
@@ -190,41 +189,101 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(_server.Spool.ToItem().Count, Is.EqualTo(1));
         }
 
-        [TestCase(GemServerStateModel.ControlEquipmentOffLine)]
-        [TestCase(GemServerStateModel.ControlOffLine)]
-        [TestCase(GemServerStateModel.ControlOnlineLocal)]
-        [TestCase(GemServerStateModel.ControlOnlineRemote)]
-        public async Task Initial_State(GemServerStateModel state)
+        [TestCase(GemControlState.EquipmentOffline)]
+        [TestCase(GemControlState.HostOffline)]
+        [TestCase(GemControlState.OnlineLocal)]
+        [TestCase(GemControlState.OnlineRemote)]
+        public async Task Initial_State(GemControlState state)
         {
             await _client.DisposeAsync();
             await _server.DisposeAsync();
             await StartServer(x => x.InitialControlState = state);
             await StartClient(false);
-            await _server.State.WaitForState(state, 3000);
+            await _server.State.WaitForControl(state, 3000);
         }
 
-        [TestCase(true, GemServerStateModel.ControlOffLine)]
-        [TestCase(true, GemServerStateModel.ControlOnlineRemote)]
-        [TestCase(false, GemServerStateModel.ControlOffLine)]
-        [TestCase(false, GemServerStateModel.ControlOnlineRemote)]
-        public async Task Host_Can_Not_Undo_Operator_Offline_By_Reconnecting(bool connected, GemServerStateModel initial)
+        [TestCase(true, GemControlState.HostOffline)]
+        [TestCase(true, GemControlState.OnlineRemote)]
+        [TestCase(false, GemControlState.HostOffline)]
+        [TestCase(false, GemControlState.OnlineRemote)]
+        public async Task Host_Can_Not_Undo_Operator_Offline_By_Reconnecting(bool connected, GemControlState initial)
         {
-            _server._option.InitialControlState = initial;
+            await _client.DisposeAsync();
+            await _server.DisposeAsync();
+            await StartServer(x => x.InitialControlState = initial);
+            await StartClient();
             if (connected) Assert.That(await _server.Function.GoOffline());
             await Disconnect();
             if (!connected) Assert.That(await _server.Function.GoOffline());
 
             await StartClient(false);
-            await _server.State.WaitForState(GemServerStateModel.ControlEquipmentOffLine, 3000);
+            await _server.State.WaitForControl(GemControlState.EquipmentOffline, 3000);
             Assert.That(await _client.Function.S1F17RequestOnline(), Is.False);
             await Task.Delay(200);
-            Assert.That(_server.State.Current, Is.EqualTo(GemServerStateModel.ControlEquipmentOffLine));
+            Assert.That(_server.State.Control, Is.EqualTo(GemControlState.EquipmentOffline));
 
             // Until the operator changes it
             Assert.That(await _server.Function.GoOnlineRemote());
             await Disconnect();
-            await StartClient(initial == GemServerStateModel.ControlOffLine);
-            await _server.State.WaitForState(GemServerStateModel.ControlOnlineRemote, 3000);
+            await StartClient(false);
+            Assert.That(_server.State.Control, Is.EqualTo(GemControlState.OnlineRemote));
+        }
+
+        [TestCase(GemControlState.HostOffline)]
+        [TestCase(GemControlState.OnlineLocal)]
+        [TestCase(GemControlState.OnlineRemote)]
+        public async Task Control_State_Survives_A_Lost_Connection(GemControlState state)
+        {
+            await _client.DisposeAsync();
+            await _server.DisposeAsync();
+            // The initial state is only for the start
+            await StartServer(x => x.InitialControlState = GemControlState.OnlineRemote);
+            await StartClient();
+            if (state == GemControlState.HostOffline) await _client.Function.S1F15RequestOffLine();
+            if (state == GemControlState.OnlineLocal) await _server.Function.GoOnlineLocal();
+            var changes = 0;
+            _equipment.OnControl = async (_, _) => changes++;
+
+            await Disconnect();
+            Assert.That(_server.State.Control, Is.EqualTo(state));
+            Assert.That(_server.State.IsOnline, Is.False);
+            await StartClient(false);
+            await Task.Delay(300);
+            Assert.That(_server.State.Control, Is.EqualTo(state));
+            Assert.That(changes, Is.Zero);
+            // Without S1F17
+            Assert.That(await _client.Function.S1F1AreYouOnline(), Is.EqualTo(state != GemControlState.HostOffline));
+        }
+
+        [Test]
+        public async Task Operator_Goes_Online_Without_A_Connection()
+        {
+            await _server.Function.GoOffline();
+            await Disconnect();
+            Assert.That(await _server.Function.GoOnlineLocal(), Is.False);
+            // The host may bring it online again, and it goes online by itself with the next connection
+            Assert.That(_server.State.Control, Is.EqualTo(GemControlState.HostOffline));
+            await StartClient(false);
+            await _server.State.WaitForControl(GemControlState.OnlineLocal, 3000);
+
+            // Already online, so the switch works without a host
+            await Disconnect();
+            Assert.That(await _server.Function.GoOnlineRemote());
+            Assert.That(_server.State.CanOperate, Is.False);
+            await StartClient(false);
+            Assert.That(_server.State.CanOperate);
+        }
+
+        [Test]
+        public async Task Offline_Without_A_Connection_Is_Not_An_Error()
+        {
+            await Subscribe(Id(GemEvent.ControlOffline));
+            await Disconnect();
+            var errors = 0;
+            _equipment.OnError = _ => errors++;
+            Assert.That(await _server.Function.GoOffline());
+            await Task.Delay(200);
+            Assert.That(errors, Is.Zero);
         }
 
         [TestCase(false, false)]
@@ -236,9 +295,9 @@ namespace SecsGem.NetCore.Test.Test
             if (local) await _server.Function.GoOnlineLocal();
             await _client.Function.S1F15RequestOffLine();
             var pressed = false;
-            _equipment.OnState = async (_, to) =>
+            _equipment.OnControl = async (_, to) =>
             {
-                if (to < GemServerStateModel.ControlOnlineLocal || pressed) return;
+                if (to < GemControlState.OnlineLocal || pressed) return;
                 pressed = true;
                 Assert.That(await _server.Function.GoOffline());
             };
@@ -247,7 +306,7 @@ namespace SecsGem.NetCore.Test.Test
                 : local ? await _server.Function.GoOnlineLocal() : await _server.Function.GoOnlineRemote();
             Assert.That(pressed);
             Assert.That(online, Is.False);
-            Assert.That(_server.State.Current, Is.EqualTo(GemServerStateModel.ControlEquipmentOffLine));
+            Assert.That(_server.State.Control, Is.EqualTo(GemControlState.EquipmentOffline));
             Assert.That(await _client.Function.S1F17RequestOnline(), Is.False);
         }
 
@@ -262,23 +321,23 @@ namespace SecsGem.NetCore.Test.Test
             };
             Assert.That(await _server.Function.GoOnlineRemote(), Is.False);
             Assert.That(pressed);
-            Assert.That(_server.State.Current, Is.EqualTo(GemServerStateModel.ControlEquipmentOffLine));
+            Assert.That(_server.State.Control, Is.EqualTo(GemControlState.EquipmentOffline));
         }
 
-        [TestCase("host", GemServerStateModel.ControlOnlineLocal)]
-        [TestCase("remote", GemServerStateModel.ControlOnlineLocal)]
-        [TestCase("local", GemServerStateModel.ControlOnlineRemote)]
-        [TestCase("offline", GemServerStateModel.ControlOnlineLocal)]
-        [TestCase("offline", GemServerStateModel.ControlOnlineRemote)]
-        public async Task Last_Choice_Of_The_Operator_Wins(string first, GemServerStateModel last)
+        [TestCase("host", GemControlState.OnlineLocal)]
+        [TestCase("remote", GemControlState.OnlineLocal)]
+        [TestCase("local", GemControlState.OnlineRemote)]
+        [TestCase("offline", GemControlState.OnlineLocal)]
+        [TestCase("offline", GemControlState.OnlineRemote)]
+        public async Task Last_Choice_Of_The_Operator_Wins(string first, GemControlState last)
         {
             await _client.Function.S1F15RequestOffLine();
             var pressed = false;
-            _equipment.OnState = async (_, _) =>
+            _equipment.OnControl = async (_, _) =>
             {
                 if (pressed) return;
                 pressed = true;
-                Assert.That(last == GemServerStateModel.ControlOnlineLocal ? await _server.Function.GoOnlineLocal() : await _server.Function.GoOnlineRemote());
+                Assert.That(last == GemControlState.OnlineLocal ? await _server.Function.GoOnlineLocal() : await _server.Function.GoOnlineRemote());
             };
 
             var res = first switch
@@ -289,14 +348,14 @@ namespace SecsGem.NetCore.Test.Test
                 _ => await _server.Function.GoOffline()
             };
             Assert.That(pressed);
-            Assert.That(_server.State.Current, Is.EqualTo(last));
+            Assert.That(_server.State.Control, Is.EqualTo(last));
             // The host only asked to be online and it is
             Assert.That(res, Is.EqualTo(first == "host"));
 
             // Also the next time
             await Disconnect();
             await StartClient();
-            Assert.That(_server.State.Current, Is.EqualTo(last));
+            Assert.That(_server.State.Control, Is.EqualTo(last));
         }
 
         [Test]
@@ -387,11 +446,8 @@ namespace SecsGem.NetCore.Test.Test
                 if (program.Id == "CRASH") throw new Exception("Disk full");
                 return program.Id == "BAD" ? SECS_RESPONSE.ACKC7.MatrixOverflow : SECS_RESPONSE.ACKC7.Accept;
             };
-            _equipment.OnState = (from, to) =>
-            {
-                events.Add($"{from} > {to}");
-                return Task.CompletedTask;
-            };
+            _equipment.OnConnection = (from, to) => events.Add($"{from} > {to}");
+            _equipment.OnControl = async (from, to) => events.Add($"{from} > {to}");
 
             foreach (var (id, code) in new[] { ("GOOD", 0), ("BAD", 3), ("CRASH", 1) })
             {
@@ -403,12 +459,12 @@ namespace SecsGem.NetCore.Test.Test
             await _client.Function.Send(new SecsMessage(7, 17) { SecsItem = Item.L(Item.A("GOOD")) });
 
             await _client.DisposeAsync();
-            await _server.State.WaitForState(GemServerStateModel.Disconnected, 3000);
+            await _server.State.WaitForConnection(GemConnectionState.Disconnected, 3000);
             await StartClient();
             Assert.That(events, Is.EqualTo(new[]
             {
                 "Created GOOD", "Created BAD", "Created CRASH", "Deleted GOOD",
-                "ControlOnlineRemote > Disconnected", "Selected > ControlOffLine", "ControlOffLine > ControlOnlineRemote"
+                "Communicating > Disconnected", "Disconnected > Connected", "Connected > Selected", "Selected > Communicating"
             }));
         }
 
@@ -604,7 +660,7 @@ namespace SecsGem.NetCore.Test.Test
         private async Task Disconnect()
         {
             await _client.DisposeAsync();
-            await _server.State.WaitForState(GemServerStateModel.Disconnected, 3000);
+            await _server.State.WaitForConnection(GemConnectionState.Disconnected, 3000);
         }
 
         private async Task SendLots(params string[] lots)

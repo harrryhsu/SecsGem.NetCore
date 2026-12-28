@@ -1,6 +1,6 @@
 using SecsGem.NetCore.Test.Helper;
 using Secs4Net;
-using SecsGem.NetCore.State.Server;
+using SecsGem.NetCore.State;
 
 namespace SecsGem.NetCore.Test.Test
 {
@@ -18,7 +18,7 @@ namespace SecsGem.NetCore.Test.Test
             Assert.Multiple(() =>
             {
                 Assert.That(success, Is.True);
-                Assert.That(_server.State.Current, Is.EqualTo(GemServerStateModel.ControlOnlineRemote));
+                Assert.That(_server.State.Control, Is.EqualTo(GemControlState.OnlineRemote));
             });
         }
 
@@ -28,9 +28,9 @@ namespace SecsGem.NetCore.Test.Test
             var events = new List<string>();
             _server.Equipment = new FakeEquipment
             {
-                OnState = (from, to) =>
+                OnControl = (from, to) =>
                 {
-                    Assert.That(_server.State.Current, Is.EqualTo(to));
+                    Assert.That(_server.State.Control, Is.EqualTo(to));
                     events.Add($"{from} > {to}");
                     // Not a way to refuse it
                     throw new Exception("Handler failed");
@@ -41,7 +41,7 @@ namespace SecsGem.NetCore.Test.Test
             await _server.Function.GoOffline();
             // Nothing happens, so nothing is reported
             Assert.That(await _client.Function.S1F17RequestOnline(), Is.False);
-            Assert.That(events, Is.EqualTo(new[] { "ControlOffLine > ControlOnlineRemote", "ControlOnlineRemote > ControlEquipmentOffLine" }));
+            Assert.That(events, Is.EqualTo(new[] { "HostOffline > OnlineRemote", "OnlineRemote > EquipmentOffline" }));
         }
 
         [Test]
@@ -50,7 +50,7 @@ namespace SecsGem.NetCore.Test.Test
             // S1F13 is allowed at any time, a host sends it again after its own restart
             Assert.That(await _client.Function.S1F13EstablishCommunicationsRequest(), Is.True);
             Assert.That(await _server.Function.S1F13EstablishCommunicationRequest(), Is.True);
-            Assert.That(_server.State.Current, Is.EqualTo(GemServerStateModel.ControlOffLine));
+            Assert.That(_server.State.Control, Is.EqualTo(GemControlState.HostOffline));
         }
 
         [Test]

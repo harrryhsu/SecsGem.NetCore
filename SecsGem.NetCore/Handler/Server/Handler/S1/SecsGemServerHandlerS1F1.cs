@@ -1,6 +1,5 @@
 using Secs4Net;
 using SecsGem.NetCore.Handler.Common;
-using SecsGem.NetCore.State.Server;
 using static Secs4Net.Item;
 
 namespace SecsGem.NetCore.Handler.Server
@@ -11,7 +10,7 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            if (Context.Kernel.State.IsMoreThan(GemServerStateModel.ControlOnlineLocal))
+            if (Context.Kernel.State.IsOnline)
             {
                 await Context.ReplyAsync(L(
                     A(Context.Kernel.Feature.Device.Model),

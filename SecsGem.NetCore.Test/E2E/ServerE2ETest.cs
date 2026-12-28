@@ -1,7 +1,7 @@
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Test.Helper;
 using SecsGem.NetCore.Feature.Server;
-using SecsGem.NetCore.State.Server;
+using SecsGem.NetCore.State;
 using System.Net;
 
 namespace SecsGem.NetCore.Test.E2E
@@ -62,6 +62,11 @@ namespace SecsGem.NetCore.Test.E2E
         }
 
         private async Task GoOnline() => Assert.That(await _host.Send(1, 17), Is.EqualTo("[\"S1F18\",0]"));
+
+        /// <summary>
+        /// Already online, a lost connection does not change that
+        /// </summary>
+        private async Task StillOnline() => Assert.That(await _host.Send(1, 17), Is.EqualTo("[\"S1F18\",2]"));
 
         // One message at a time
         [TestCase(1, 1, null, "['S1F2',['Tool','1.0']]")]
@@ -169,7 +174,7 @@ namespace SecsGem.NetCore.Test.E2E
             Assert.That(await _host.Send(6, 23, "0"), Is.EqualTo("[\"S6F24\",2]"));
 
             await _host.Call("disconnect");
-            await _server.State.WaitForState(GemServerStateModel.Disconnected, 3000);
+            await _server.State.WaitForConnection(GemConnectionState.Disconnected, 3000);
             foreach (var lot in new[] { "A", "B", "C" })
             {
                 _server.Feature.Edit(f => f.DataVariables[0].Value = lot);
@@ -178,7 +183,7 @@ namespace SecsGem.NetCore.Test.E2E
 
             await _host.Call("connect");
             await _host.Call("wait_communicating");
-            await GoOnline();
+            await StillOnline();
             Assert.That(await _host.Send(6, 23, "0"), Is.EqualTo("[\"S6F24\",0]"));
             var events = "";
             for (var i = 0; i < 20 && !events.Contains("\"C\""); i++) events += await _host.Events();
@@ -225,7 +230,7 @@ namespace SecsGem.NetCore.Test.E2E
             // Host takes control, before that the tool refuses to work
             Assert.That(await _host.Send(1, 3, "[1]"), Is.EqualTo("[\"S1F0\",null]"));
             await GoOnline();
-            Assert.That(_server.State.Current, Is.EqualTo(GemServerStateModel.ControlOnlineRemote));
+            Assert.That(_server.State.Control, Is.EqualTo(GemControlState.OnlineRemote));
 
             // Subscribe to the start event and the alarm
             await _host.Call("subscribe", 100, new object[] { "LOT", "COUNT", 1000 }, 1000);
@@ -257,7 +262,7 @@ namespace SecsGem.NetCore.Test.E2E
             Assert.That(await _host.Send(1, 15), Is.EqualTo("[\"S1F16\",0]"));
             Assert.That(await _host.Send(2, 41, "{\"RCMD\":\"START\",\"PARAMS\":[]}"), Is.EqualTo("[\"S2F0\",null]"));
             await _host.Call("disconnect");
-            await _server.State.WaitForState(GemServerStateModel.Disconnected, 3000);
+            await _server.State.WaitForConnection(GemConnectionState.Disconnected, 3000);
         }
 
         [Test]
@@ -269,11 +274,11 @@ namespace SecsGem.NetCore.Test.E2E
             for (var i = 0; i < 3; i++)
             {
                 _host.Dispose();
-                await _server.State.WaitForState(GemServerStateModel.Disconnected, 3000);
+                await _server.State.WaitForConnection(GemConnectionState.Disconnected, 3000);
                 _host = await Peer.Start("host", _target.Port);
                 await _host.Call("connect");
                 Assert.That(await _host.Call("wait_communicating"), Is.EqualTo("true"));
-                await GoOnline();
+                await StillOnline();
             }
 
             // Configuration made by the first host is still there

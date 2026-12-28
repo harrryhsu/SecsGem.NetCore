@@ -5,7 +5,7 @@ using SecsGem.NetCore.Feature.Client;
 using SecsGem.NetCore.Function;
 using SecsGem.NetCore.Handler.Client;
 using SecsGem.NetCore.Handler.Common;
-using SecsGem.NetCore.State.Client;
+using SecsGem.NetCore.State;
 
 namespace SecsGem.NetCore
 {
@@ -26,7 +26,7 @@ namespace SecsGem.NetCore
 
         public GemClientFunction Function { get; }
 
-        public GemClientStateMachine State { get; }
+        public GemClientState State { get; }
 
         public SecsGemClientRequestHandler Handler { get; } = new();
 
@@ -38,7 +38,7 @@ namespace SecsGem.NetCore
 
         /// <summary>
         /// Connect and establish communication, gives up if that takes longer than SecsGemOption.T3. The equipment may still be offline
-        /// after that, see S1F17RequestOnline. The client does not reconnect by itself, call this again after the state changed to
+        /// after that, see S1F17RequestOnline. The client does not reconnect by itself, call this again after ConnectionChanged to
         /// Disconnected. Do not await it inside of a method of Host, messages wait until that method returns.
         /// </summary>
         /// <exception cref="SecsGemConnectionException"></exception>
@@ -47,7 +47,7 @@ namespace SecsGem.NetCore
             if (_link != null)
             {
                 await _link.DisposeAsync();
-                await State.WaitForState(GemClientStateModel.Disconnected, ct: ct);
+                await State.WaitForConnection(GemConnectionState.Disconnected, ct: ct);
             }
 
             var link = Open(true);
@@ -68,7 +68,7 @@ namespace SecsGem.NetCore
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, link.Closed);
             try
             {
-                await State.WaitForState(GemClientStateModel.ControlOffLine, _option.T3, true, linked.Token);
+                await State.WaitForConnection(GemConnectionState.Communicating, _option.T3, linked.Token);
             }
             catch (TimeoutException ex)
             {
@@ -86,11 +86,11 @@ namespace SecsGem.NetCore
             {
                 return await base.SendAsync(message, ct);
             }
-            catch (SecsGemTransactionException ex) when (ex.Code == "abort" && State.IsExact(GemClientStateModel.ControlOnline))
+            catch (SecsGemTransactionException ex) when (ex.Code == "abort" && State.EquipmentOnline != false)
             {
                 // The operator may have taken the equipment offline, that is not reported. Stream 1 is only aborted while offline,
                 // other messages also in local control, so ask.
-                if (message.S == 1) await State.TriggerAsync(GemClientStateTrigger.GoOffline);
+                if (message.S == 1) await State.SetOnlineAsync(false);
                 else await Function.S1F1AreYouOnline(ct);
                 throw;
             }
@@ -101,16 +101,16 @@ namespace SecsGem.NetCore
             switch (state)
             {
                 case HsmsLinkState.Connected:
-                    await State.TriggerAsync(GemClientStateTrigger.Connect);
+                    await State.MoveToAsync(GemConnectionState.Connected);
                     break;
 
                 case HsmsLinkState.Selected:
-                    await State.TriggerAsync(GemClientStateTrigger.Select);
-                    _ = link.RetryAsync(() => State.IsExact(GemClientStateModel.Selected), Function.S1F13EstablishCommunicationsRequest);
+                    await State.MoveToAsync(GemConnectionState.Selected);
+                    _ = link.RetryAsync(() => State.Connection == GemConnectionState.Selected, Function.S1F13EstablishCommunicationsRequest);
                     break;
 
                 case HsmsLinkState.Closed:
-                    if (!State.IsExact(GemClientStateModel.Disconnected)) await State.TriggerAsync(GemClientStateTrigger.Disconnect);
+                    await State.MoveToAsync(GemConnectionState.Disconnected);
                     break;
             }
         }
