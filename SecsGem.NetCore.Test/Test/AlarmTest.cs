@@ -40,10 +40,10 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(fa.Description, Is.EqualTo(_alarm.Description));
             Assert.That(fa.Enabled, Is.EqualTo(_alarm.Enabled));
 
-            alarms = await _client.Function.S5F5ListAlarmsRequest(new uint[] { 5 });
+            alarms = await _client.Function.S5F5ListAlarmsRequest(new SecsId[] { 5 });
             Assert.That(alarms.Count(), Is.EqualTo(1));
             fa = alarms.First();
-            Assert.That(fa.Id, Is.EqualTo(5));
+            Assert.That(fa.Id, Is.EqualTo((SecsId)5));
             Assert.That(fa.Description, Is.EqualTo(string.Empty));
             Assert.That(fa.Enabled, Is.EqualTo(false));
         }
@@ -78,7 +78,7 @@ namespace SecsGem.NetCore.Test.Test
             await _client.Function.S5F3EnableDisableAlarmSend(1, true);
             await _server.Function.S5F1AlarmReportSend(1);
             Assert.That(alarm, Is.Not.Null);
-            Assert.That(alarm.Id, Is.EqualTo(1));
+            Assert.That(alarm.Id, Is.EqualTo((SecsId)1));
         }
 
         [Test]
@@ -105,6 +105,25 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That((await _client.Function.S5F5ListAlarmsRequest()).Single().Active, Is.False);
 
             Assert.That(received, Is.EqualTo(new[] { (true, (byte)4), (false, (byte)4) }));
+        }
+
+        [Test]
+        public async Task Text_Id()
+        {
+            _server.Feature.Alarms.Add(new Alarm { Id = "HOT", Description = "Too hot" });
+            var received = new List<SecsId>();
+            _client.OnEvent += (_, evt) =>
+            {
+                if (evt is SecsGemAlarmEvent e) received.Add(e.Alarm.Id);
+                return Task.CompletedTask;
+            };
+
+            await _client.Function.S5F3EnableDisableAlarmSend("HOT", true);
+            await _server.Function.S5F1AlarmReportSend("HOT");
+            Assert.That(received, Is.EqualTo(new SecsId[] { "HOT" }));
+
+            var alarms = await _client.Function.S5F5ListAlarmsRequest(new SecsId[] { "HOT", 1 });
+            Assert.That(alarms.Select(x => (x.Id, x.Active, x.Enabled)), Is.EqualTo(new[] { ((SecsId)"HOT", true, true), ((SecsId)1, false, true) }));
         }
     }
 }

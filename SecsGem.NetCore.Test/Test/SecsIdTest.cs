@@ -47,6 +47,23 @@ namespace SecsGem.NetCore.Test.Test
         }
 
         [Test]
+        public void Many_As_Array_List_Or_Text()
+        {
+            var ids = new SecsId[] { 1, 300 };
+            foreach (var item in new[] { U2(1, 300), I8(1, 300), L(U1(1), U2(300)), SecsId.ToItem(ids) }) Assert.That(SecsId.FromMany(item), Is.EqualTo(ids));
+            foreach (var item in new[] { U4(), L(), A("") }) Assert.That(SecsId.FromMany(item), Is.Empty);
+            Assert.That(SecsId.FromMany(A("HOT")), Is.EqualTo(new SecsId[] { "HOT" }));
+
+            Assert.That(SecsId.ToItem(ids).Format, Is.EqualTo(SecsFormat.U4));
+            Assert.That(SecsId.ToItem(Array.Empty<SecsId>()).Format, Is.EqualTo(SecsFormat.U4));
+            Assert.That(SecsId.ToItem(new[] { U8(ulong.MaxValue).ToId() }).Format, Is.EqualTo(SecsFormat.U8));
+            Assert.That(SecsId.FromMany(SecsId.ToItem(new SecsId[] { "HOT", 1 })), Is.EqualTo(new SecsId[] { "HOT", 1 }));
+
+            Assert.That(() => SecsId.FromMany(L(L(U4(1)))), Throws.Exception);
+            Assert.That(() => SecsId.FromMany(I4(1, -1)), Throws.Exception);
+        }
+
+        [Test]
         public void Variables_Share_Ids()
         {
             var f = new SecsGemServerFeature();

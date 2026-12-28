@@ -384,22 +384,22 @@ namespace SecsGem.NetCore.Function
             return ack;
         }
 
-        public async Task S5F3EnableDisableAlarmSend(uint id, bool active, CancellationToken ct = default)
+        public async Task S5F3EnableDisableAlarmSend(SecsId id, bool active, CancellationToken ct = default)
         {
             await _kernel.SendAsync(5, 3, L(
                 B((byte)(active ? 128 : 0)),
-                U4(id)
+                id.ToItem()
             ), ct);
         }
 
         /// <summary>
         /// S5F5 List alarms, the reply does not tell which ones are enabled so S5F7 is sent as well
         /// </summary>
-        public async Task<IEnumerable<Alarm>> S5F5ListAlarmsRequest(IEnumerable<uint> ids = null, CancellationToken ct = default)
+        public async Task<IEnumerable<Alarm>> S5F5ListAlarmsRequest(IEnumerable<SecsId> ids = null, CancellationToken ct = default)
         {
-            if (ids == null) ids = Array.Empty<uint>();
+            if (ids == null) ids = Array.Empty<SecsId>();
 
-            var msg = await _kernel.SendAsync(5, 5, U4(ids.ToArray()), ct);
+            var msg = await _kernel.SendAsync(5, 5, SecsId.ToItem(ids), ct);
             var enabled = (await S5F7ListEnabledAlarmRequest(ct)).Select(x => x.Id).ToHashSet();
 
             return ToAlarms(msg, x => enabled.Contains(x));
@@ -410,12 +410,12 @@ namespace SecsGem.NetCore.Function
             return ToAlarms(await _kernel.SendAsync(5, 7, null, ct), _ => true);
         }
 
-        private static List<Alarm> ToAlarms(SecsMessage message, Func<uint, bool> isEnabled)
+        private static List<Alarm> ToAlarms(SecsMessage message, Func<SecsId, bool> isEnabled)
         {
             return message.SecsItem.Items.Select(x => new Alarm
             {
-                Id = x[1].ToUInt(),
-                Enabled = isEnabled(x[1].ToUInt()),
+                Id = x[1].ToId(),
+                Enabled = isEnabled(x[1].ToId()),
                 Active = x[0].FirstValue<byte>() >= 128,
                 Code = (byte)(x[0].FirstValue<byte>() & 0x7F),
                 Description = x[2].ToText(),

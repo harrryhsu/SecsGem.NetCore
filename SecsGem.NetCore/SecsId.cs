@@ -5,7 +5,7 @@ using System.Globalization;
 namespace SecsGem.NetCore
 {
     /// <summary>
-    /// Id of a variable, collection event or report, a number or text. Remembers the format it was created or received with
+    /// Id of a variable, collection event, report or alarm, a number or text. Remembers the format it was created or received with
     /// for sending, but the same id in another format is equal: U2 300, U4 300 and "300".
     /// Prefer numbers, SECS-II allows text but GEM hosts may not accept it.
     /// </summary>
@@ -39,7 +39,30 @@ namespace SecsGem.NetCore
         {
             return item.Format is SecsFormat.ASCII or SecsFormat.JIS8
                 ? new(item.GetString(), SecsFormat.ASCII)
-                : new(item.ToULong().ToString(CultureInfo.InvariantCulture), item.Format);
+                : new(item.ToULongs().Single().ToString(CultureInfo.InvariantCulture), item.Format);
+        }
+
+        /// <summary>
+        /// Ids of S5F5 as an array, as a flat list or as a single text
+        /// </summary>
+        internal static List<SecsId> FromMany(Item item)
+        {
+            if (item.Format == SecsFormat.List) return item.Items.Select(From).ToList();
+            if (item.Count == 0) return new();
+            if (item.Format is SecsFormat.ASCII or SecsFormat.JIS8) return new() { From(item) };
+            return item.ToULongs().Select(x => new SecsId(x.ToString(CultureInfo.InvariantCulture), item.Format)).ToList();
+        }
+
+        /// <summary>
+        /// Ids of S5F5, numbers as an array and a list if there is text since that has no array
+        /// </summary>
+        internal static Item ToItem(IEnumerable<SecsId> ids)
+        {
+            var items = ids.Select(x => x.ToItem()).ToArray();
+            if (items.Any(x => x.Format == SecsFormat.ASCII)) return Item.L(items);
+
+            var numbers = items.Select(x => x.ToULongs().Single()).ToArray();
+            return numbers.All(x => x <= uint.MaxValue) ? Item.U4(numbers.Select(x => (uint)x).ToArray()) : Item.U8(numbers);
         }
 
         internal Item ToItem()

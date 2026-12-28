@@ -11,29 +11,14 @@ namespace SecsGem.NetCore.Helper
         private const int MaxDepth = 32;
 
         /// <summary>
-        /// Id of a variable, collection event or report
+        /// Id of a variable, collection event, report or alarm
         /// </summary>
         public static SecsId ToId(this Item item) => SecsId.From(item);
 
-        public static ulong ToULong(this Item item)
+        public static IEnumerable<ulong> ToULongs(this Item item)
         {
             if (item.Format is SecsFormat.Binary or SecsFormat.F4 or SecsFormat.F8) throw new NotSupportedException($"{item.Format} is not an id");
-            return Convert.ToUInt64(item.Numbers().Single());
-        }
-
-        /// <summary>
-        /// Alarm id in any integer format
-        /// </summary>
-        public static uint ToUInt(this Item item) => Convert.ToUInt32(item.Numbers().Single());
-
-        /// <summary>
-        /// Ids as an array or as a flat list
-        /// </summary>
-        public static uint[] ToUInts(this Item item)
-        {
-            return item.Format == SecsFormat.List
-                ? item.Items.Select(ToUInt).ToArray()
-                : item.Numbers().Select(x => Convert.ToUInt32(x)).ToArray();
+            return item.Numbers().Select(x => Convert.ToUInt64(x));
         }
 
         /// <summary>

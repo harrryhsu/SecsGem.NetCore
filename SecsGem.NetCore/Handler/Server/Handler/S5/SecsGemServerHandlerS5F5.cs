@@ -12,9 +12,9 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var ids = Context.Message.SecsItem.ToUInts();
+            var ids = SecsId.FromMany(Context.Message.SecsItem);
             IEnumerable<Alarm> items;
-            if (ids.Length == 0)
+            if (ids.Count == 0)
             {
                 items = Context.Kernel.Feature.Alarms;
             }
@@ -26,7 +26,7 @@ namespace SecsGem.NetCore.Handler.Server
             await Context.ReplyAsync(L(
                 items.Select(x => L(
                     B(x.Alcd),
-                    U4(x.Id),
+                    x.Id.ToItem(),
                     A(x.Description)
                 )).ToArray()
             ));

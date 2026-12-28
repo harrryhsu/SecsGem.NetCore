@@ -57,7 +57,7 @@ namespace SecsGem.NetCore.Function
         /// <exception cref="SecsGemInvalidOperationException"></exception>
         /// <exception cref="SecsGemConnectionException"></exception>
         /// <exception cref="SecsGemTransactionException"></exception>
-        public Task S5F1AlarmReportSend(uint id, CancellationToken ct = default)
+        public Task S5F1AlarmReportSend(SecsId id, CancellationToken ct = default)
         {
             return S5F1AlarmReportSend(id, true, ct);
         }
@@ -68,7 +68,7 @@ namespace SecsGem.NetCore.Function
         /// <exception cref="SecsGemInvalidOperationException"></exception>
         /// <exception cref="SecsGemConnectionException"></exception>
         /// <exception cref="SecsGemTransactionException"></exception>
-        public async Task S5F1AlarmReportSend(uint id, bool active, CancellationToken ct = default)
+        public async Task S5F1AlarmReportSend(SecsId id, bool active, CancellationToken ct = default)
         {
             var alarm = _kernel.Feature.Alarms.FirstOrDefault(x => x.Id == id);
             if (alarm == null) throw new SecsGemException("Id not found");
@@ -78,7 +78,7 @@ namespace SecsGem.NetCore.Function
 
             await _kernel.SendAsync(5, 1, L(
                 B(alarm.Alcd),
-                U4(alarm.Id),
+                alarm.Id.ToItem(),
                 A(alarm.Description)
             ), ct);
         }

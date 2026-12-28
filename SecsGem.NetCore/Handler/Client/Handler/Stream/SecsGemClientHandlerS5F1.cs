@@ -14,7 +14,7 @@ namespace SecsGem.NetCore.Handler.Server
         public override async Task Execute()
         {
             var code = Context.Message.SecsItem[0].FirstValue<byte>();
-            var id = Context.Message.SecsItem[1].ToUInt();
+            var id = Context.Message.SecsItem[1].ToId();
             var description = Context.Message.SecsItem[2].ToText();
 
             await Context.Kernel.Emit(new SecsGemAlarmEvent

@@ -17,11 +17,11 @@ Requires .NET 8.
 - S1F3 is refused while offline like the other read functions
 - Values of status variables, data variables, equipment constants and command parameters are `object` and sent in the format of their type, e.g. `Value = 250` is I4, `250u` is U4, `25.5` is F8, `"250"` is text as before. The client returns them the same way
 - S2F15 converts to the type of the current `Value` or `Default` of the constant, so set one of them. Values that do not fit are rejected
-- Ids of variables, collection events and reports are `SecsId`, a number or text: `Id = 1000` is sent as U4, `Id = "LOT"` as text. `DataVariable.Id = "1000"` is now sent as text, use `1000`. SECS-II allows text ids but GEM hosts may not accept them, prefer numbers
+- Ids of variables, collection events, reports and alarms are `SecsId`, a number or text: `Id = 1000` is sent as U4, `Id = "LOT"` as text. `DataVariable.Id = "1000"` is now sent as text, use `1000`. SECS-II allows text ids but GEM hosts may not accept them, prefer numbers
 - Client functions take and return `SecsId`, e.g. `new SecsId[] { 1, 2 }` instead of `new uint[] { 1, 2 }`
 - Status variables, data variables and equipment constants share one id space, adding an id that is already used throws. Alarms, collection events and reports have to be unique in their own list. Ids can not be changed after creation
 - `CollectionReport.DataVariables` is now `Variables`, a report can also contain status variables and equipment constants
-- `StartAsync` throws if the `Init` handler throws, before the error was only logged
+- `StartAsync` throws if the `Init` handler throws, before the error was only logged. `Init` runs on every start, so clear the lists in it if you start the same server again
 - `S5F1AlarmReportSend(id, false)` clears an alarm, see `Alarm.Active`. S5F5 reports if an alarm is set and not if it is enabled, `S5F5ListAlarmsRequest` sends S5F7 for that
 - S7F1 only grants the upload, the process program exists after S7F3
 - Text is sent as UTF-8, set `SecsGemOption.TextEncoding` if the other side uses something else
@@ -221,8 +221,8 @@ All function's spec and naming are from [Hume software](http://www.hume.com/secs
     /// <summary>
     /// S5F1 Trigger alarm, message is only sent if kernel state is readable and alarm is enabled
     /// </summary>
-    Task S5F1AlarmReportSend(uint id, CancellationToken ct = default);
-    Task S5F1AlarmReportSend(uint id, bool active, CancellationToken ct = default);
+    Task S5F1AlarmReportSend(SecsId id, CancellationToken ct = default);
+    Task S5F1AlarmReportSend(SecsId id, bool active, CancellationToken ct = default);
 
     /// <summary>
     /// S10F1 Send single line terminal display

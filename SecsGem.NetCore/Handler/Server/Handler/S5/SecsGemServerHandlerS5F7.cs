@@ -15,7 +15,7 @@ namespace SecsGem.NetCore.Handler.Server
             await Context.ReplyAsync(L(
                 alarms.Select(x => L(
                     B(x.Alcd),
-                    U4(x.Id),
+                    x.Id.ToItem(),
                     A(x.Description)
                 )).ToArray()
             ));

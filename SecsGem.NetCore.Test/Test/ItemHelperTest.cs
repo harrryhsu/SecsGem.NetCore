@@ -6,33 +6,6 @@ namespace SecsGem.NetCore.Test.Test
 {
     public class ItemHelperTest
     {
-        private static readonly Item[] Integers = { U1(7), U2(7), U4(7), U8(7), I1(7), I2(7), I4(7), I8(7) };
-
-        [TestCaseSource(nameof(Integers))]
-        public void Id_In_Any_Integer_Format(Item item)
-        {
-            Assert.That(item.ToUInt(), Is.EqualTo(7));
-            Assert.That(item.ToText(), Is.EqualTo("7"));
-        }
-
-        [Test]
-        public void Invalid_Id_Throws_Instead_Of_Being_Cut()
-        {
-            Assert.Throws<OverflowException>(() => I4(-1).ToUInt());
-            Assert.Throws<OverflowException>(() => U8(uint.MaxValue + 1UL).ToUInt());
-            Assert.Throws<NotSupportedException>(() => A("7").ToUInt());
-            Assert.Throws<InvalidOperationException>(() => U4().ToUInt());
-        }
-
-        [Test]
-        public void Ids_As_Array_Or_List()
-        {
-            Assert.That(U2(1, 300).ToUInts(), Is.EqualTo(new uint[] { 1, 300 }));
-            Assert.That(L(U1(1), U2(300)).ToUInts(), Is.EqualTo(new uint[] { 1, 300 }));
-            Assert.That(U4().ToUInts(), Is.Empty);
-            Assert.That(L().ToUInts(), Is.Empty);
-        }
-
         [Test]
         [SetCulture("de-DE")]
         public void Value_As_Text()
@@ -109,7 +82,6 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public void Nested_Lists_Are_Limited()
         {
-            Assert.Throws<NotSupportedException>(() => L(L(U4(1))).ToUInts());
             var item = L();
             for (var i = 0; i < 40; i++) item = L(item);
             Assert.Throws<FormatException>(() => item.ToValue());
