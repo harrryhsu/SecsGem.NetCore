@@ -80,6 +80,8 @@ namespace SecsGem.NetCore.Feature.Server
             }
         }
 
+        // Not old, these two only make Edit(async ...) a compile error. It would commit at the first await and lose what comes after it.
+
         [Obsolete("Edit can not wait for something, do that first and call Edit with the result", true)]
         public void Edit(Func<SecsGemServerFeature, Task> change) => throw new NotSupportedException();
 

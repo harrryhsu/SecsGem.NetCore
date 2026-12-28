@@ -4,6 +4,7 @@ using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Handler.Common;
+using SecsGem.NetCore.State.Server;
 using static Secs4Net.Item;
 
 namespace SecsGem.NetCore.Handler.Server
@@ -45,6 +46,8 @@ namespace SecsGem.NetCore.Handler.Server
                 {
                     try
                     {
+                        // Last check before something moves, it may have waited for the thread
+                        if (!kernel.State.IsExact(GemServerStateModel.ControlOnlineRemote)) return SECS_RESPONSE.HCACK.CannotDoNow;
                         return await kernel.CallAsync(x => x.ExecuteCommand(request), SECS_RESPONSE.HCACK.CannotDoNow);
                     }
                     finally

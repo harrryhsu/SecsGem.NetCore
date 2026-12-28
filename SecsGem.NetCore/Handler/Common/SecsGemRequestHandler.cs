@@ -74,17 +74,7 @@ namespace SecsGem.NetCore.Handler.Common
             // Failed after ReplyLater, that is already answered
             if (context.Later == null || context.HasReplied) return;
 
-            if (!_later.Wait(0))
-            {
-                await _later.WaitAsync();
-                // The operator may have taken control meanwhile
-                if (handler != null && !IsAllowed(context.Kernel, handler.FunctionType))
-                {
-                    _later.Release();
-                    await Answer(context, context.AbortAsync);
-                    return;
-                }
-            }
+            await _later.WaitAsync();
             // Queued here to keep the order of the messages, but nobody waits for it here
             _ = context.Turn == null ? RunLater(context, handler) : context.Turn.ExecuteAsync(() => RunLater(context, handler));
         }
@@ -101,8 +91,8 @@ namespace SecsGem.NetCore.Handler.Common
 
                 await Answer(context, async () =>
                 {
-                    // Same as in Handle, it was waiting for its turn
-                    if (context.Turn != null && !IsAllowed(context.Kernel, handler.FunctionType))
+                    // The operator may have taken control while it was waiting for a place, its turn or a thread
+                    if (handler != null && !IsAllowed(context.Kernel, handler.FunctionType))
                     {
                         await context.AbortAsync();
                         return;
