@@ -1,7 +1,7 @@
+using SecsGem.NetCore.Feature.Common;
 using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Enum;
-using SecsGem.NetCore.Event.Common;
 using SecsGem.NetCore.Handler.Common;
 using static Secs4Net.Item;
 
@@ -14,7 +14,7 @@ namespace SecsGem.NetCore.Handler.Server
         public override async Task Execute()
         {
             var id = Context.Message.SecsItem[0].FirstValue<byte>();
-            var texts = Context.Message.SecsItem[1].Items.Select(x => x.ToText()).ToList();
+            var lines = Context.Message.SecsItem[1].Items.Select(x => x.ToText()).ToList();
 
             var terminal = Context.Kernel.Feature.Terminals.FirstOrDefault(x => x.Id == id);
             if (terminal == null)
@@ -23,13 +23,9 @@ namespace SecsGem.NetCore.Handler.Server
                 return;
             }
 
-            var arg = await Context.Kernel.Emit(new SecsGemTerminalDisplayEvent
-            {
-                Id = id,
-                Texts = texts
-            });
-
-            await Context.ReplyAsync(B((byte)(arg.Failed ? SECS_RESPONSE.ACKC10.WillNotBeDisplayed : arg.Return)));
+            var display = new TerminalText { Id = id, Lines = lines };
+            var result = await Context.Kernel.CallAsync(x => x.DisplayText(display), SECS_RESPONSE.ACKC10.WillNotBeDisplayed);
+            await Context.ReplyAsync(B((byte)result));
         }
     }
 }

@@ -1,5 +1,5 @@
+using SecsGem.NetCore.Test.Helper;
 using Secs4Net;
-using SecsGem.NetCore.Event.Server;
 using SecsGem.NetCore.State.Server;
 
 namespace SecsGem.NetCore.Test.Test
@@ -26,16 +26,15 @@ namespace SecsGem.NetCore.Test.Test
         public async Task State_Change_Is_Reported_After_It_Happened()
         {
             var events = new List<string>();
-            _server.OnEvent += (_, evt) =>
+            _server.Equipment = new FakeEquipment
             {
-                if (evt is SecsGemServerStateChangeEvent e)
+                OnState = (from, to) =>
                 {
-                    Assert.That(_server.State.Current, Is.EqualTo(e.NewState));
-                    events.Add($"{e.OldState} > {e.NewState}");
+                    Assert.That(_server.State.Current, Is.EqualTo(to));
+                    events.Add($"{from} > {to}");
                     // Not a way to refuse it
                     throw new Exception("Handler failed");
                 }
-                return Task.CompletedTask;
             };
 
             Assert.That(await _client.Function.S1F17RequestOnline());

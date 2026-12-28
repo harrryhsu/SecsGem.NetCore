@@ -4,26 +4,26 @@ using SecsGem.NetCore.Enum;
 
 namespace SecsGem.NetCore.Handler.Common
 {
-    public abstract class SecsGemStreamHandler<TKernal>
+    public abstract class SecsGemStreamHandler<TKernel>
     {
-        public SecsGemRequestContext<TKernal> Context { get; set; }
+        public SecsGemRequestContext<TKernel> Context { get; set; }
 
         public abstract Task Execute();
     }
 
-    public class SecsGemRequestContext<TKernal>
+    public class SecsGemRequestContext<TKernel>
     {
         private readonly HsmsLink _link;
 
         private readonly PrimaryMessageWrapper _primary;
 
-        public TKernal Kernel { get; }
+        public TKernel Kernel { get; }
 
         public SecsMessage Message => _primary.PrimaryMessage;
 
         public bool HasReplied { get; private set; }
 
-        internal SecsGemRequestContext(TKernal kernel, HsmsLink link, PrimaryMessageWrapper primary)
+        internal SecsGemRequestContext(TKernel kernel, HsmsLink link, PrimaryMessageWrapper primary)
         {
             Kernel = kernel;
             _link = link;
@@ -35,7 +35,7 @@ namespace SecsGem.NetCore.Handler.Common
         /// </summary>
         public Task ReplyAsync(Item item = null)
         {
-            return ReplyAsync((byte)(Message.F + 1), item);
+            return ReplyAsync(new SecsMessage(Message.S, (byte)(Message.F + 1), false) { SecsItem = item });
         }
 
         /// <summary>
@@ -43,17 +43,17 @@ namespace SecsGem.NetCore.Handler.Common
         /// </summary>
         public Task AbortAsync()
         {
-            return ReplyAsync(0, null);
+            return ReplyAsync(new SecsMessage(Message.S, 0, false));
         }
 
-        private async Task ReplyAsync(byte function, Item item)
+        internal async Task ReplyAsync(SecsMessage reply)
         {
             if (HasReplied) throw new InvalidOperationException($"Replied has already been set: {Message}");
 
             // Nothing goes on the wire if the sender did not ask for a reply
             if (Message.ReplyExpected)
             {
-                await _primary.TryReplyAsync(new SecsMessage(Message.S, function, false) { SecsItem = item });
+                await _primary.TryReplyAsync(new SecsMessage(reply.S, reply.F, false) { SecsItem = reply.SecsItem });
             }
             HasReplied = true;
         }

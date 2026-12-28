@@ -1,5 +1,5 @@
+using SecsGem.NetCore.Test.Helper;
 using SecsGem.NetCore.Enum;
-using SecsGem.NetCore.Event.Server;
 using SecsGem.NetCore.Feature.Server;
 
 namespace SecsGem.NetCore.Test.Test
@@ -23,14 +23,12 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(ack, Is.EqualTo(SECS_RESPONSE.HCACK.InvalidCommand));
 
             var testVal = "1";
-            _server.OnEvent += async (sender, evt) =>
+            _server.Equipment = new FakeEquipment
             {
-                if (evt is SecsGemCommandExecuteEvent nevt)
+                OnCommand = x =>
                 {
-                    if (nevt.Cmd.Name == "TEST")
-                    {
-                        testVal = nevt.Params.FirstOrDefault(x => x.Key == "Key").Value as string;
-                    }
+                    if (x.Command.Name == "TEST") testVal = x.Params["Key"] as string;
+                    return SECS_RESPONSE.HCACK.Ok;
                 }
             };
 

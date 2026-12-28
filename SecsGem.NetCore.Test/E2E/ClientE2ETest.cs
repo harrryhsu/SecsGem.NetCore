@@ -1,6 +1,5 @@
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Event.Client;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.State.Client;
 using SecsGem.NetCore.Test.Helper;
@@ -32,15 +31,10 @@ namespace SecsGem.NetCore.Test.E2E
             await _equipment.Call("connect");
 
             _client = new(new SecsGemOption { Target = _target, ActiveConnect = true, T3 = 3000 });
-            _client.OnEvent += (_, evt) =>
+            _client.Host = new FakeHost
             {
-                if (evt is SecsGemCollectionEventEvent ce)
-                {
-                    var values = ce.CollectionEvent.CollectionReports.SelectMany(x => x.Variables).Select(x => x.Value);
-                    _received.Enqueue($"event {ce.CollectionEvent.Id} {string.Join(",", values)}");
-                }
-                if (evt is SecsGemAlarmEvent alarm) _received.Enqueue($"alarm {alarm.Alarm.Id} {alarm.Alarm.Active} {alarm.Alarm.Code} {alarm.Alarm.Description}");
-                return Task.CompletedTask;
+                OnEvent = x => _received.Enqueue($"event {x.Id} {string.Join(",", x.CollectionReports.SelectMany(y => y.Variables).Select(y => y.Value))}"),
+                OnAlarm = x => _received.Enqueue($"alarm {x.Id} {x.Active} {x.Code} {x.Description}"),
             };
             await Connect();
         }

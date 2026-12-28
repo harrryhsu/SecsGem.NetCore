@@ -1,6 +1,5 @@
+using SecsGem.NetCore.Test.Helper;
 using SecsGem.NetCore.Enum;
-using SecsGem.NetCore.Event.Client;
-using SecsGem.NetCore.Event.Server;
 using SecsGem.NetCore.Feature.Server;
 
 namespace SecsGem.NetCore.Test.Test
@@ -26,7 +25,7 @@ namespace SecsGem.NetCore.Test.Test
                         {
                             new DataVariable {
                                 Id = "Test1",
-                                Description = "Test1",
+                                Name = "Test1",
                                 Unit = "/g",
                                 Value = "101"
                             }
@@ -38,7 +37,7 @@ namespace SecsGem.NetCore.Test.Test
                         {
                             new DataVariable {
                                 Id = "Test2",
-                                Description = "Test2",
+                                Name = "Test2",
                                 Unit = "/t",
                                 Value = "102"
                             }
@@ -319,22 +318,13 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Collection_Event_Send()
         {
             CollectionEvent ce = null;
-            _client.OnEvent += async (sender, evt) =>
-            {
-                if (evt is SecsGemCollectionEventEvent nevt)
-                {
-                    ce = nevt.CollectionEvent;
-                }
-            };
+            _client.Host = new FakeHost { OnEvent = x => ce = x };
 
-            _server.OnEvent += async (sender, evt) =>
+            _server.Equipment = new FakeEquipment
             {
-                if (evt is SecsGemGetDataVariableEvent nevt)
+                OnRead = variables =>
                 {
-                    foreach (var item in nevt.Params)
-                    {
-                        item.Value = item.Description + " Value";
-                    }
+                    foreach (var x in variables) x.Value = x.Name + " Value";
                 }
             };
 
@@ -351,7 +341,7 @@ namespace SecsGem.NetCore.Test.Test
                 var dv = rp.Variables.First();
                 var sdv = sdvs[0];
                 sdvs.RemoveAt(0);
-                Assert.That(dv.Value, Is.EqualTo(sdv.Description + " Value"));
+                Assert.That(dv.Value, Is.EqualTo(sdv.Name + " Value"));
             });
         }
 
@@ -376,11 +366,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Disabled_Collection_Event_Is_Not_Sent()
         {
             var received = 0;
-            _client.OnEvent += (sender, evt) =>
-            {
-                if (evt is SecsGemCollectionEventEvent) received++;
-                return Task.CompletedTask;
-            };
+            _client.Host = new FakeHost { OnEvent = _ => received++ };
 
             await _client.Function.S2F37EnableDisableEventReport(false, new SecsId[] { 1 });
             await _server.Function.S6F11EventReportSend(1);
@@ -406,10 +392,12 @@ namespace SecsGem.NetCore.Test.Test
         {
             _server.Feature.StatusVariables.Add(new StatusVariable { Id = 10 });
             _server.Feature.EquipmentConstants.Add(new EquipmentConstant { Id = 20, Value = 50 });
-            _server.OnEvent += (_, evt) =>
+            _server.Equipment = new FakeEquipment
             {
-                if (evt is SecsGemGetStatusVariableEvent sv) foreach (var x in sv.Params) x.Value = 1.5;
-                return Task.CompletedTask;
+                OnRead = variables =>
+                {
+                    foreach (var x in variables.OfType<StatusVariable>()) x.Value = 1.5;
+                }
             };
 
             var report = new CollectionReport { Id = "MIX", Variables = new() { new() { Id = 20 }, new() { Id = "Test1" }, new() { Id = 10 } } };
@@ -421,11 +409,7 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(definition.Variables.Select(x => x.Id), Is.EqualTo(new SecsId[] { 20, "Test1", 10 }));
 
             CollectionEvent received = null;
-            _client.OnEvent += (_, evt) =>
-            {
-                if (evt is SecsGemCollectionEventEvent ce) received = ce.CollectionEvent;
-                return Task.CompletedTask;
-            };
+            _client.Host = new FakeHost { OnEvent = x => received = x };
             await _server.Function.S6F11EventReportSend(1);
             var got = received.CollectionReports.Single();
             Assert.That(got.Id, Is.EqualTo((SecsId)"MIX"));

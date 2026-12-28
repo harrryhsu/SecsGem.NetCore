@@ -1,5 +1,5 @@
-using SecsGem.NetCore.Event.Common;
-using SecsGem.NetCore.Event.Server;
+using SecsGem.NetCore.Enum;
+using SecsGem.NetCore.Test.Helper;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.State.Server;
 using System.Net;
@@ -18,6 +18,8 @@ namespace SecsGem.NetCore.Test.E2E
 
         private Peer _host;
 
+        private FakeEquipment _equipment;
+
         [SetUp]
         public async Task Setup()
         {
@@ -25,11 +27,8 @@ namespace SecsGem.NetCore.Test.E2E
             _host = await Peer.Start("host", _target.Port);
             _server = new(new SecsGemOption { Target = _target, StandardIdStart = null });
             var output = TestContext.Out;
-            _server.OnEvent += (_, evt) =>
-            {
-                if (evt is SecsGemErrorEvent error) output.WriteLine($"server: {error.Message} {error.Exception}");
-                return Task.CompletedTask;
-            };
+            _equipment = new FakeEquipment { OnError = x => output.WriteLine($"server: {x}") };
+            _server.Equipment = _equipment;
 
             var f = _server.Feature;
             f.Device.Model = "Tool";
@@ -39,9 +38,9 @@ namespace SecsGem.NetCore.Test.E2E
             f.StatusVariables.Add(new StatusVariable { Id = 300, Name = "Temp", Unit = "\u00B0C", Value = 25.5 });
             f.StatusVariables.Add(new StatusVariable { Id = 70000, Name = "Far", Unit = "mm", Value = 3u });
             f.EquipmentConstants.Add(new EquipmentConstant { Id = 20, Name = "Speed", Min = 0, Max = 500, Default = 50, Value = 50, Unit = "rpm" });
-            f.DataVariables.Add(new DataVariable { Id = "LOT", Description = "Lot id", Unit = "" });
-            f.DataVariables.Add(new DataVariable { Id = "COUNT", Description = "Wafer count", Unit = "pcs" });
-            f.DataVariables.Add(new DataVariable { Id = 1000, Description = "Pressure", Unit = "Pa", Value = 1.5 });
+            f.DataVariables.Add(new DataVariable { Id = "LOT", Name = "Lot id", Unit = "" });
+            f.DataVariables.Add(new DataVariable { Id = "COUNT", Name = "Wafer count", Unit = "pcs" });
+            f.DataVariables.Add(new DataVariable { Id = 1000, Name = "Pressure", Unit = "Pa", Value = 1.5 });
             f.CollectionEvents.Add(new CollectionEvent { Id = 100, Name = "Started" });
             f.Alarms.Add(new Alarm { Id = 7, Description = "Chamber too hot" });
             f.Commands.Add(new Command { Name = "START" });
@@ -202,15 +201,12 @@ namespace SecsGem.NetCore.Test.E2E
         public async Task Journey_Production_Run()
         {
             var f = _server.Feature;
-            _server.OnEvent += (_, evt) =>
+            _equipment.OnCommand = x =>
             {
-                if (evt is SecsGemCommandExecuteEvent cmd)
-                {
-                    f.StatusVariables[0].Value = "RUNNING " + cmd.Params["LOT"];
-                    f.DataVariables[0].Value = cmd.Params["LOT"];
-                    f.DataVariables[1].Value = 25;
-                }
-                return Task.CompletedTask;
+                f.StatusVariables[0].Value = "RUNNING " + x.Params["LOT"];
+                f.DataVariables[0].Value = x.Params["LOT"];
+                f.DataVariables[1].Value = 25;
+                return SECS_RESPONSE.HCACK.Ok;
             };
 
             // Host takes control, before that the tool refuses to work

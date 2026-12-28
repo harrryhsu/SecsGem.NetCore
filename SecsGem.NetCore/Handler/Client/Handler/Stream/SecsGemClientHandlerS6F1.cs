@@ -1,11 +1,11 @@
+using SecsGem.NetCore.Feature.Client;
 using SecsGem.NetCore.Helper;
 using Secs4Net;
-using SecsGem.NetCore.Event.Client;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Handler.Common;
 using static Secs4Net.Item;
 
-namespace SecsGem.NetCore.Handler.Server
+namespace SecsGem.NetCore.Handler.Client
 {
     [SecsGemStream(6, 1)]
     [SecsGemFunctionType(SecsGemFunctionType.ReadOnly)]
@@ -14,13 +14,14 @@ namespace SecsGem.NetCore.Handler.Server
         public override async Task Execute()
         {
             var item = Context.Message.SecsItem;
-            await Context.Kernel.Emit(new SecsGemTraceDataEvent
+            var trace = new TraceData
             {
                 Id = item[0].ToId(),
                 Sample = item[1].ToULongs().Single(),
                 Time = item[2].ToText(),
                 Values = item[3].Items.Select(x => x.ToValue()).ToList(),
-            });
+            };
+            await Context.Kernel.NotifyAsync(x => x.TraceReceived(trace));
 
             await Context.ReplyAsync(B(0));
         }

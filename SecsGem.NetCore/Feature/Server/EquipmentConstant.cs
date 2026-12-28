@@ -1,11 +1,9 @@
-﻿using SecsGem.NetCore.Helper;
+using SecsGem.NetCore.Helper;
 
 namespace SecsGem.NetCore.Feature.Server
 {
     public class EquipmentConstant : Variable
     {
-        public string Name { get; set; }
-
         /// <summary>
         /// Smallest number S2F15 accepts, null for no limit
         /// </summary>
@@ -17,8 +15,6 @@ namespace SecsGem.NetCore.Feature.Server
         public object Max { get; set; }
 
         public object Default { get; set; }
-
-        public string Unit { get; set; }
 
         /// <returns>False if the value does not fit the type or the limits</returns>
         internal bool TryConvert(object value, out object result)

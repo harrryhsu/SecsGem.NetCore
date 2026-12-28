@@ -1,7 +1,6 @@
 using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Enum;
-using SecsGem.NetCore.Event.Server;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Handler.Common;
 using static Secs4Net.Item;
@@ -38,12 +37,8 @@ namespace SecsGem.NetCore.Handler.Server
             var before = changes.Select(x => x.Constant.Value).ToList();
             changes.ForEach(x => x.Constant.Value = x.Value);
 
-            var evt = await Context.Kernel.Emit(new SecsGemSetEquipmentConstantEvent
-            {
-                Params = changes.Select(x => x.Constant).ToList()
-            });
-
-            var result = evt.Failed ? SECS_RESPONSE.EAC.Busy : evt.Return;
+            var constants = changes.Select(x => x.Constant).ToList();
+            var result = await Context.Kernel.CallAsync(x => x.ApplyConstants(constants), SECS_RESPONSE.EAC.Busy);
             if (result != SECS_RESPONSE.EAC.Ok)
             {
                 for (var i = 0; i < changes.Count; i++) changes[i].Constant.Value = before[i];

@@ -1,7 +1,7 @@
 using SecsGem.NetCore.Handler.Common;
 using static Secs4Net.Item;
 
-namespace SecsGem.NetCore.Handler.Server
+namespace SecsGem.NetCore.Handler.Client
 {
     [SecsGemStream(1, 1)]
     [SecsGemFunctionType(SecsGemFunctionType.Communication)]

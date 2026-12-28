@@ -1,5 +1,5 @@
+using SecsGem.NetCore.Test.Helper;
 using SecsGem.NetCore.Enum;
-using SecsGem.NetCore.Event.Server;
 using SecsGem.NetCore.Feature.Server;
 
 namespace SecsGem.NetCore.Test.Test
@@ -71,13 +71,13 @@ namespace SecsGem.NetCore.Test.Test
             var other = new EquipmentConstant { Id = 7, Value = 70 };
             _server.Feature.EquipmentConstants.Add(other);
             var before = EC.Value;
-            _server.OnEvent += (_, evt) =>
+            _server.Equipment = new FakeEquipment
             {
-                if (evt is not SecsGemSetEquipmentConstantEvent e) return Task.CompletedTask;
-                Assert.That(e.Params.Select(x => x.Value), Is.EqualTo(new object[] { 50, 71 }));
-                if (crash) throw new Exception("PLC not reachable");
-                e.Return = expected;
-                return Task.CompletedTask;
+                OnConstants = constants =>
+                {
+                    Assert.That(constants.Select(x => x.Value), Is.EqualTo(new object[] { 50, 71 }));
+                    return crash ? throw new Exception("PLC not reachable") : expected;
+                }
             };
 
             var ack = await _client.Function.S2F15NewEquipmentConstantSend(new EquipmentConstant[] { new() { Id = EC.Id, Value = 50 }, new() { Id = 7, Value = 71 } });

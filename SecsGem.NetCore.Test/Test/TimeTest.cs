@@ -1,4 +1,4 @@
-using SecsGem.NetCore.Event.Server;
+using SecsGem.NetCore.Test.Helper;
 
 namespace SecsGem.NetCore.Test.Test
 {
@@ -17,17 +17,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Set_Time()
         {
             DateTime serverTime = DateTime.MinValue;
-            _server.OnEvent += async (sender, evt) =>
-            {
-                if (evt is SecsGemSetTimeEvent nevt)
-                {
-                    if (DateTime.TryParse(nevt.Time, out var time))
-                    {
-                        serverTime = time;
-                        nevt.Success = true;
-                    }
-                }
-            };
+            _server.Equipment = new FakeEquipment { OnTime = x => DateTime.TryParse(x, out serverTime) };
 
             var success = await _client.Function.S2F31DateAndTimeSetRequest("test");
             Assert.That(success, Is.False);

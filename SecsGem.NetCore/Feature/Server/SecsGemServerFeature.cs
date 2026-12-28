@@ -1,4 +1,4 @@
-﻿using SecsGem.NetCore.Enum;
+using SecsGem.NetCore.Enum;
 
 namespace SecsGem.NetCore.Feature.Server
 {
@@ -49,7 +49,7 @@ namespace SecsGem.NetCore.Feature.Server
                 if (_variables.Values.Any(y => ((Variable)y).Standard == x)) continue;
                 SecsId id = start + (uint)x;
                 if (x < GemVariable.AlarmId) StatusVariables.Add(new StatusVariable { Id = id, Name = x.ToString(), Unit = "", Standard = x });
-                else DataVariables.Add(new DataVariable { Id = id, Description = x.ToString(), Unit = "", Standard = x });
+                else DataVariables.Add(new DataVariable { Id = id, Name = x.ToString(), Unit = "", Standard = x });
             }
 
             foreach (var x in System.Enum.GetValues<GemEvent>())

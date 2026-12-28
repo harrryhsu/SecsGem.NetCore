@@ -1,6 +1,5 @@
 using Secs4Net;
 using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Event.Common;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Helper;
 using System.Collections.Concurrent;
@@ -93,10 +92,8 @@ namespace SecsGem.NetCore.Function
                     // Nobody to tell
                     if (!_kernel.State.IsReadable && !_kernel.Spool.Active) continue;
 
-                    await _kernel.RefreshAsync(variables);
-                    foreach (var x in variables)
+                    foreach (var value in await _kernel.Variables.Read(variables))
                     {
-                        var value = x.Value.ToItem();
                         var size = value.Encode().Length + (CountItems(value) * ItemOverhead);
                         buffered += size;
                         if (Interlocked.Add(ref _buffered, size) > MaxBufferedBytes) throw new InvalidOperationException("Too much data to keep, use a smaller group size");
@@ -112,7 +109,7 @@ namespace SecsGem.NetCore.Function
                     values.Clear();
                     try
                     {
-                        await _kernel.SendOrSpoolAsync(message);
+                        await _kernel.Spool.SendAsync(message);
                     }
                     catch (SecsGemException) { } // Already reported, the next sample may work again
                     finally
@@ -126,7 +123,7 @@ namespace SecsGem.NetCore.Function
             catch (OperationCanceledException) { }
             catch (Exception ex)
             {
-                await _kernel.Emit(new SecsGemErrorEvent { Message = $"Trace {id} stopped", Exception = new SecsGemException("Trace stopped", ex) });
+                await _kernel.ReportAsync(new SecsGemException($"Trace {id} stopped", ex));
             }
             finally
             {
@@ -140,7 +137,7 @@ namespace SecsGem.NetCore.Function
             }
             catch (Exception ex)
             {
-                await _kernel.Emit(new SecsGemErrorEvent { Message = $"Trace {id} not removed", Exception = new SecsGemException("Storage failed", ex) });
+                await _kernel.ReportAsync(new SecsGemException($"Trace {id} not removed", ex));
             }
         }
 

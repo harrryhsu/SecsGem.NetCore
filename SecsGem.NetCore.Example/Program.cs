@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using SecsGem.NetCore;
@@ -28,7 +28,7 @@ app.UseSecsGem<CustomSecsGemHandler>(feature =>
     feature.Device.Revision = "Test Revision";
     feature.StatusVariables.Add(new StatusVariable { Id = 1, Name = "Test SV 1", Unit = "Test Unit 1" });
     feature.EquipmentConstants.Add(new EquipmentConstant { Id = 2, Name = "ARG", Unit = "Test Unit 1", Min = 0, Max = 1000, Default = 0, Value = 0 });
-    feature.DataVariables.Add(new DataVariable { Id = 3, Description = "Equipment running status", Unit = "boolean" });
+    feature.DataVariables.Add(new DataVariable { Id = 3, Name = "Equipment running status", Unit = "boolean" });
     feature.Alarms.Add(new Alarm { Id = 1, Description = "Test Alarm", Enabled = false });
     feature.CollectionEvents.Add(new CollectionEvent { Id = 1, Name = "Test CE 1", Enabled = true });
     feature.Terminals.Add(new Terminal { Id = 1, Name = "Main Display", });

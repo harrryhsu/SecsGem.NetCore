@@ -1,14 +1,13 @@
+using SecsGem.NetCore.Feature.Common;
+using SecsGem.NetCore.Test.Helper;
 using SecsGem.NetCore.Enum;
-using SecsGem.NetCore.Event.Common;
 using SecsGem.NetCore.Feature.Server;
 
 namespace SecsGem.NetCore.Test.Test
 {
     public class TerminalTest : SecsGemTestBase
     {
-        private SecsGemTerminalDisplayEvent ServerEvent { get; set; }
-
-        private SecsGemTerminalDisplayEvent ClientEvent { get; set; }
+        private TerminalText ServerText { get; set; }
 
         public override async Task Setup()
         {
@@ -20,44 +19,18 @@ namespace SecsGem.NetCore.Test.Test
                 Name = "Test",
             });
 
-            _server.OnEvent += async (sender, e) =>
+            _server.Equipment = new FakeEquipment
             {
-                if (e is SecsGemTerminalDisplayEvent evt)
+                OnText = x =>
                 {
-                    ServerEvent = evt;
-                    var text = evt.Texts.First();
-                    if (text == "Accepted")
-                    {
-                        evt.Return = SECS_RESPONSE.ACKC10.Accepted;
-                    }
-                    else
-                    {
-                        evt.Return = SECS_RESPONSE.ACKC10.WillNotBeDisplayed;
-                    }
+                    ServerText = x;
+                    return Answer(x);
                 }
             };
-
-            _client.OnEvent += async (sender, e) =>
-            {
-                if (e is SecsGemTerminalDisplayEvent evt)
-                {
-                    ClientEvent = evt;
-                    var text = evt.Texts.First();
-                    if (evt.Id == 2)
-                    {
-                        evt.Return = SECS_RESPONSE.ACKC10.NotAvailable;
-                    }
-                    else if (text == "Accepted")
-                    {
-                        evt.Return = SECS_RESPONSE.ACKC10.Accepted;
-                    }
-                    else
-                    {
-                        evt.Return = SECS_RESPONSE.ACKC10.WillNotBeDisplayed;
-                    }
-                }
-            };
+            _client.Host = new FakeHost { OnText = x => x.Id == 2 ? SECS_RESPONSE.ACKC10.NotAvailable : Answer(x) };
         }
+
+        private static SECS_RESPONSE.ACKC10 Answer(TerminalText text) => text.Lines[0] == "Accepted" ? SECS_RESPONSE.ACKC10.Accepted : SECS_RESPONSE.ACKC10.WillNotBeDisplayed;
 
         [Test]
         public async Task Terminal_Display_Response()
@@ -68,10 +41,10 @@ namespace SecsGem.NetCore.Test.Test
 
             var texts = new List<string> { "Accepted", "Test" };
             Assert.That(await _client.Function.S10F5TerminalDisplayMultiBlock(1, texts), Is.EqualTo(SECS_RESPONSE.ACKC10.Accepted));
-            Assert.That(ServerEvent.Texts, Is.EquivalentTo(texts));
+            Assert.That(ServerText.Lines, Is.EquivalentTo(texts));
 
             Assert.That(await _client.Function.S10F9Broadcast("Accepted"), Is.EqualTo(SECS_RESPONSE.ACKC10.Accepted));
-            Assert.That(ServerEvent.IsBroadcast, Is.True);
+            Assert.That(ServerText.IsBroadcast, Is.True);
 
             Assert.That(await _server.Function.S10F1TerminalRequest(1, "Accepted"), Is.EqualTo(SECS_RESPONSE.ACKC10.Accepted));
             Assert.That(await _server.Function.S10F1TerminalRequest(2, "Accepted"), Is.EqualTo(SECS_RESPONSE.ACKC10.NotAvailable));

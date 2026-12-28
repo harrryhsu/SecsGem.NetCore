@@ -1,10 +1,11 @@
+using SecsGem.NetCore.Enum;
+using SecsGem.NetCore.Feature.Common;
 using SecsGem.NetCore.Helper;
 using Secs4Net;
-using SecsGem.NetCore.Event.Common;
 using SecsGem.NetCore.Handler.Common;
 using static Secs4Net.Item;
 
-namespace SecsGem.NetCore.Handler.Server
+namespace SecsGem.NetCore.Handler.Client
 {
     [SecsGemStream(10, 1)]
     [SecsGemFunctionType(SecsGemFunctionType.Operation)]
@@ -15,13 +16,9 @@ namespace SecsGem.NetCore.Handler.Server
             var id = Context.Message.SecsItem[0].FirstValue<byte>();
             var text = Context.Message.SecsItem[1].ToText();
 
-            var evt = await Context.Kernel.Emit(new SecsGemTerminalDisplayEvent
-            {
-                Id = id,
-                Texts = new string[] { text },
-            });
-
-            await Context.ReplyAsync(B((byte)evt.Return));
+            var display = new TerminalText { Id = id, Lines = new[] { text } };
+            var result = await Context.Kernel.CallAsync(x => x.DisplayText(display), SECS_RESPONSE.ACKC10.WillNotBeDisplayed);
+            await Context.ReplyAsync(B((byte)result));
         }
     }
 }

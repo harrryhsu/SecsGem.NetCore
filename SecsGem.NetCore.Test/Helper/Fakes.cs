@@ -1,0 +1,86 @@
+using Secs4Net;
+using SecsGem.NetCore.Enum;
+using SecsGem.NetCore.Error;
+using SecsGem.NetCore.Feature.Client;
+using SecsGem.NetCore.Feature.Common;
+using SecsGem.NetCore.Feature.Server;
+using SecsGem.NetCore.State.Client;
+using SecsGem.NetCore.State.Server;
+
+namespace SecsGem.NetCore.Test.Helper
+{
+    /// <summary>
+    /// Equipment of which a test only sets what it needs, a throwing one simply throws
+    /// </summary>
+    public class FakeEquipment : ISecsGemEquipment
+    {
+        public Func<CommandRequest, SECS_RESPONSE.HCACK> OnCommand { get; set; } = _ => SECS_RESPONSE.HCACK.Ok;
+
+        public Action<IReadOnlyList<Variable>> OnRead { get; set; } = _ => { };
+
+        public Func<IReadOnlyList<EquipmentConstant>, SECS_RESPONSE.EAC> OnConstants { get; set; } = _ => SECS_RESPONSE.EAC.Ok;
+
+        public Func<TerminalText, SECS_RESPONSE.ACKC10> OnText { get; set; } = _ => SECS_RESPONSE.ACKC10.Accepted;
+
+        public Func<string, bool> OnTime { get; set; } = _ => true;
+
+        public Func<ProcessProgram, ProcessProgramChange, SECS_RESPONSE.ACKC7> OnProgram { get; set; } = (_, _) => SECS_RESPONSE.ACKC7.Accept;
+
+        public Func<SecsMessage, SecsMessage> OnUnknown { get; set; } = _ => null;
+
+        public Func<GemServerStateModel, GemServerStateModel, Task> OnState { get; set; } = (_, _) => Task.CompletedTask;
+
+        public Action<SecsGemException> OnError { get; set; } = _ => { };
+
+        // Async on purpose, that is how real ones fail
+        public async Task<SECS_RESPONSE.HCACK> ExecuteCommand(CommandRequest request) => await Later(() => OnCommand(request));
+
+        public async Task ReadVariables(IReadOnlyList<Variable> variables) => await Later(() => { OnRead(variables); return 0; });
+
+        public async Task<SECS_RESPONSE.EAC> ApplyConstants(IReadOnlyList<EquipmentConstant> constants) => await Later(() => OnConstants(constants));
+
+        public async Task<SECS_RESPONSE.ACKC10> DisplayText(TerminalText text) => await Later(() => OnText(text));
+
+        public async Task<bool> SetTime(string time) => await Later(() => OnTime(time));
+
+        public async Task<SECS_RESPONSE.ACKC7> ChangeProcessProgram(ProcessProgram program, ProcessProgramChange change) => await Later(() => OnProgram(program, change));
+
+        public async Task<SecsMessage> UnknownMessage(SecsMessage message) => await Later(() => OnUnknown(message));
+
+        public Task StateChanged(GemServerStateModel from, GemServerStateModel to) => OnState(from, to);
+
+        public async Task Error(SecsGemException error) => await Later(() => { OnError(error); return 0; });
+
+        private static async Task<T> Later<T>(Func<T> action)
+        {
+            await Task.Yield();
+            return action();
+        }
+    }
+
+    /// <summary>
+    /// Host of which a test only sets what it needs
+    /// </summary>
+    public class FakeHost : ISecsGemHost
+    {
+        public Action<Alarm> OnAlarm { get; set; } = _ => { };
+
+        public Action<CollectionEvent> OnEvent { get; set; } = _ => { };
+
+        public Action<TraceData> OnTrace { get; set; } = _ => { };
+
+        public Func<TerminalText, SECS_RESPONSE.ACKC10> OnText { get; set; } = _ => SECS_RESPONSE.ACKC10.Accepted;
+
+        public Action<GemClientStateModel, GemClientStateModel> OnState { get; set; } = (_, _) => { };
+
+        public async Task AlarmReceived(Alarm alarm) => OnAlarm(alarm);
+
+        public async Task EventReceived(CollectionEvent collectionEvent) => OnEvent(collectionEvent);
+
+        public async Task TraceReceived(TraceData trace) => OnTrace(trace);
+
+        public async Task<SECS_RESPONSE.ACKC10> DisplayText(TerminalText text) => OnText(text);
+
+        public async Task StateChanged(GemClientStateModel from, GemClientStateModel to) => OnState(from, to);
+    }
+}

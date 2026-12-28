@@ -1,7 +1,6 @@
 using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Event.Common;
 using SecsGem.NetCore.Handler.Common;
 using SecsGem.NetCore.Handler.Server;
 using SecsGem.NetCore.Test.Helper;
@@ -39,13 +38,9 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Orphan_Message()
         {
-            _server.OnEvent += async (sender, evt) =>
+            _server.Equipment = new FakeEquipment
             {
-                if (evt is SecsGemServerOrphanMessageEvent nevt)
-                {
-                    var context = nevt.Context;
-                    await context.ReplyAsync(Item.B((byte)(context.Message.SecsItem.FirstValue<byte>() + 1)));
-                }
+                OnUnknown = x => x.S == 11 ? new SecsMessage(11, 2, false) { SecsItem = Item.B((byte)(x.SecsItem.FirstValue<byte>() + 1)) } : null
             };
 
             var message = await _client.Function.Send(new SecsMessage(11, 1) { SecsItem = Item.B(1) });

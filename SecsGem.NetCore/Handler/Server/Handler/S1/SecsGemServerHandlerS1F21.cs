@@ -28,7 +28,7 @@ namespace SecsGem.NetCore.Handler.Server
             await Context.ReplyAsync(L(
                 items.Select(x => L(
                     x.Id.ToItem(),
-                    A(x.Description),
+                    A(x.Name),
                     A(x.Unit)
                 )).ToArray()
             ));

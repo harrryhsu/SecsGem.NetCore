@@ -1,9 +1,6 @@
 using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Event.Client;
-using SecsGem.NetCore.Event.Common;
-using SecsGem.NetCore.Event.Server;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.State.Client;
 using SecsGem.NetCore.State.Server;
@@ -28,6 +25,8 @@ namespace SecsGem.NetCore.Test.Test
         private SecsGemServer _server;
 
         private SecsGemClient _client;
+
+        private FakeEquipment _equipment;
 
         private readonly List<string> _received = new();
 
@@ -67,10 +66,13 @@ namespace SecsGem.NetCore.Test.Test
             f.CollectionEvents.Add(new CollectionEvent { Id = 10, Name = "Started" });
             f.Alarms.Add(new Alarm { Id = 7, Description = "Hot" });
             init?.Invoke(f);
-            server.OnEvent += (_, evt) =>
+            server.Equipment = _equipment = new FakeEquipment
             {
-                if (evt is SecsGemSetEquipmentConstantEvent ec) _applied.AddRange(ec.Params.Select(x => $"{x.Id}={x.Value}"));
-                return Task.CompletedTask;
+                OnConstants = constants =>
+                {
+                    _applied.AddRange(constants.Select(x => $"{x.Id}={x.Value}"));
+                    return SECS_RESPONSE.EAC.Ok;
+                }
             };
             created?.Invoke(server);
             await server.StartAsync();
@@ -79,15 +81,15 @@ namespace SecsGem.NetCore.Test.Test
         private async Task StartClient(bool online = true)
         {
             _client = new(new SecsGemOption { Target = _target, ActiveConnect = true, T3 = 3000 });
-            _client.OnEvent += (_, evt) =>
+            void Add(string text)
             {
-                lock (_received)
-                {
-                    if (evt is SecsGemCollectionEventEvent ce) _received.Add($"event {ce.CollectionEvent.Id} {string.Join(",", ce.CollectionEvent.CollectionReports.SelectMany(x => x.Variables).Select(x => x.Value))}".Trim());
-                    if (evt is SecsGemAlarmEvent alarm) _received.Add($"alarm {alarm.Alarm.Id} {alarm.Alarm.Active}");
-                    if (evt is SecsGemTraceDataEvent trace) _received.Add($"trace {trace.Id} {trace.Sample} {string.Join(",", trace.Values)}");
-                }
-                return Task.CompletedTask;
+                lock (_received) _received.Add(text.Trim());
+            }
+            _client.Host = new FakeHost
+            {
+                OnEvent = x => Add($"event {x.Id} {string.Join(",", x.CollectionReports.SelectMany(y => y.Variables).Select(y => y.Value))}"),
+                OnAlarm = x => Add($"alarm {x.Id} {x.Active}"),
+                OnTrace = x => Add($"trace {x.Id} {x.Sample} {string.Join(",", x.Values)}"),
             };
             await _client.ConnectAsync();
             await _client.State.WaitForState(GemClientStateModel.ControlOffLine, 3000);
@@ -216,13 +218,11 @@ namespace SecsGem.NetCore.Test.Test
             if (local) await _server.Function.GoOnlineLocal();
             await _client.Function.S1F15RequestOffLine();
             var pressed = false;
-            _server.OnEvent += async (_, evt) =>
+            _equipment.OnState = async (_, to) =>
             {
-                if (evt is SecsGemServerStateChangeEvent { NewState: >= GemServerStateModel.ControlOnlineLocal } && !pressed)
-                {
-                    pressed = true;
-                    Assert.That(await _server.Function.GoOffline());
-                }
+                if (to < GemServerStateModel.ControlOnlineLocal || pressed) return;
+                pressed = true;
+                Assert.That(await _server.Function.GoOffline());
             };
 
             var online = byHost ? await _client.Function.S1F17RequestOnline()
@@ -238,9 +238,9 @@ namespace SecsGem.NetCore.Test.Test
         {
             await _client.Function.S1F15RequestOffLine();
             var pressed = false;
-            _client.OnEvent += async (_, evt) =>
+            _client.MessageReceived += x =>
             {
-                if (evt is SecsGemMessageEvent { Message: { S: 1, F: 1 } }) pressed = await _server.Function.GoOffline();
+                if (x.S == 1 && x.F == 1) pressed = _server.Function.GoOffline().Result;
             };
             Assert.That(await _server.Function.GoOnlineRemote(), Is.False);
             Assert.That(pressed);
@@ -256,9 +256,9 @@ namespace SecsGem.NetCore.Test.Test
         {
             await _client.Function.S1F15RequestOffLine();
             var pressed = false;
-            _server.OnEvent += async (_, evt) =>
+            _equipment.OnState = async (_, _) =>
             {
-                if (evt is not SecsGemServerStateChangeEvent || pressed) return;
+                if (pressed) return;
                 pressed = true;
                 Assert.That(last == GemServerStateModel.ControlOnlineLocal ? await _server.Function.GoOnlineLocal() : await _server.Function.GoOnlineRemote());
             };
@@ -319,6 +319,17 @@ namespace SecsGem.NetCore.Test.Test
         }
 
         [Test]
+        public async Task Alarms_At_The_Same_Time_Keep_Their_Own_Id()
+        {
+            _server.Feature.Alarms.Add(new Alarm { Id = 8 });
+            await Subscribe(Id(GemEvent.AlarmSet), Id(GemVariable.AlarmId), 1);
+            // Both are waiting for the equipment at once
+            _equipment.OnRead = _ => Thread.Sleep(200);
+            await Task.WhenAll(_server.Function.S5F1AlarmReportSend(7), _server.Function.S5F1AlarmReportSend(8));
+            lock (_received) Assert.That(_received, Is.EquivalentTo(new[] { $"event {Id(GemEvent.AlarmSet)} 7,20", $"event {Id(GemEvent.AlarmSet)} 8,20" }));
+        }
+
+        [Test]
         public async Task Own_Ids()
         {
             await Restart(f =>
@@ -341,42 +352,28 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Equipment_Is_Only_Asked_For_Its_Own_Values()
         {
             var asked = new List<SecsId>();
-            _server.OnEvent += (_, evt) =>
-            {
-                if (evt is SecsGemGetStatusVariableEvent sv) asked.AddRange(sv.Params.Select(x => x.Id));
-                return Task.CompletedTask;
-            };
+            _equipment.OnRead = x => asked.AddRange(x.Select(y => y.Id));
             await Read(GemVariable.Clock);
             Assert.That(asked, Is.Empty);
             await _client.Function.S1F3SelectedEquipmentStatusRequest(new SecsId[] { 1, Id(GemVariable.Clock), 999 });
             Assert.That(asked, Is.EqualTo(new SecsId[] { 1 }));
         }
 
-        private sealed class MinimalHandler : ISecsGemServerEventHandler
-        {
-            public readonly List<string> Events = new();
-
-            public Task StateChange(SecsGemServerStateChangeEvent evt)
-            {
-                Events.Add(evt.Trigger.ToString());
-                return Task.CompletedTask;
-            }
-
-            public Task ProcessProgram(SecsGemProcessProgramEvent evt)
-            {
-                Events.Add($"{(evt.Deleted ? "delete" : "store")} {evt.ProcessProgram.Id}");
-                if (evt.ProcessProgram.Id == "BAD") evt.Return = SECS_RESPONSE.ACKC7.MatrixOverflow;
-                if (evt.ProcessProgram.Id == "CRASH") throw new Exception("Disk full");
-                return Task.CompletedTask;
-            }
-        }
-
         [Test]
-        public async Task Handler_Only_Implements_What_Matters()
+        public async Task Process_Programs_And_States_Are_Reported()
         {
-            var handler = new MinimalHandler();
-            var executer = new SecsGemServerEventExecuter(handler);
-            _server.OnEvent += (_, evt) => executer.Execute(evt);
+            var events = new List<string>();
+            _equipment.OnProgram = (program, change) =>
+            {
+                events.Add($"{change} {program.Id}");
+                if (program.Id == "CRASH") throw new Exception("Disk full");
+                return program.Id == "BAD" ? SECS_RESPONSE.ACKC7.MatrixOverflow : SECS_RESPONSE.ACKC7.Accept;
+            };
+            _equipment.OnState = (from, to) =>
+            {
+                events.Add($"{from} > {to}");
+                return Task.CompletedTask;
+            };
 
             foreach (var (id, code) in new[] { ("GOOD", 0), ("BAD", 3), ("CRASH", 1) })
             {
@@ -390,7 +387,11 @@ namespace SecsGem.NetCore.Test.Test
             await _client.DisposeAsync();
             await _server.State.WaitForState(GemServerStateModel.Disconnected, 3000);
             await StartClient();
-            Assert.That(handler.Events, Is.EqualTo(new[] { "store GOOD", "store BAD", "store CRASH", "delete GOOD", "Disconnect", "EstablishCommunication", "GoOnline" }));
+            Assert.That(events, Is.EqualTo(new[]
+            {
+                "Created GOOD", "Created BAD", "Created CRASH", "Deleted GOOD",
+                "ControlOnlineRemote > Disconnected", "Selected > ControlOffLine", "ControlOffLine > ControlOnlineRemote"
+            }));
         }
 
         [Test]
@@ -398,11 +399,10 @@ namespace SecsGem.NetCore.Test.Test
         {
             _server.Feature.Commands.Add(new Command { Name = "START" });
             string target = null;
-            _server.OnEvent += (_, evt) =>
+            _equipment.OnCommand = x =>
             {
-                if (evt is not SecsGemCommandExecuteEvent cmd) return Task.CompletedTask;
-                target = cmd.Target;
-                return cmd.Params.Count == 0 ? throw new Exception("Door open") : Task.CompletedTask;
+                target = x.Target;
+                return x.Params.Count == 0 ? throw new Exception("Door open") : SECS_RESPONSE.HCACK.Ok;
             };
             Assert.That(await _client.Function.S2F41HostCommandSend("START", new()), Is.EqualTo(SECS_RESPONSE.HCACK.CannotDoNow));
 
@@ -447,15 +447,9 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Refused_Constants_Are_Not_Stored()
         {
-            Task Refuse(SecsGemServer _, SecsGemEvent evt)
-            {
-                if (evt is SecsGemSetEquipmentConstantEvent ec) ec.Return = SECS_RESPONSE.EAC.Busy;
-                return Task.CompletedTask;
-            }
-
             var speed = new[] { new EquipmentConstant { Id = 2, Value = 60 } };
             await _client.Function.S2F15NewEquipmentConstantSend(speed);
-            _server.OnEvent += Refuse;
+            _equipment.OnConstants = _ => SECS_RESPONSE.EAC.Busy;
             speed[0].Value = 70;
             Assert.That(await _client.Function.S2F15NewEquipmentConstantSend(speed), Is.EqualTo(SECS_RESPONSE.EAC.Busy));
             await Restart();
@@ -464,7 +458,7 @@ namespace SecsGem.NetCore.Test.Test
             // The equipment does not want the stored one anymore
             await _client.DisposeAsync();
             await _server.DisposeAsync();
-            await StartServer(created: x => x.OnEvent += Refuse);
+            await StartServer(created: _ => _equipment.OnConstants = _ => SECS_RESPONSE.EAC.Busy);
             await StartClient();
             Assert.That(_server.Feature.EquipmentConstants[0].Value, Is.EqualTo(50));
         }
@@ -480,11 +474,8 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Failed_Terminal_And_Clock_Are_Reported()
         {
             _server.Feature.Terminals.Add(new Terminal { Id = 1 });
-            _server.OnEvent += (_, evt) =>
-            {
-                if (evt is SecsGemSetTimeEvent time) time.Success = true;
-                return evt is SecsGemSetTimeEvent or SecsGemTerminalDisplayEvent ? throw new Exception("No screen") : Task.CompletedTask;
-            };
+            _equipment.OnTime = _ => throw new Exception("No clock");
+            _equipment.OnText = _ => throw new Exception("No screen");
             foreach (var message in new[]
             {
                 new SecsMessage(10, 3) { SecsItem = Item.L(Item.B(1), Item.A("x")) },

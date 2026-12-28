@@ -13,8 +13,7 @@ namespace SecsGem.NetCore.Handler.Server
         {
             var id = Context.Message.SecsItem.ToId();
             var variables = Context.Kernel.Feature.CollectionReports.FirstOrDefault(x => x.Id == id)?.Variables ?? new();
-            await Context.Kernel.RefreshAsync(variables);
-            await Context.ReplyAsync(L(variables.Select(x => x.Value.ToItem()).ToArray()));
+            await Context.ReplyAsync(L(await Context.Kernel.Variables.Read(variables)));
         }
     }
 }

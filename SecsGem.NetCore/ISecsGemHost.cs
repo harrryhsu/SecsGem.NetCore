@@ -1,0 +1,37 @@
+using SecsGem.NetCore.Feature.Client;
+using SecsGem.NetCore.Feature.Server;
+using SecsGem.NetCore.State.Client;
+
+namespace SecsGem.NetCore
+{
+    /// <summary>
+    /// What the equipment reports to the host. Implement what is needed, the equipment gets its reply either way.
+    /// </summary>
+    public interface ISecsGemHost : ISecsGemHandler
+    {
+        /// <summary>
+        /// An alarm is set or cleared, S5F1
+        /// </summary>
+        Task AlarmReceived(Alarm alarm) => Task.CompletedTask;
+
+        /// <summary>
+        /// A collection event with its reports, S6F11
+        /// </summary>
+        Task EventReceived(CollectionEvent collectionEvent) => Task.CompletedTask;
+
+        /// <summary>
+        /// Samples of a trace, S6F1
+        /// </summary>
+        Task TraceReceived(TraceData trace) => Task.CompletedTask;
+
+        /// <summary>
+        /// Something went wrong on the equipment, S5F9
+        /// </summary>
+        Task ExceptionReceived(EquipmentException exception) => Task.CompletedTask;
+
+        /// <summary>
+        /// The state of the connection changed, it already happened
+        /// </summary>
+        Task StateChanged(GemClientStateModel from, GemClientStateModel to) => Task.CompletedTask;
+    }
+}

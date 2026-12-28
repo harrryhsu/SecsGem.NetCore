@@ -22,7 +22,7 @@ namespace SecsGem.NetCore.Handler.Server
             }
             else
             {
-                var trigger = Context.Kernel.State.OnlineLocal ? GemServerStateTrigger.GoOnlineLocal : GemServerStateTrigger.GoOnline;
+                var trigger = Context.Kernel.State.OnlineLocal ? GemServerStateTrigger.GoOnlineLocal : GemServerStateTrigger.GoOnlineRemote;
                 var changed = await Context.Kernel.State.TriggerAsync(trigger);
                 // The operator may have been faster
                 res = (byte)(!Context.Kernel.State.IsReadable ? 1 : changed ? 0 : 2);

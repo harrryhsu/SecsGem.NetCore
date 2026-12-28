@@ -1,10 +1,11 @@
-﻿using SecsGem.NetCore.Enum;
-using SecsGem.NetCore.Event.Common;
-using SecsGem.NetCore.Event.Server;
+using SecsGem.NetCore.Enum;
+using SecsGem.NetCore.Error;
+using SecsGem.NetCore.Feature.Common;
+using SecsGem.NetCore.Feature.Server;
 
 namespace SecsGem.NetCore.Example
 {
-    public class CustomSecsGemHandler : ISecsGemServerEventHandler
+    public class CustomSecsGemHandler : ISecsGemEquipment
     {
         private readonly Equipment _equipment;
 
@@ -13,64 +14,49 @@ namespace SecsGem.NetCore.Example
             _equipment = equipment;
         }
 
-        public async Task CommandExecute(SecsGemCommandExecuteEvent evt)
+        public async Task<SECS_RESPONSE.HCACK> ExecuteCommand(CommandRequest request)
         {
-            switch (evt.Cmd.Name)
+            switch (request.Command.Name)
             {
                 case "START":
                     _equipment.Running = true;
-                    break;
+                    return SECS_RESPONSE.HCACK.Ok;
 
                 case "STOP":
                     _equipment.Running = false;
-                    break;
+                    return SECS_RESPONSE.HCACK.Ok;
 
                 default:
-                    break;
+                    return SECS_RESPONSE.HCACK.InvalidCommand;
             }
         }
 
-        public async Task Error(SecsGemErrorEvent evt)
+        public async Task ReadVariables(IReadOnlyList<Variable> variables)
         {
-            Console.WriteLine($"SecsGem Error: {evt.Message} {evt.Exception}");
-        }
-
-        public async Task GetStatusVariable(SecsGemGetStatusVariableEvent evt)
-        {
-            foreach (var sv in evt.Params)
+            foreach (var x in variables)
             {
-                switch (sv.Name)
-                {
-                    case "Test SV 1":
-                        sv.Value = _equipment.Running;
-                        break;
-
-                    default:
-                        break;
-                }
+                if (x.Name == "Test SV 1") x.Value = _equipment.Running;
             }
         }
 
-        public async Task SetEquipmentConstant(SecsGemSetEquipmentConstantEvent evt)
+        public async Task<SECS_RESPONSE.EAC> ApplyConstants(IReadOnlyList<EquipmentConstant> constants)
         {
-            foreach (var ec in evt.Params)
+            foreach (var x in constants)
             {
-                switch (ec.Name)
-                {
-                    case "ARG":
-                        _equipment.Arg = (int)ec.Value;
-                        break;
-
-                    default:
-                        break;
-                }
+                if (x.Name == "ARG") _equipment.Arg = (int)x.Value;
             }
+            return SECS_RESPONSE.EAC.Ok;
         }
 
-        public async Task TerminalDisplay(SecsGemTerminalDisplayEvent evt)
+        public async Task<SECS_RESPONSE.ACKC10> DisplayText(TerminalText text)
         {
-            _equipment.Display = evt.Texts.FirstOrDefault();
-            evt.Return = SECS_RESPONSE.ACKC10.Accepted;
+            _equipment.Display = text.Lines.FirstOrDefault();
+            return SECS_RESPONSE.ACKC10.Accepted;
+        }
+
+        public async Task Error(SecsGemException error)
+        {
+            Console.WriteLine($"SecsGem Error: {error}");
         }
     }
 }

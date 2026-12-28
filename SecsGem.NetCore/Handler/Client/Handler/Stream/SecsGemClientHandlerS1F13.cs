@@ -3,7 +3,7 @@ using SecsGem.NetCore.Handler.Common;
 using SecsGem.NetCore.State.Client;
 using static Secs4Net.Item;
 
-namespace SecsGem.NetCore.Handler.Server
+namespace SecsGem.NetCore.Handler.Client
 {
     [SecsGemStream(1, 13)]
     [SecsGemFunctionType(SecsGemFunctionType.Communication)]
@@ -13,7 +13,7 @@ namespace SecsGem.NetCore.Handler.Server
         {
             // Allowed at any time, already communicating is a success
             var success = Context.Kernel.State.IsMoreThan(GemClientStateModel.ControlOffLine)
-                || await Context.Kernel.State.TriggerAsync(GemClientStateTrigger.EstablishCommunication, false);
+                || await Context.Kernel.State.TriggerAsync(GemClientStateTrigger.EstablishCommunication);
             var res = (byte)(success ? 0 : 1);
 
             await Context.ReplyAsync(L(

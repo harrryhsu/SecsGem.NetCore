@@ -1,11 +1,10 @@
 using SecsGem.NetCore.Helper;
 using Secs4Net;
-using SecsGem.NetCore.Event.Client;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Handler.Common;
 using static Secs4Net.Item;
 
-namespace SecsGem.NetCore.Handler.Server
+namespace SecsGem.NetCore.Handler.Client
 {
     [SecsGemStream(6, 11)]
     [SecsGemFunctionType(SecsGemFunctionType.ReadOnly)]
@@ -34,10 +33,7 @@ namespace SecsGem.NetCore.Handler.Server
                     .ToList()
             };
 
-            await Context.Kernel.Emit(new SecsGemCollectionEventEvent
-            {
-                CollectionEvent = ce,
-            });
+            await Context.Kernel.NotifyAsync(x => x.EventReceived(ce));
 
             await Context.ReplyAsync(B(0));
         }

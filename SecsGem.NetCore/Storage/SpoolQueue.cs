@@ -89,8 +89,30 @@ namespace SecsGem.NetCore.Storage
             _kernel.Function.Raise(GemEvent.SpoolingActivated);
         }
 
+        /// <summary>
+        /// Send a message the equipment does not need the answer of, or keep it for later if the host wants that
+        /// </summary>
+        /// <param name="force">Send it while offline too</param>
+        public async Task SendAsync(SecsMessage message, bool force = false, CancellationToken ct = default)
+        {
+            if (TryAdd(message)) return;
+            var online = _kernel.State.IsReadable;
+            if (!online && !force) throw new SecsGemInvalidOperationException();
+
+            try
+            {
+                await _kernel.SendAsync(message, ct);
+            }
+            catch (SecsGemConnectionException ex) when (online && ex.Code is "not_connected" or "disposed")
+            {
+                // The connection broke before the state changed
+                if (!_kernel.Stopping.IsCancellationRequested) Activate();
+                if (!TryAdd(message)) throw;
+            }
+        }
+
         /// <returns>False if the message has to be sent</returns>
-        public bool TryAdd(SecsMessage message)
+        private bool TryAdd(SecsMessage message)
         {
             lock (_lock)
             {

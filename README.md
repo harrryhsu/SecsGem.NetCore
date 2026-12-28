@@ -27,16 +27,33 @@ Requires .NET 8.
 - Text is sent as UTF-8, set `SecsGemOption.TextEncoding` if the other side uses something else
 - `Function.Select` and `Function.Deselect` are removed, select is automatic and secs4net does not support deselect
 - `TcpBufferSize` is now the socket receive buffer and defaults to 65536, remove an explicit 4096 since it makes large messages very slow on Linux
-- `ISecsGemServerEventHandler` only has what the equipment has to know or decide, and every method is optional. `DataChange` is gone since the library keeps the settings, use `SecsGemServer.OnEvent` for `Message`, `OrphanMessage` and the connection steps of `StateChange`
-- `GetEquipmentConstant` is removed, the library keeps the values. A constant without `Value` starts with its `Default`, report changes made on the equipment with `Function.SetEquipmentConstant`
-- `Stop` is removed, it only told that `StopAsync` was called
-- `StateChange` of the server is triggered after the change and can not refuse it, `Accept` and `Force` are gone. Use `GoOffline` to keep the host from going online
-- `SetEquipmentConstant` can refuse with `evt.Return`. If it or `TerminalDisplay` throws the host is told that it failed
-- `GetStatusVariable` and `GetDataVariable` are not triggered if there is nothing to ask for, or for ids the equipment does not have
+- `OnEvent`, `ISecsGemServerEventHandler` and the event classes are replaced by `ISecsGemEquipment`, its methods return the answer for the host instead of setting `evt.Return`. Set it with `UseSecsGem<T>` or `SecsGemServer.Equipment`:
+
+  | 1.x | 2.0 |
+  | --- | --- |
+  | `CommandExecute` | `ExecuteCommand` |
+  | `GetStatusVariable`, `GetDataVariable` | `ReadVariables`, both in one call |
+  | `SetEquipmentConstant` | `ApplyConstants`, can refuse now |
+  | `TerminalDisplay` | `DisplayText` |
+  | `SetTime` | `SetTime` |
+  | `StateChange` | `StateChanged`, after the change and can not refuse it, use `GoOffline` to keep the host from going online |
+  | `OrphanMessage` | `UnknownMessage` |
+  | `Error` | `Error`, gets the `SecsGemException` |
+  | `Message` | event `MessageReceived` |
+  | `Init` | `UseSecsGem<T>(feature => ...)` |
+  | `GetEquipmentConstant`, `DataChange`, `Stop` | removed, the library keeps the values and settings |
+
+- The client works the same way with `ISecsGemHost` and `SecsGemClient.Host`: `AlarmReceived`, `EventReceived`, `TraceReceived`, `ExceptionReceived`, `StateChanged`. A state change can not be refused there either
+- Commands, terminal messages and setting the clock are refused if the method is not implemented, they were accepted before
+- If reading variables fails the host gets empty values instead of old ones
+- `DataVariable.Description` is now `Name`, all variables have `Name` and `Unit`
+- `State.TriggerAsync` is not public anymore, use `GoOnlineRemote`, `GoOnlineLocal` and `GoOffline`
+- Message handlers of the client are in `SecsGem.NetCore.Handler.Client`
+- A constant without `Value` starts with its `Default`, report changes made on the equipment with `Function.SetEquipmentConstant`
 - The variables and events GEM requires are added with ids from 900001, see [Standard variables and events](#standard-variables-and-events)
 - `GoOnlineLocal` and `GoOnlineRemote` also work while offline, they ask the host with S1F1 first. `GoOffline` is new
 - `S5F1AlarmReportSend` also sends the collection event of the alarm if the host enabled it
-- A command or process program is refused if its event handler throws, before it was acknowledged
+- A command or process program is refused if your method throws, before it was acknowledged
 - An unknown stream is answered with S9F3 instead of S9F5
 - Messages with a device id other than `SecsGemOption.DeviceId` (default 0) are rejected with S9F1
 
@@ -61,6 +78,7 @@ Not supported: limits monitoring, S9F11, process program transfer started by the
 The library was designed to be used with Asp.NetCore Web Application.
 
     var builder = WebApplication.CreateBuilder(args);
+    builder.Services.AddScoped<MyEquipment>();
     builder.Services.AddSecsGem(option =>
     {
         option.Target = new IPEndPoint(IPAddress.Any, 5000);
@@ -68,14 +86,14 @@ The library was designed to be used with Asp.NetCore Web Application.
         option.StoragePath = "secsgem.db";
     });
     var app = builder.Build();
-    app.UseSecsGem<CustomSecsGemHandler>(feature =>
+    app.UseSecsGem<MyEquipment>(feature =>
     {
         feature.Device.Model = "Test Model";
         feature.Device.Revision = "Test Revision";
         feature.StatusVariables.Add(new StatusVariable { Id = 1, Name = "Test SV 1", Unit = "Test Unit 1" });
         feature.StatusVariables.Add(new StatusVariable { Id = 2, Name = "Test SV 2", Unit = "Test Unit 2" });
         feature.EquipmentConstants.Add(new EquipmentConstant { Id = 3, Name = "Test EC 1", Unit = "Test Unit 1", Min = 0, Max = 1000, Default = 0 });
-        feature.DataVariables.Add(new DataVariable { Id = 4, Description = "Test DV 1", Unit = "Test Unit 1" });
+        feature.DataVariables.Add(new DataVariable { Id = 4, Name = "Test DV 1", Unit = "Test Unit 1" });
         feature.Commands.Add(new Command { Name = "START", Description = "Start Production", });
         feature.Alarms.Add(new Alarm { Id = 1, Description = "Test Alarm", Enabled = false });
         feature.CollectionEvents.Add(new CollectionEvent { Id = 1, Name = "Test CE 1", Enabled = true });
@@ -83,109 +101,82 @@ The library was designed to be used with Asp.NetCore Web Application.
     });
     app.Run();
 
-However it is also possible to access it by directly creating an instance, you will have to handle event category manually.
+Without ASP.NET create it directly:
 
     var secsgem = new SecsGemServer(new SecsGemOption { Target = new(IPAddress.Any, 5000) });
-    secsgem.OnEvent += async (sender, evt) =>
-    {
-    };
+    secsgem.Equipment = new MyEquipment(equipment);
     secsgem.Feature.StatusVariables.Add(new StatusVariable { Id = 1, Name = "Test SV 1", Unit = "Test Unit 1" });
     await secsgem.StartAsync();
 
-The UseSecsGem expect to find a service that implemented ISecsGemServerEventHandler from service provider, and create a new scope for each event.
+`ISecsGemEquipment` is what the equipment has to do or decide, the library does the rest. Every method is optional. With `UseSecsGem` it is a service and every call has its own scope.
 
-The event handler will define all interation the equipment needed to operate SecsGem protocol. Every method is optional, implement what applies to the equipment.
-
-    public class CustomSecsGemHandler : ISecsGemServerEventHandler
+    public class MyEquipment : ISecsGemEquipment
     {
-        private readonly SecsGemServer _kernel;
+        private readonly Machine _machine;
 
-        public CustomSecsGemHandler(SecsGemServer kernel)
+        public MyEquipment(Machine machine)
         {
-            _kernel = kernel;
+            _machine = machine;
         }
 
-        /// <summary>
-        /// Request to populate Status Variables in evt.Params
-        /// Triggered by S1F3, traces and reports that contain them
-        /// </summary>
-        /// <param name="evt"></param>
-        public async Task GetStatusVariable(SecsGemGetStatusVariableEvent evt)
+        // S2F41, S2F49. Return AsyncCompletion if it takes long and finish it in the background
+        public async Task<SECS_RESPONSE.HCACK> ExecuteCommand(CommandRequest request)
         {
+            if (request.Command.Name != "START") return SECS_RESPONSE.HCACK.InvalidCommand;
+            await _machine.Start(request.Params["LOT"]);
+            return SECS_RESPONSE.HCACK.Ok;
         }
 
-        /// <summary>
-        /// Request to populate Data Variables in evt.Params
-        /// Triggered by reports that contain them
-        /// </summary>
-        /// <param name="evt"></param>
-        public async Task GetDataVariable(SecsGemGetDataVariableEvent evt)
+        // Status and data variables that are about to be sent, those not touched keep their value
+        public async Task ReadVariables(IReadOnlyList<Variable> variables)
         {
+            foreach (var x in variables) x.Value = await _machine.Read(x.Name);
         }
 
-        /// <summary>
-        /// Apply the new values in evt.Params, Triggered by S2F15 and on start with the values kept from the last run.
-        /// Set evt.Return to refuse all of them, then or if this throws the constants keep their old values
-        /// </summary>
-        /// <param name="evt"></param>
-        public async Task SetEquipmentConstant(SecsGemSetEquipmentConstantEvent evt)
+        // S2F15, and on start with the values kept from the last run
+        public async Task<SECS_RESPONSE.EAC> ApplyConstants(IReadOnlyList<EquipmentConstant> constants)
         {
+            foreach (var x in constants) await _machine.Write(x.Name, x.Value);
+            return SECS_RESPONSE.EAC.Ok;
         }
 
-        /// <summary>
-        /// Command execute, Triggered by S2F41 and S2F49
-        /// </summary>
-        /// <param name="evt"></param>
-        public async Task CommandExecute(SecsGemCommandExecuteEvent evt)
+        // S10F3, S10F5, S10F9
+        public async Task<SECS_RESPONSE.ACKC10> DisplayText(TerminalText text)
         {
-            Console.WriteLine($"Command Execute: {evt.Cmd.Name}");
-            evt.Return = SECS_RESPONSE.HCACK.Ok;
+            _machine.Show(text.Lines);
+            return SECS_RESPONSE.ACKC10.Accepted;
         }
 
-        /// <summary>
-        /// Request for displaying message on terminal
-        /// Triggered by S10F3/S10F5/S10F9
-        /// </summary>
-        /// <param name="evt"></param>
-        public async Task TerminalDisplay(SecsGemTerminalDisplayEvent evt)
-        {
-            evt.Return = SECS_RESPONSE.ACKC10.Accepted;
-        }
+        // S2F31, false if it is not set
+        public async Task<bool> SetTime(string time) => false;
 
-        /// <summary>
-        /// The host connected or disconnected, or the equipment went online or offline. Already happened when this is called,
-        /// to keep the host from going online use GoOffline
-        /// </summary>
-        /// <param name="evt"></param>
-        public async Task StateChange(SecsGemServerStateChangeEvent evt)
-        {
-        }
+        // S7F3, S7F17
+        public async Task<SECS_RESPONSE.ACKC7> ChangeProcessProgram(ProcessProgram program, ProcessProgramChange change) => SECS_RESPONSE.ACKC7.Accept;
 
-        /// <summary>
-        /// Error event for any SecsGem or HSMS exception
-        /// </summary>
-        /// <param name="evt"></param>
-        public async Task Error(SecsGemErrorEvent evt)
-        {
-            Console.WriteLine($"SecsGem Error: {evt.Message} {evt.Exception}");
-        }
+        // Already happened
+        public async Task StateChanged(GemServerStateModel from, GemServerStateModel to) { }
 
-        /// <summary>
-        /// Set time request, Triggered by S2F31
-        /// </summary>
-        /// <param name="evt"></param>
-        public async Task SetTime(SecsGemSetTimeEvent evt)
-        {
-        }
-
-        /// <summary>
-        /// The host sent or deleted a process program, set evt.Return to refuse it, Triggered by S7F3 and S7F17
-        /// </summary>
-        /// <param name="evt"></param>
-        public async Task ProcessProgram(SecsGemProcessProgramEvent evt)
-        {
-        }
+        // Connection, bad messages, and exceptions of the methods above
+        public async Task Error(SecsGemException error) => Console.WriteLine(error);
     }
+
+Host messages are handled one at a time, the next one waits until the method returns.
+
+### If something fails
+
+What the host gets if a method is not implemented or throws, a throwing one is also passed to `Error`:
+
+| Method | Not implemented | Throws |
+| --- | --- | --- |
+| `ExecuteCommand` | CannotDoNow | CannotDoNow |
+| `ReadVariables` | The last `Value` | Empty values |
+| `ApplyConstants` | Ok | Busy, the constants get their old values back. On start the start fails |
+| `DisplayText` | WillNotBeDisplayed | WillNotBeDisplayed |
+| `SetTime` | Refused | Refused |
+| `ChangeProcessProgram` | Accept | PermissionNotGranted |
+| `UnknownMessage` | S9F3 or S9F5 | S9F3 or S9F5 |
+
+Functions you call, such as `S6F11EventReportSend`, throw a `SecsGemException` if they fail, connection problems are passed to `Error` too.
 
 ### Standard variables and events
 
@@ -237,7 +228,7 @@ All function's spec and naming are from [Hume software](http://www.hume.com/secs
     public async Task<SECS_RESPONSE.ACKC10> S10F1TerminalRequest(byte id, string text, CancellationToken ct = default);
 
     /// <summary>
-    /// S6F11 Send collection event, message is only sent if the event is enabled, the Get events of the variables in the linked reports are triggered to populate them
+    /// S6F11 Send collection event, message is only sent if the event is enabled, ReadVariables is called for the variables of the linked reports
     /// </summary>
     public async Task S6F11EventReportSend(SecsId id, CancellationToken ct = default);
 
@@ -300,27 +291,20 @@ Client interface is developed for testing purpose, but the actual usage is also 
         T7 = 3000,
     });
 
-     _client.OnEvent += async (sender, evt) =>
-    {
-        if (evt is SecsGemAlarmEvent nevt)
-        {
-            // Alarm nevt.Alarm triggered
-        }
-    };
+    // ISecsGemHost, every method is optional: AlarmReceived, EventReceived, TraceReceived, ExceptionReceived, DisplayText and so on
+    client.Host = new MyHost();
+    await client.ConnectAsync();
 
     var ecs = await client.Function.S2F29EquipmentConstantNamelistRequest();
 
 ## Message handler override
 
-Message that is not handled by the default handler included in the package can be handled with `SecsGemServer.OnEvent`
+Messages the library does not know go to `UnknownMessage` in any control state. Return the reply, or null to answer that it is not known.
 
-    _kernel.OnEvent += async (sender, e) =>
+    public async Task<SecsMessage> UnknownMessage(SecsMessage message)
     {
-        if (e is SecsGemServerOrphanMessageEvent evt && evt.Context.Message.S == 11 && evt.Context.Message.F == 1)
-        {
-            await evt.Context.ReplyAsync(Item.B(1));
-        }
-    };
+        return message.S == 11 && message.F == 1 ? new SecsMessage(11, 2) { SecsItem = Item.B(1) } : null;
+    }
 
 Or an additional handler can be registered to the kernel
 

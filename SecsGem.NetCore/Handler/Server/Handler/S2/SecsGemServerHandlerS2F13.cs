@@ -1,6 +1,5 @@
 using SecsGem.NetCore.Helper;
 using Secs4Net;
-using SecsGem.NetCore.Event.Server;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Handler.Common;
 using static Secs4Net.Item;
@@ -24,8 +23,6 @@ namespace SecsGem.NetCore.Handler.Server
                     Context.Kernel.Feature.EquipmentConstants.FirstOrDefault(y => y.Id == x.ToId())
                 ).ToList();
             }
-
-            await Context.Kernel.RefreshAsync(items.Where(x => x != null));
 
             await Context.ReplyAsync(L(
                 items.Select(x => x == null ? L() : (x.Value ?? "").ToItem()).ToArray()

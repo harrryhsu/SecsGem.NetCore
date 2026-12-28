@@ -1,6 +1,5 @@
 using SecsGem.NetCore.Helper;
 using Secs4Net;
-using SecsGem.NetCore.Event.Server;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Handler.Common;
 using static Secs4Net.Item;
@@ -13,7 +12,7 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            IEnumerable<StatusVariable> items;
+            IEnumerable<Variable> items;
             if (Context.Message.SecsItem.Count == 0)
             {
                 items = Context.Kernel.Feature.StatusVariables.ToList();
@@ -21,16 +20,13 @@ namespace SecsGem.NetCore.Handler.Server
             else
             {
                 items = Context.Message.SecsItem.Items.Select(x =>
-                    Context.Kernel.Feature.StatusVariables.FirstOrDefault(y => y.Id == x.ToId())
-                    ?? new StatusVariable { Id = x.ToId() }
+                    (Variable)Context.Kernel.Feature.StatusVariables.FirstOrDefault(y => y.Id == x.ToId())
+                    // Unknown, sent empty and the equipment is not asked for it
+                    ?? new Variable { Id = x.ToId() }
                 ).ToList();
             }
 
-            await Context.Kernel.RefreshAsync(items.Where(x => Context.Kernel.Feature.StatusVariables.Contains(x)));
-
-            await Context.ReplyAsync(L(
-                items.Select(x => x.Value.ToItem()).ToArray()
-            ));
+            await Context.ReplyAsync(L(await Context.Kernel.Variables.Read(items)));
         }
     }
 }

@@ -1,0 +1,31 @@
+using Secs4Net;
+using SecsGem.NetCore.Enum;
+using SecsGem.NetCore.Error;
+using SecsGem.NetCore.Feature.Common;
+
+namespace SecsGem.NetCore
+{
+    /// <summary>
+    /// What both sides have in common, see ISecsGemEquipment and ISecsGemHost. Every method is optional.
+    /// The other side gets the returned answer, or a refusal if the method throws. Messages are handled one at a time,
+    /// so the next one waits until the method returns.
+    /// </summary>
+    public interface ISecsGemHandler
+    {
+        /// <summary>
+        /// Show a text to the operator, S10F3, S10F5 and S10F9 on the equipment, S10F1 on the host
+        /// </summary>
+        Task<SECS_RESPONSE.ACKC10> DisplayText(TerminalText text) => Task.FromResult(SECS_RESPONSE.ACKC10.WillNotBeDisplayed);
+
+        /// <summary>
+        /// A message the library does not know, in any control state. Return the reply, it is only sent if the other side asked for one,
+        /// or null to answer that it is not known.
+        /// </summary>
+        Task<SecsMessage> UnknownMessage(SecsMessage message) => Task.FromResult<SecsMessage>(null);
+
+        /// <summary>
+        /// Something failed: the connection, a message, or another method of this handler. If this one throws it is only written to the debug log.
+        /// </summary>
+        Task Error(SecsGemException error) => Task.CompletedTask;
+    }
+}

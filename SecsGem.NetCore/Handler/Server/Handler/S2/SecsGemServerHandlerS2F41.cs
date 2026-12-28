@@ -1,7 +1,7 @@
+using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Enum;
-using SecsGem.NetCore.Event.Server;
 using SecsGem.NetCore.Handler.Common;
 using static Secs4Net.Item;
 
@@ -26,13 +26,8 @@ namespace SecsGem.NetCore.Handler.Server
             var command = kernel.Feature.Commands.FirstOrDefault(x => x.Name == name);
             if (command == null) return SECS_RESPONSE.HCACK.InvalidCommand;
 
-            var evt = await kernel.Emit(new SecsGemCommandExecuteEvent
-            {
-                Cmd = command,
-                Params = values,
-                Target = target,
-            });
-            return evt.Failed ? SECS_RESPONSE.HCACK.CannotDoNow : evt.Return;
+            var request = new CommandRequest { Command = command, Params = values, Target = target };
+            return await kernel.CallAsync(x => x.ExecuteCommand(request), SECS_RESPONSE.HCACK.CannotDoNow);
         }
     }
 }

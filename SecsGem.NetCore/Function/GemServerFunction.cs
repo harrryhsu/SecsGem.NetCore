@@ -1,9 +1,7 @@
-﻿using SecsGem.NetCore.Helper;
+using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Event.Common;
-using SecsGem.NetCore.Event.Server;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.State.Server;
 using static Secs4Net.Item;
@@ -43,10 +41,7 @@ namespace SecsGem.NetCore.Function
             }
             else
             {
-                await _kernel.Emit(new SecsGemErrorEvent
-                {
-                    Message = "Remote Rejected Communication Establishment Contextuest"
-                });
+                await _kernel.ReportAsync(new SecsGemException("The host refused to establish communication"));
                 return false;
             }
         }
@@ -77,7 +72,7 @@ namespace SecsGem.NetCore.Function
 
             if (alarm.Enabled)
             {
-                await _kernel.SendOrSpoolAsync(new SecsMessage(5, 1)
+                await _kernel.Spool.SendAsync(new SecsMessage(5, 1)
                 {
                     SecsItem = L(
                         B(alarm.Alcd),
@@ -113,7 +108,7 @@ namespace SecsGem.NetCore.Function
         }
 
         /// <summary>
-        /// S6F11 Send collection event, message is only sent if the event is enabled, the Get events of the variables in the linked reports are triggered to populate them
+        /// S6F11 Send collection event, message is only sent if the event is enabled, ReadVariables is called for the variables of the linked reports
         /// </summary>
         /// <exception cref="SecsGemInvalidOperationException"></exception>
         /// <exception cref="SecsGemConnectionException"></exception>
@@ -137,7 +132,7 @@ namespace SecsGem.NetCore.Function
         {
             if (ce == null || !ce.Enabled) return;
 
-            await _kernel.SendOrSpoolAsync(new SecsMessage(6, 11)
+            await _kernel.Spool.SendAsync(new SecsMessage(6, 11)
             {
                 SecsItem = L(
                     U4(0),
@@ -163,27 +158,22 @@ namespace SecsGem.NetCore.Function
         }
 
         /// <summary>
-        /// Refresh the variables of the linked reports and build the report list of S6F11 and S6F16
+        /// Read the variables of the linked reports and build the report list of S6F11 and S6F16
         /// </summary>
         /// <param name="values">Values of the standard data variables that belong to this event</param>
         internal async Task<Item> GetReports(CollectionEvent ce, Dictionary<GemVariable, object> values = null)
         {
             var reports = ce.CollectionReports.ToList();
-            var variables = reports.SelectMany(x => x.Variables).ToList();
-            await _kernel.RefreshAsync(variables);
+            // All of them at once, so they belong together
+            var items = await _kernel.Variables.Read(reports.SelectMany(x => x.Variables), values);
 
-            object GetValue(Variable x)
+            var next = 0;
+            return L(reports.Select(x =>
             {
-                if (x.Standard != null && values != null && values.TryGetValue(x.Standard.Value, out var value)) x.Value = value;
-                else value = x.Value;
-                return value;
-            }
-
-            return L(reports
-                .Select(x => L(
-                    x.Id.ToItem(),
-                    L(x.Variables.Select(y => GetValue(y).ToItem()).ToArray())
-                )).ToArray());
+                var report = items[next..(next + x.Variables.Count)];
+                next += x.Variables.Count;
+                return L(x.Id.ToItem(), L(report));
+            }).ToArray());
         }
 
         /// <summary>
@@ -248,7 +238,7 @@ namespace SecsGem.NetCore.Function
             CheckReportable();
             if (timestamp == default) timestamp = DateTime.Now;
 
-            await _kernel.SendOrSpoolAsync(new SecsMessage(5, 9) { SecsItem = L(
+            await _kernel.Spool.SendAsync(new SecsMessage(5, 9) { SecsItem = L(
                 A(timestamp.ToSecsTime()),
                 A(id),
                 A(type),

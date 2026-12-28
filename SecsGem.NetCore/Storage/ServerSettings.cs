@@ -1,6 +1,5 @@
 using Secs4Net;
 using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Event.Common;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Helper;
 using static Secs4Net.Item;
@@ -145,7 +144,7 @@ namespace SecsGem.NetCore.Storage
             catch (Exception ex)
             {
                 // Better to run with the defaults than not at all
-                await _kernel.Emit(new SecsGemErrorEvent { Message = $"Stored {key} can not be used", Exception = new SecsGemException("Stored settings can not be used", ex) });
+                await _kernel.ReportAsync(new SecsGemException($"Stored {key} can not be used", ex));
             }
         }
 

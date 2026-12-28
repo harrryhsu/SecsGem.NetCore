@@ -1,8 +1,7 @@
-﻿using SecsGem.NetCore.Helper;
+using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Event.Common;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.State.Client;
 using static Secs4Net.Item;
@@ -33,17 +32,14 @@ namespace SecsGem.NetCore.Function
             var ack = msg.SecsItem[0].FirstValue<byte>();
             if (ack == 1)
             {
-                await _kernel.Emit(new SecsGemErrorEvent
-                {
-                    Message = "Server rejected communication online Contextuest",
-                });
+                await _kernel.ReportAsync(new SecsGemException("The equipment refused to establish communication"));
                 return false;
             }
             else
             {
                 if (_kernel.State.IsExact(GemClientStateModel.Selected))
                 {
-                    await _kernel.State.TriggerAsync(GemClientStateTrigger.EstablishCommunication, true);
+                    await _kernel.State.TriggerAsync(GemClientStateTrigger.EstablishCommunication);
                 }
                 _kernel.Device.Model = msg.SecsItem[1][0].ToText();
                 _kernel.Device.Revision = msg.SecsItem[1][1].ToText();
@@ -69,7 +65,7 @@ namespace SecsGem.NetCore.Function
         {
             await _kernel.SendAsync(1, 15, null, ct);
 
-            await _kernel.State.TriggerAsync(GemClientStateTrigger.GoOffline, true);
+            await _kernel.State.TriggerAsync(GemClientStateTrigger.GoOffline);
         }
 
         public async Task<bool> S1F17RequestOnline(CancellationToken ct = default)
@@ -79,7 +75,7 @@ namespace SecsGem.NetCore.Function
 
             if (ack && !_kernel.State.IsExact(GemClientStateModel.ControlOnline))
             {
-                await _kernel.State.TriggerAsync(GemClientStateTrigger.GoOnline, true);
+                await _kernel.State.TriggerAsync(GemClientStateTrigger.GoOnline);
             }
 
             return ack;
@@ -134,7 +130,7 @@ namespace SecsGem.NetCore.Function
                 dvs.Add(new DataVariable
                 {
                     Id = msg.SecsItem[i][0].ToId(),
-                    Description = msg.SecsItem[i][1].ToText(),
+                    Name = msg.SecsItem[i][1].ToText(),
                     Unit = msg.SecsItem[i][2].ToText(),
                 });
             }

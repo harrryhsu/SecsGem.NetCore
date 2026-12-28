@@ -1,7 +1,6 @@
 using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Enum;
-using SecsGem.NetCore.Event.Server;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Handler.Common;
 using static Secs4Net.Item;
@@ -24,11 +23,12 @@ namespace SecsGem.NetCore.Handler.Server
                 return;
             }
 
-            var evt = await Context.Kernel.Emit(new SecsGemProcessProgramEvent { ProcessProgram = new ProcessProgram { Id = id, Body = body } });
-            var result = evt.Failed ? SECS_RESPONSE.ACKC7.PermissionNotGranted : evt.Return;
+            var program = new ProcessProgram { Id = id, Body = body };
+            var change = pp == null ? ProcessProgramChange.Created : ProcessProgramChange.Edited;
+            var result = await Context.Kernel.CallAsync(x => x.ChangeProcessProgram(program, change), SECS_RESPONSE.ACKC7.PermissionNotGranted);
             if (result == SECS_RESPONSE.ACKC7.Accept)
             {
-                if (pp == null) Context.Kernel.Feature.ProcessPrograms.Add(evt.ProcessProgram);
+                if (pp == null) Context.Kernel.Feature.ProcessPrograms.Add(program);
                 else pp.Body = body;
             }
 

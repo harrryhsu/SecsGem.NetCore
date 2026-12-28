@@ -1,4 +1,3 @@
-using SecsGem.NetCore.Event.Common;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Test.Helper;
 
@@ -40,20 +39,14 @@ namespace SecsGem.NetCore.Test.Test
         }
 
         [Test]
-        public async Task Message_Event_Is_Emitted_On_Both_Sides()
+        public async Task Received_Messages_Can_Be_Logged_On_Both_Sides()
         {
             var server = new List<string>();
             var client = new List<string>();
-            _server.OnEvent += (sender, evt) =>
-            {
-                if (evt is SecsGemMessageEvent e) server.Add($"S{e.Message.S}F{e.Message.F}");
-                return Task.CompletedTask;
-            };
-            _client.OnEvent += (sender, evt) =>
-            {
-                if (evt is SecsGemMessageEvent e) client.Add($"S{e.Message.S}F{e.Message.F}");
-                return Task.CompletedTask;
-            };
+            _server.MessageReceived += x => server.Add($"S{x.S}F{x.F}");
+            _client.MessageReceived += x => client.Add($"S{x.S}F{x.F}");
+            // Only for logging, the message is handled either way
+            _server.MessageReceived += _ => throw new Exception("Log full");
 
             await _client.Function.S1F17RequestOnline();
             await _server.Function.S10F1TerminalRequest(1, "Test");

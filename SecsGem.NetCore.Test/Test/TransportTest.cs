@@ -1,6 +1,4 @@
 using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Event.Client;
-using SecsGem.NetCore.Event.Server;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.State.Client;
 using SecsGem.NetCore.State.Server;
@@ -258,13 +256,10 @@ namespace SecsGem.NetCore.Test.Test
         }
 
         [Test]
-        public async Task Vetoed_Forced_Client_Disconnect_Still_Disconnects()
+        public async Task Failing_Host_Still_Disconnects()
         {
-            _client.OnEvent += (sender, evt) =>
-            {
-                if (evt is SecsGemClientStateChangeEvent e && e.Trigger == GemClientStateTrigger.Disconnect) e.Accept = false;
-                return Task.CompletedTask;
-            };
+            // A failing host can not keep the state from following the connection
+            _client.Host = new FakeHost { OnState = (_, _) => throw new Exception("Handler failed") };
             await _client.ConnectAsync();
             await _client.State.WaitForState(GemClientStateModel.ControlOffLine);
             await _server.DisposeAsync();

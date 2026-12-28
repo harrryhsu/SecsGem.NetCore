@@ -1,6 +1,5 @@
 using SecsGem.NetCore.Helper;
 using Secs4Net;
-using SecsGem.NetCore.Event.Server;
 using SecsGem.NetCore.Handler.Common;
 using static Secs4Net.Item;
 
@@ -13,13 +12,9 @@ namespace SecsGem.NetCore.Handler.Server
         public override async Task Execute()
         {
             var time = Context.Message.SecsItem.ToText();
-            var evt = await Context.Kernel.Emit(new SecsGemSetTimeEvent
-            {
-                Time = time,
-            });
-            var res = evt.Success && !evt.Failed ? 0 : 1;
+            var success = await Context.Kernel.CallAsync(x => x.SetTime(time), false);
 
-            await Context.ReplyAsync(B((byte)res));
+            await Context.ReplyAsync(B((byte)(success ? 0 : 1)));
         }
     }
 }

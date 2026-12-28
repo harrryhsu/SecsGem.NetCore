@@ -1,4 +1,4 @@
-using SecsGem.NetCore.Event.Server;
+using SecsGem.NetCore.Test.Helper;
 using SecsGem.NetCore.Feature.Server;
 
 namespace SecsGem.NetCore.Test.Test
@@ -43,14 +43,11 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Get_Status_Variable_Event_Callback()
         {
-            _server.OnEvent += async (sender, evt) =>
+            _server.Equipment = new FakeEquipment
             {
-                if (evt is SecsGemGetStatusVariableEvent nevt)
+                OnRead = variables =>
                 {
-                    foreach (var item in nevt.Params)
-                    {
-                        item.Value = "200";
-                    }
+                    foreach (var x in variables) x.Value = "200";
                 }
             };
 

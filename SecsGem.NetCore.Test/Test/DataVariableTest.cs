@@ -10,7 +10,7 @@ namespace SecsGem.NetCore.Test.Test
             var v = new DataVariable
             {
                 Id = "1",
-                Description = "Test",
+                Name = "Test",
                 Unit = "/g",
                 Value = "123",
             };
@@ -26,7 +26,7 @@ namespace SecsGem.NetCore.Test.Test
             {
                 Assert.That(fv.Id, Is.EqualTo(v.Id));
                 Assert.That(fv.Unit, Is.EqualTo(v.Unit));
-                Assert.That(fv.Description, Is.EqualTo(v.Description));
+                Assert.That(fv.Name, Is.EqualTo(v.Name));
             });
         }
     }

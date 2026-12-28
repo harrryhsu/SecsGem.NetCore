@@ -1,7 +1,6 @@
 using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Enum;
-using SecsGem.NetCore.Event.Server;
 using SecsGem.NetCore.Handler.Common;
 using static Secs4Net.Item;
 
@@ -22,8 +21,7 @@ namespace SecsGem.NetCore.Handler.Server
             foreach (var pp in remove)
             {
                 if (result != SECS_RESPONSE.ACKC7.Accept) break;
-                var evt = await Context.Kernel.Emit(new SecsGemProcessProgramEvent { ProcessProgram = pp, Deleted = true });
-                result = evt.Failed ? SECS_RESPONSE.ACKC7.PermissionNotGranted : evt.Return;
+                result = await Context.Kernel.CallAsync(x => x.ChangeProcessProgram(pp, ProcessProgramChange.Deleted), SECS_RESPONSE.ACKC7.PermissionNotGranted);
                 if (result == SECS_RESPONSE.ACKC7.Accept) all.Remove(pp);
             }
 

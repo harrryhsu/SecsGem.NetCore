@@ -1,5 +1,4 @@
 using Secs4Net;
-using SecsGem.NetCore.Event.Server;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Helper;
 using static Secs4Net.Item;

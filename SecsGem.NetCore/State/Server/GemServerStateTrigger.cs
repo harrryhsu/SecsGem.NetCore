@@ -1,4 +1,4 @@
-﻿namespace SecsGem.NetCore.State.Server
+namespace SecsGem.NetCore.State.Server
 {
     public enum GemServerStateTrigger
     {
@@ -9,8 +9,6 @@
         Select,
 
         EstablishCommunication,
-
-        GoOnline,
 
         GoOffline,
 
