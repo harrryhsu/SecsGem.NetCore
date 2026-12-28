@@ -35,14 +35,21 @@ namespace SecsGem.NetCore.Handler.Server
             }
 
             // Only applied once every item is valid
+            var before = changes.Select(x => x.Constant.Value).ToList();
             changes.ForEach(x => x.Constant.Value = x.Value);
 
-            await Context.Kernel.Emit(new SecsGemSetEquipmentConstantEvent
+            var evt = await Context.Kernel.Emit(new SecsGemSetEquipmentConstantEvent
             {
                 Params = changes.Select(x => x.Constant).ToList()
             });
 
-            await Context.ReplyAsync(B((byte)SECS_RESPONSE.EAC.Ok));
+            var result = evt.Failed ? SECS_RESPONSE.EAC.Busy : evt.Return;
+            if (result != SECS_RESPONSE.EAC.Ok)
+            {
+                for (var i = 0; i < changes.Count; i++) changes[i].Constant.Value = before[i];
+            }
+
+            await Context.ReplyAsync(B((byte)result));
         }
     }
 }

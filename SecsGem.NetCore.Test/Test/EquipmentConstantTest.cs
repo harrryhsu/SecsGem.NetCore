@@ -48,41 +48,6 @@ namespace SecsGem.NetCore.Test.Test
         }
 
         [Test]
-        public async Task Get_Equipment_Constant_Event_Callback()
-        {
-            _server.OnEvent += async (sender, evt) =>
-            {
-                if (evt is SecsGemGetEquipmentConstantEvent ecEvt)
-                {
-                    foreach (var item in ecEvt.Params)
-                    {
-                        item.Value = 105;
-                    }
-                }
-            };
-
-            var vs = await _client.Function.S2F29EquipmentConstantNamelistRequest();
-            var values = await _client.Function.S2F13EquipmentConstantRequest(new SecsId[] { EC.Id });
-
-            Assert.That(vs.Count(), Is.EqualTo(1));
-            Assert.That(values.Count(), Is.EqualTo(1));
-
-            var vf = vs.First();
-            vf.Value = values[vf.Id];
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(vf.Id, Is.EqualTo(EC.Id));
-                Assert.That(vf.Unit, Is.EqualTo(EC.Unit));
-                Assert.That(vf.Name, Is.EqualTo(EC.Name));
-                Assert.That(vf.Value, Is.EqualTo(105));
-                Assert.That(vf.Default, Is.EqualTo(EC.Default));
-                Assert.That(vf.Min, Is.EqualTo(EC.Min));
-                Assert.That(vf.Max, Is.EqualTo(EC.Max));
-            });
-        }
-
-        [Test]
         public async Task Set_Equipment_Constant()
         {
             var ack = await _client.Function.S2F15NewEquipmentConstantSend(new List<EquipmentConstant> { new() { Id = EC.Id, Value = -5 } });
@@ -99,6 +64,27 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(_server.Feature.EquipmentConstants.First().Value, Is.EqualTo(50));
         }
 
+        [TestCase(false, SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange)]
+        [TestCase(true, SECS_RESPONSE.EAC.Busy)]
+        public async Task Equipment_Does_Not_Apply_The_Value(bool crash, SECS_RESPONSE.EAC expected)
+        {
+            var other = new EquipmentConstant { Id = 7, Value = 70 };
+            _server.Feature.EquipmentConstants.Add(other);
+            var before = EC.Value;
+            _server.OnEvent += (_, evt) =>
+            {
+                if (evt is not SecsGemSetEquipmentConstantEvent e) return Task.CompletedTask;
+                Assert.That(e.Params.Select(x => x.Value), Is.EqualTo(new object[] { 50, 71 }));
+                if (crash) throw new Exception("PLC not reachable");
+                e.Return = expected;
+                return Task.CompletedTask;
+            };
+
+            var ack = await _client.Function.S2F15NewEquipmentConstantSend(new EquipmentConstant[] { new() { Id = EC.Id, Value = 50 }, new() { Id = 7, Value = 71 } });
+            Assert.That(ack, Is.EqualTo(expected));
+            Assert.That(new[] { EC.Value, other.Value }, Is.EqualTo(new[] { before, 70 }));
+        }
+
         [Test]
         public async Task Get_All_Equipment_Constants_By_Default()
         {
@@ -111,16 +97,8 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Get_Unknown_Equipment_Constant()
         {
-            var nullSeen = false;
-            _server.OnEvent += (sender, evt) =>
-            {
-                if (evt is SecsGemGetEquipmentConstantEvent e) nullSeen = e.Params.Any(x => x == null);
-                return Task.CompletedTask;
-            };
-
             var values = await _client.Function.S2F13EquipmentConstantRequest(new SecsId[] { 99, EC.Id });
             Assert.That(values, Is.EqualTo(new Dictionary<SecsId, object> { [EC.Id] = EC.Value }));
-            Assert.That(nullSeen, Is.False);
         }
 
         [Test]

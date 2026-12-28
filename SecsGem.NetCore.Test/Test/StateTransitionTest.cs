@@ -23,49 +23,26 @@ namespace SecsGem.NetCore.Test.Test
         }
 
         [Test]
-        public async Task Denied_State_Change()
+        public async Task State_Change_Is_Reported_After_It_Happened()
         {
-            _server.OnEvent += async (sender, evt) =>
+            var events = new List<string>();
+            _server.OnEvent += (_, evt) =>
             {
                 if (evt is SecsGemServerStateChangeEvent e)
                 {
-                    if (e.Trigger == GemServerStateTrigger.GoOnline)
-                    {
-                        e.Accept = false;
-                    }
+                    Assert.That(_server.State.Current, Is.EqualTo(e.NewState));
+                    events.Add($"{e.OldState} > {e.NewState}");
+                    // Not a way to refuse it
+                    throw new Exception("Handler failed");
                 }
+                return Task.CompletedTask;
             };
 
-            var success = await _client.Function.S1F17RequestOnline();
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(success, Is.False);
-                Assert.That(_server.State.Current, Is.EqualTo(GemServerStateModel.ControlOffLine));
-            });
-        }
-
-        [Test]
-        public async Task Force_State_Change()
-        {
-            _server.OnEvent += async (sender, evt) =>
-            {
-                if (evt is SecsGemServerStateChangeEvent e)
-                {
-                    if (e.Trigger == GemServerStateTrigger.GoOnline)
-                    {
-                        e.Accept = false;
-                    }
-                }
-            };
-
-            var success = await _server.State.TriggerAsync(GemServerStateTrigger.GoOnline, true);
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(success, Is.True);
-                Assert.That(_server.State.Current, Is.EqualTo(GemServerStateModel.ControlOnlineRemote));
-            });
+            Assert.That(await _client.Function.S1F17RequestOnline());
+            await _server.Function.GoOffline();
+            // Nothing happens, so nothing is reported
+            Assert.That(await _client.Function.S1F17RequestOnline(), Is.False);
+            Assert.That(events, Is.EqualTo(new[] { "ControlOffLine > ControlOnlineRemote", "ControlOnlineRemote > ControlEquipmentOffLine" }));
         }
 
         [Test]

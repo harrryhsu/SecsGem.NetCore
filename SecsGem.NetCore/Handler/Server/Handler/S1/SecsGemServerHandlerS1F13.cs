@@ -13,7 +13,7 @@ namespace SecsGem.NetCore.Handler.Server
         {
             // Allowed at any time, already communicating is a success
             var success = Context.Kernel.State.IsMoreThan(GemServerStateModel.ControlEquipmentOffLine)
-                || await Context.Kernel.State.TriggerAsync(GemServerStateTrigger.EstablishCommunication, false);
+                || await Context.Kernel.State.TriggerAsync(GemServerStateTrigger.EstablishCommunication);
             var res = (byte)(success ? 0 : 1);
 
             await Context.ReplyAsync(L(

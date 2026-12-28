@@ -103,21 +103,5 @@ namespace SecsGem.NetCore.Test.Test
             Assert.Throws<ArgumentException>(() => f.EquipmentConstants.Add(new EquipmentConstant { Id = 1 }));
             f.EquipmentConstants.AddRange(new EquipmentConstant[] { new() { Id = 2 }, new() { Id = 3 } });
         }
-
-        [Test]
-        public async Task Duplicate_In_Init_Stops_The_Start()
-        {
-            await using var server = new SecsGemServer(new SecsGemOption { Target = new(System.Net.IPAddress.Loopback, 0) });
-            server.OnEvent += (_, evt) =>
-            {
-                if (evt is SecsGemInitEvent)
-                {
-                    server.Feature.StatusVariables.Add(new StatusVariable { Id = 1 });
-                    server.Feature.DataVariables.Add(new DataVariable { Id = 1 });
-                }
-                return Task.CompletedTask;
-            };
-            Assert.ThrowsAsync<ArgumentException>(() => server.StartAsync(CancellationToken.None));
-        }
     }
 }

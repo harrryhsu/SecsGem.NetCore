@@ -23,9 +23,9 @@ namespace SecsGem.NetCore.Handler.Server
             else
             {
                 var trigger = Context.Kernel.State.OnlineLocal ? GemServerStateTrigger.GoOnlineLocal : GemServerStateTrigger.GoOnline;
-                var changed = await Context.Kernel.State.TriggerAsync(trigger, false);
+                var changed = await Context.Kernel.State.TriggerAsync(trigger);
                 // The operator may have been faster
-                res = (byte)(changed ? 0 : Context.Kernel.State.IsReadable ? 2 : 1);
+                res = (byte)(!Context.Kernel.State.IsReadable ? 1 : changed ? 0 : 2);
             }
 
             await Context.ReplyAsync(B(res));

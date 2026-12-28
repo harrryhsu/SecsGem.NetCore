@@ -405,11 +405,10 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Report_With_Every_Kind_Of_Variable()
         {
             _server.Feature.StatusVariables.Add(new StatusVariable { Id = 10 });
-            _server.Feature.EquipmentConstants.Add(new EquipmentConstant { Id = 20 });
+            _server.Feature.EquipmentConstants.Add(new EquipmentConstant { Id = 20, Value = 50 });
             _server.OnEvent += (_, evt) =>
             {
                 if (evt is SecsGemGetStatusVariableEvent sv) foreach (var x in sv.Params) x.Value = 1.5;
-                if (evt is SecsGemGetEquipmentConstantEvent ec) foreach (var x in ec.Params) x.Value = 50;
                 return Task.CompletedTask;
             };
 

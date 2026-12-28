@@ -55,26 +55,24 @@ namespace SecsGem.NetCore.Test.Test
             foreach (var x in new[] { "", "-wal", "-shm" }) File.Delete(_path + x);
         }
 
-        private async Task StartServer(Action<SecsGemOption> configure = null, Action<SecsGemServerFeature> init = null)
+        private async Task StartServer(Action<SecsGemOption> configure = null, Action<SecsGemServerFeature> init = null, Action<SecsGemServer> created = null)
         {
             var option = new SecsGemOption { Target = _target, StoragePath = _path };
             configure?.Invoke(option);
             var server = _server = new SecsGemServer(option);
+            var f = server.Feature;
+            f.StatusVariables.Add(new StatusVariable { Id = 1, Name = "Temp", Value = 20 });
+            f.EquipmentConstants.Add(new EquipmentConstant { Id = 2, Name = "Speed", Value = 50, Min = 0, Max = 100 });
+            f.DataVariables.Add(new DataVariable { Id = 3, Value = "LOT" });
+            f.CollectionEvents.Add(new CollectionEvent { Id = 10, Name = "Started" });
+            f.Alarms.Add(new Alarm { Id = 7, Description = "Hot" });
+            init?.Invoke(f);
             server.OnEvent += (_, evt) =>
             {
-                var f = server.Feature;
-                if (evt is SecsGemInitEvent)
-                {
-                    f.StatusVariables.Add(new StatusVariable { Id = 1, Name = "Temp", Value = 20 });
-                    f.EquipmentConstants.Add(new EquipmentConstant { Id = 2, Name = "Speed", Value = 50, Min = 0, Max = 100 });
-                    f.DataVariables.Add(new DataVariable { Id = 3, Value = "LOT" });
-                    f.CollectionEvents.Add(new CollectionEvent { Id = 10, Name = "Started" });
-                    f.Alarms.Add(new Alarm { Id = 7, Description = "Hot" });
-                    init?.Invoke(f);
-                }
                 if (evt is SecsGemSetEquipmentConstantEvent ec) _applied.AddRange(ec.Params.Select(x => $"{x.Id}={x.Value}"));
                 return Task.CompletedTask;
             };
+            created?.Invoke(server);
             await server.StartAsync();
         }
 
@@ -220,7 +218,6 @@ namespace SecsGem.NetCore.Test.Test
             var pressed = false;
             _server.OnEvent += async (_, evt) =>
             {
-                // Right between the decision to go online and the change itself
                 if (evt is SecsGemServerStateChangeEvent { NewState: >= GemServerStateModel.ControlOnlineLocal } && !pressed)
                 {
                     pressed = true;
@@ -234,6 +231,20 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(online, Is.False);
             Assert.That(_server.State.Current, Is.EqualTo(GemServerStateModel.ControlEquipmentOffLine));
             Assert.That(await _client.Function.S1F17RequestOnline(), Is.False);
+        }
+
+        [Test]
+        public async Task Operator_Offline_Wins_While_Waiting_For_The_Host()
+        {
+            await _client.Function.S1F15RequestOffLine();
+            var pressed = false;
+            _client.OnEvent += async (_, evt) =>
+            {
+                if (evt is SecsGemMessageEvent { Message: { S: 1, F: 1 } }) pressed = await _server.Function.GoOffline();
+            };
+            Assert.That(await _server.Function.GoOnlineRemote(), Is.False);
+            Assert.That(pressed);
+            Assert.That(_server.State.Current, Is.EqualTo(GemServerStateModel.ControlEquipmentOffLine));
         }
 
         [TestCase("host", GemServerStateModel.ControlOnlineLocal)]
@@ -431,6 +442,59 @@ namespace SecsGem.NetCore.Test.Test
             _server.Function.SetEquipmentConstant(2, 70);
             await Restart();
             Assert.That(_applied, Is.EqualTo(new[] { "2=70" }));
+        }
+
+        [Test]
+        public async Task Refused_Constants_Are_Not_Stored()
+        {
+            Task Refuse(SecsGemServer _, SecsGemEvent evt)
+            {
+                if (evt is SecsGemSetEquipmentConstantEvent ec) ec.Return = SECS_RESPONSE.EAC.Busy;
+                return Task.CompletedTask;
+            }
+
+            var speed = new[] { new EquipmentConstant { Id = 2, Value = 60 } };
+            await _client.Function.S2F15NewEquipmentConstantSend(speed);
+            _server.OnEvent += Refuse;
+            speed[0].Value = 70;
+            Assert.That(await _client.Function.S2F15NewEquipmentConstantSend(speed), Is.EqualTo(SECS_RESPONSE.EAC.Busy));
+            await Restart();
+            Assert.That(_applied, Is.EqualTo(new[] { "2=60" }));
+
+            // The equipment does not want the stored one anymore
+            await _client.DisposeAsync();
+            await _server.DisposeAsync();
+            await StartServer(created: x => x.OnEvent += Refuse);
+            await StartClient();
+            Assert.That(_server.Feature.EquipmentConstants[0].Value, Is.EqualTo(50));
+        }
+
+        [Test]
+        public async Task Constant_Starts_With_Its_Default()
+        {
+            await Restart(f => f.EquipmentConstants.Add(new EquipmentConstant { Id = 30, Default = 5 }));
+            Assert.That(await _client.Function.S2F13EquipmentConstantRequest(new SecsId[] { 30 }), Is.EqualTo(new Dictionary<SecsId, object> { [30] = 5 }));
+        }
+
+        [Test]
+        public async Task Failed_Terminal_And_Clock_Are_Reported()
+        {
+            _server.Feature.Terminals.Add(new Terminal { Id = 1 });
+            _server.OnEvent += (_, evt) =>
+            {
+                if (evt is SecsGemSetTimeEvent time) time.Success = true;
+                return evt is SecsGemSetTimeEvent or SecsGemTerminalDisplayEvent ? throw new Exception("No screen") : Task.CompletedTask;
+            };
+            foreach (var message in new[]
+            {
+                new SecsMessage(10, 3) { SecsItem = Item.L(Item.B(1), Item.A("x")) },
+                new SecsMessage(10, 5) { SecsItem = Item.L(Item.B(1), Item.L(Item.A("x"))) },
+                new SecsMessage(10, 9) { SecsItem = Item.L(Item.A("x")) },
+                new SecsMessage(2, 31) { SecsItem = Item.A("2026-01-01T00:00:00") },
+            })
+            {
+                Assert.That((await _client.Function.Send(message)).SecsItem.FirstValue<byte>(), Is.EqualTo(1), message.ToString());
+            }
         }
 
         [Test]

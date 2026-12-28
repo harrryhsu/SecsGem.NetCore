@@ -21,14 +21,18 @@ Requires .NET 8.
 - Client functions take and return `SecsId`, e.g. `new SecsId[] { 1, 2 }` instead of `new uint[] { 1, 2 }`
 - Status variables, data variables and equipment constants share one id space, adding an id that is already used throws. Alarms, collection events and reports have to be unique in their own list. Ids can not be changed after creation
 - `CollectionReport.DataVariables` is now `Variables`, a report can also contain status variables and equipment constants
-- `StartAsync` throws if the `Init` handler throws, before the error was only logged.
+- `Init` is removed, add the variables, events, alarms and so on in `UseSecsGem<THandler>(feature => ...)`, or to `SecsGemServer.Feature` before `StartAsync`. A mistake such as an id used twice throws there
 - `S5F1AlarmReportSend(id, false)` clears an alarm, see `Alarm.Active`. S5F5 reports if an alarm is set and not if it is enabled, `S5F5ListAlarmsRequest` sends S5F7 for that
 - S7F1 only grants the upload, the process program exists after S7F3
 - Text is sent as UTF-8, set `SecsGemOption.TextEncoding` if the other side uses something else
 - `Function.Select` and `Function.Deselect` are removed, select is automatic and secs4net does not support deselect
 - `TcpBufferSize` is now the socket receive buffer and defaults to 65536, remove an explicit 4096 since it makes large messages very slow on Linux
 - `ISecsGemServerEventHandler` only has what the equipment has to know or decide, and every method is optional. `DataChange` is gone since the library keeps the settings, use `SecsGemServer.OnEvent` for `Message`, `OrphanMessage` and the connection steps of `StateChange`
-- `GetDataVariable` and the other Get events are not triggered if there is nothing to ask for, or for ids the equipment does not have
+- `GetEquipmentConstant` is removed, the library keeps the values. A constant without `Value` starts with its `Default`, report changes made on the equipment with `Function.SetEquipmentConstant`
+- `Stop` is removed, it only told that `StopAsync` was called
+- `StateChange` of the server is triggered after the change and can not refuse it, `Accept` and `Force` are gone. Use `GoOffline` to keep the host from going online
+- `SetEquipmentConstant` can refuse with `evt.Return`. If it or `TerminalDisplay` throws the host is told that it failed
+- `GetStatusVariable` and `GetDataVariable` are not triggered if there is nothing to ask for, or for ids the equipment does not have
 - The variables and events GEM requires are added with ids from 900001, see [Standard variables and events](#standard-variables-and-events)
 - `GoOnlineLocal` and `GoOnlineRemote` also work while offline, they ask the host with S1F1 first. `GoOffline` is new
 - `S5F1AlarmReportSend` also sends the collection event of the alarm if the host enabled it
@@ -64,7 +68,19 @@ The library was designed to be used with Asp.NetCore Web Application.
         option.StoragePath = "secsgem.db";
     });
     var app = builder.Build();
-    app.UseSecsGem<CustomSecsGemHandler>();
+    app.UseSecsGem<CustomSecsGemHandler>(feature =>
+    {
+        feature.Device.Model = "Test Model";
+        feature.Device.Revision = "Test Revision";
+        feature.StatusVariables.Add(new StatusVariable { Id = 1, Name = "Test SV 1", Unit = "Test Unit 1" });
+        feature.StatusVariables.Add(new StatusVariable { Id = 2, Name = "Test SV 2", Unit = "Test Unit 2" });
+        feature.EquipmentConstants.Add(new EquipmentConstant { Id = 3, Name = "Test EC 1", Unit = "Test Unit 1", Min = 0, Max = 1000, Default = 0 });
+        feature.DataVariables.Add(new DataVariable { Id = 4, Description = "Test DV 1", Unit = "Test Unit 1" });
+        feature.Commands.Add(new Command { Name = "START", Description = "Start Production", });
+        feature.Alarms.Add(new Alarm { Id = 1, Description = "Test Alarm", Enabled = false });
+        feature.CollectionEvents.Add(new CollectionEvent { Id = 1, Name = "Test CE 1", Enabled = true });
+        feature.Terminals.Add(new Terminal { Id = 1, Name = "Main Display" });
+    });
     app.Run();
 
 However it is also possible to access it by directly creating an instance, you will have to handle event category manually.
@@ -73,6 +89,7 @@ However it is also possible to access it by directly creating an instance, you w
     secsgem.OnEvent += async (sender, evt) =>
     {
     };
+    secsgem.Feature.StatusVariables.Add(new StatusVariable { Id = 1, Name = "Test SV 1", Unit = "Test Unit 1" });
     await secsgem.StartAsync();
 
 The UseSecsGem expect to find a service that implemented ISecsGemServerEventHandler from service provider, and create a new scope for each event.
@@ -86,32 +103,6 @@ The event handler will define all interation the equipment needed to operate Sec
         public CustomSecsGemHandler(SecsGemServer kernel)
         {
             _kernel = kernel;
-        }
-
-        /// <summary>
-        /// On SecsGem server start for initializing features and equipment data
-        /// </summary>
-        /// <param name="evt"></param>
-        public async Task Init(SecsGemInitEvent evt)
-        {
-            _kernel.Feature.Device.Model = "Test Model";
-            _kernel.Feature.Device.Revision = "Test Revision";
-            _kernel.Feature.StatusVariables.Add(new StatusVariable { Id = 1, Name = "Test SV 1", Unit = "Test Unit 1" });
-            _kernel.Feature.StatusVariables.Add(new StatusVariable { Id = 2, Name = "Test SV 2", Unit = "Test Unit 2" });
-            _kernel.Feature.EquipmentConstants.Add(new EquipmentConstant { Id = 3, Name = "Test EC 1", Unit = "Test Unit 1", Min = 0, Max = 1000, Default = 0 });
-            _kernel.Feature.DataVariables.Add(new DataVariable { Id = 4, Description = "Test DV 1", Unit = "Test Unit 1" });
-            _kernel.Feature.Commands.Add(new Command { Name = "START", Description = "Start Production", });
-            _kernel.Feature.Alarms.Add(new Alarm { Id = 1, Description = "Test Alarm", Enabled = false });
-            _kernel.Feature.CollectionEvents.Add(new CollectionEvent { Id = 1, Name = "Test CE 1", Enabled = true });
-            _kernel.Feature.Terminals.Add(new Terminal { Id = 1, Name = "Main Display" });
-        }
-
-        /// <summary>
-        /// On SecsGem server stop
-        /// </summary>
-        /// <param name="evt"></param>
-        public async Task Stop(SecsGemStopEvent evt)
-        {
         }
 
         /// <summary>
@@ -133,16 +124,8 @@ The event handler will define all interation the equipment needed to operate Sec
         }
 
         /// <summary>
-        /// Request to populate Equipment Constants in evt.Params
-        /// Triggered by S2F13 and reports that contain them
-        /// </summary>
-        /// <param name="evt"></param>
-        public async Task GetEquipmentConstant(SecsGemGetEquipmentConstantEvent evt)
-        {
-        }
-
-        /// <summary>
-        /// Apply the new values in evt.Params, Triggered by S2F15 and on start with the values kept from the last run
+        /// Apply the new values in evt.Params, Triggered by S2F15 and on start with the values kept from the last run.
+        /// Set evt.Return to refuse all of them, then or if this throws the constants keep their old values
         /// </summary>
         /// <param name="evt"></param>
         public async Task SetEquipmentConstant(SecsGemSetEquipmentConstantEvent evt)
@@ -170,9 +153,8 @@ The event handler will define all interation the equipment needed to operate Sec
         }
 
         /// <summary>
-        /// Triggered when the host connects, disconnects, or the equipment goes online or offline,
-        /// set evt.Accept to false will cancel the transition,
-        /// if evt.Force is true, the evt.Accept has no effect, the message become notification only
+        /// The host connected or disconnected, or the equipment went online or offline. Already happened when this is called,
+        /// to keep the host from going online use GoOffline
         /// </summary>
         /// <param name="evt"></param>
         public async Task StateChange(SecsGemServerStateChangeEvent evt)
@@ -207,9 +189,9 @@ The event handler will define all interation the equipment needed to operate Sec
 
 ### Standard variables and events
 
-GEM requires some variables and collection events, the library adds them after `Init` and keeps their values, the equipment is never asked for them. See `GemVariable` and `GemEvent` for the list. Their ids start at `SecsGemOption.StandardIdStart` (900000), e.g. `ControlState` is 900002. To use your own id define it yourself, set `StandardIdStart = null` to not have the others:
+GEM requires some variables and collection events, the library adds them on start and keeps their values, the equipment is never asked for them. See `GemVariable` and `GemEvent` for the list. Their ids start at `SecsGemOption.StandardIdStart` (900000), e.g. `ControlState` is 900002. To use your own id define it yourself, set `StandardIdStart = null` to not have the others:
 
-    _kernel.Feature.StatusVariables.Add(new StatusVariable { Id = 5, Name = "ControlState", Standard = GemVariable.ControlState });
+    feature.StatusVariables.Add(new StatusVariable { Id = 5, Name = "ControlState", Standard = GemVariable.ControlState });
 
 What the library can not know has to be reported by the equipment:
 
@@ -226,7 +208,7 @@ What the library can not know has to be reported by the equipment:
 
 ### Storage
 
-With `SecsGemOption.StoragePath` reports, links, enabled events and alarms, equipment constants, spool settings, traces and spooled messages are kept in a SQLite file. They are restored after `Init` and win over what `Init` set, delete the file to start over. Only the parts that were changed are stored. Process programs are not stored, save them in `ProcessProgram` and add them in `Init`.
+With `SecsGemOption.StoragePath` reports, links, enabled events and alarms, equipment constants, spool settings, traces and spooled messages are kept in a SQLite file. They are restored on start and win over what the equipment set up, delete the file to start over. Only the parts that were changed are stored. Process programs are not stored, save them in `ProcessProgram` and add them to `Feature.ProcessPrograms` before the start.
 
 ### Spooling
 

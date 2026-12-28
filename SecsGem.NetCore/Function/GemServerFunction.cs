@@ -37,7 +37,7 @@ namespace SecsGem.NetCore.Function
             {
                 if (_kernel.State.IsExact(GemServerStateModel.Selected))
                 {
-                    await _kernel.State.TriggerAsync(GemServerStateTrigger.EstablishCommunication, true);
+                    await _kernel.State.TriggerAsync(GemServerStateTrigger.EstablishCommunication);
                 }
                 return true;
             }
@@ -295,9 +295,9 @@ namespace SecsGem.NetCore.Function
         internal async Task<bool> AttemptOnline()
         {
             var state = _kernel.State;
-            var local = state.OnlineLocal;
-            if (state.OperatorOffline) return false;
-            if (state.IsExact(local ? GemServerStateModel.ControlOnlineLocal : GemServerStateModel.ControlOnlineRemote)) return true;
+            var choice = state.Choice;
+            if (choice == GemServerStateModel.ControlEquipmentOffLine) return false;
+            if (state.IsExact(choice)) return true;
             if (!state.IsMoreThan(GemServerStateModel.ControlEquipmentOffLine)) return false;
 
             if (!state.IsReadable)
@@ -310,26 +310,23 @@ namespace SecsGem.NetCore.Function
                 {
                     return false;
                 }
-                // The operator changed their mind while waiting for the host, the state checks it again
-                if (state.OnlineLocal != local) return false;
             }
-            return await state.TriggerAsync(local ? GemServerStateTrigger.GoOnlineLocal : GemServerStateTrigger.GoOnlineRemote, false);
+
+            // Does nothing if the operator changed their mind while waiting for the host
+            await state.TriggerAsync(choice == GemServerStateModel.ControlOnlineLocal ? GemServerStateTrigger.GoOnlineLocal : GemServerStateTrigger.GoOnlineRemote);
+            return state.IsExact(choice);
         }
 
         /// <summary>
         /// The operator takes the equipment offline. The host can not bring it online again, not even with a new connection,
         /// and it stays offline without a connection too.
         /// </summary>
-        /// <returns>False if the StateChange event refused it or the operator went online meanwhile</returns>
+        /// <returns>False if the operator went online again meanwhile</returns>
         public async Task<bool> GoOffline()
         {
             var state = _kernel.State;
-            var before = await state.Choose(GemServerStateModel.ControlEquipmentOffLine);
-            if (!state.IsMoreThan(GemServerStateModel.ControlOffLine)) return true;
-            if (await state.TriggerAsync(GemServerStateTrigger.GoEquipmentOffline, false)) return true;
-
-            // Refused, or the connection was lost meanwhile and the choice holds for the next one
-            if (state.IsMoreThan(GemServerStateModel.ControlOffLine)) await state.Choose(before, GemServerStateModel.ControlEquipmentOffLine);
+            await state.Choose(GemServerStateModel.ControlEquipmentOffLine);
+            if (state.IsMoreThan(GemServerStateModel.ControlOffLine)) await state.TriggerAsync(GemServerStateTrigger.GoEquipmentOffline);
             return state.OperatorOffline;
         }
 

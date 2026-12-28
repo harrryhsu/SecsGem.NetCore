@@ -29,7 +29,7 @@ namespace SecsGem.NetCore.Handler.Server
                 Texts = texts
             });
 
-            await Context.ReplyAsync(B((byte)(arg.Return)));
+            await Context.ReplyAsync(B((byte)(arg.Failed ? SECS_RESPONSE.ACKC10.WillNotBeDisplayed : arg.Return)));
         }
     }
 }

@@ -13,7 +13,7 @@ namespace SecsGem.NetCore.Handler.Server
         {
             if (Context.Kernel.State.IsReadable)
             {
-                await Context.Kernel.State.TriggerAsync(GemServerStateTrigger.GoOffline, true);
+                await Context.Kernel.State.TriggerAsync(GemServerStateTrigger.GoOffline);
             }
             await Context.ReplyAsync(B(0x0));
         }

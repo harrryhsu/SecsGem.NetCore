@@ -12,18 +12,6 @@ namespace SecsGem.NetCore.Event.Server
     public interface ISecsGemServerEventHandler
     {
         /// <summary>
-        /// On SecsGem server start for initializing features and equipment data
-        /// </summary>
-        /// <param name="evt"></param>
-        Task Init(SecsGemInitEvent evt) => Task.CompletedTask;
-
-        /// <summary>
-        /// On SecsGem server stop
-        /// </summary>
-        /// <param name="evt"></param>
-        Task Stop(SecsGemStopEvent evt) => Task.CompletedTask;
-
-        /// <summary>
         /// Request to populate Status Variables in evt.Params
         /// Triggered by S1F3, traces and reports that contain them
         /// </summary>
@@ -38,14 +26,8 @@ namespace SecsGem.NetCore.Event.Server
         Task GetDataVariable(SecsGemGetDataVariableEvent evt) => Task.CompletedTask;
 
         /// <summary>
-        /// Request to populate Equipment Constants in evt.Params
-        /// Triggered by S2F13 and reports that contain them
-        /// </summary>
-        /// <param name="evt"></param>
-        Task GetEquipmentConstant(SecsGemGetEquipmentConstantEvent evt) => Task.CompletedTask;
-
-        /// <summary>
-        /// Apply the new values in evt.Params, Triggered by S2F15 and on start with the values kept from the last run
+        /// Apply the new values in evt.Params, Triggered by S2F15 and on start with the values kept from the last run.
+        /// Set evt.Return to refuse all of them, then or if this throws the constants keep their old values
         /// </summary>
         /// <param name="evt"></param>
         Task SetEquipmentConstant(SecsGemSetEquipmentConstantEvent evt) => Task.CompletedTask;
@@ -64,9 +46,8 @@ namespace SecsGem.NetCore.Event.Server
         Task TerminalDisplay(SecsGemTerminalDisplayEvent evt) => Task.CompletedTask;
 
         /// <summary>
-        /// Triggered when the host connects, disconnects, or the equipment goes online or offline,
-        /// set evt.Accept to false will cancel the transition,
-        /// if evt.Force is true, the evt.Accept has no effect, the message become notification only
+        /// The host connected or disconnected, or the equipment went online or offline. Already happened when this is called,
+        /// to keep the host from going online use GoOffline
         /// </summary>
         /// <param name="evt"></param>
         Task StateChange(SecsGemServerStateChangeEvent evt) => Task.CompletedTask;
@@ -103,16 +84,8 @@ namespace SecsGem.NetCore.Event.Server
         {
             switch (e.Event)
             {
-                case SecsGemEventType.Init:
-                    await _handler.Init(e as SecsGemInitEvent);
-                    break;
-
                 case SecsGemEventType.SetTime:
                     await _handler.SetTime(e as SecsGemSetTimeEvent);
-                    break;
-
-                case SecsGemEventType.Stop:
-                    await _handler.Stop(e as SecsGemStopEvent);
                     break;
 
                 case SecsGemEventType.GetStatusVariable:
@@ -121,10 +94,6 @@ namespace SecsGem.NetCore.Event.Server
 
                 case SecsGemEventType.GetDataVariable:
                     await _handler.GetDataVariable(e as SecsGemGetDataVariableEvent);
-                    break;
-
-                case SecsGemEventType.GetEquipmentConstant:
-                    await _handler.GetEquipmentConstant(e as SecsGemGetEquipmentConstantEvent);
                     break;
 
                 case SecsGemEventType.SetEquipmentConstant:

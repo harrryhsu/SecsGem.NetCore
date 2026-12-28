@@ -249,20 +249,6 @@ namespace SecsGem.NetCore.Test.Test
         }
 
         [Test]
-        public async Task Rejected_Select_Disconnects()
-        {
-            _server.OnEvent += (sender, evt) =>
-            {
-                if (evt is SecsGemServerStateChangeEvent e && e.Trigger == GemServerStateTrigger.Select) e.Accept = false;
-                return Task.CompletedTask;
-            };
-
-            await _client.ConnectAsync();
-            await Task.Delay(300);
-            Assert.That(_client.State.Current, Is.EqualTo(GemClientStateModel.Disconnected));
-        }
-
-        [Test]
         public async Task Abort_Has_Code()
         {
             await _client.ConnectAsync();
@@ -285,23 +271,27 @@ namespace SecsGem.NetCore.Test.Test
             await _client.State.WaitForState(GemClientStateModel.Disconnected);
         }
 
+        [SecsGem.NetCore.Handler.Common.SecsGemStream(1, 13)]
+        [SecsGem.NetCore.Handler.Common.SecsGemFunctionType(SecsGem.NetCore.Handler.Common.SecsGemFunctionType.Communication)]
+        public class RefuseCommunication : SecsGem.NetCore.Handler.Server.SecsGemServerStreamHandler
+        {
+            public static int Attempts;
+
+            public override async Task Execute()
+            {
+                Attempts++;
+                await Context.ReplyAsync(Secs4Net.Item.L(Secs4Net.Item.B(1), Secs4Net.Item.L()));
+            }
+        }
+
         [Test]
         public async Task Rejected_Communication_Is_Not_Retried_In_A_Loop()
         {
-            var attempts = 0;
-            _server.OnEvent += (sender, evt) =>
-            {
-                if (evt is SecsGemServerStateChangeEvent e && e.Trigger == GemServerStateTrigger.EstablishCommunication)
-                {
-                    attempts++;
-                    e.Accept = false;
-                }
-                return Task.CompletedTask;
-            };
-
+            RefuseCommunication.Attempts = 0;
+            _server.Handler.Register<RefuseCommunication>();
             await _client.ConnectAsync();
             await Task.Delay(1000);
-            Assert.That(attempts, Is.EqualTo(1));
+            Assert.That(RefuseCommunication.Attempts, Is.EqualTo(1));
         }
 
         [Test]

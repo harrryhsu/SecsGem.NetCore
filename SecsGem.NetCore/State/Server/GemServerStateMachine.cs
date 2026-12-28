@@ -1,5 +1,4 @@
 ﻿using SecsGem.NetCore.Event.Common;
-using SecsGem.NetCore.Event.Server;
 using SecsGem.NetCore.Helper;
 using SecsGem.NetCore.Mutex;
 using Stateless;
@@ -107,61 +106,40 @@ namespace SecsGem.NetCore.State.Server
             await TaskHelper.WaitFor(() => isIncremental ? IsMoreThan(state) : IsExact(state), timeoutMs / 100, 100, ct);
         }
 
-        /// <param name="expected">Only change it if it still is this one</param>
-        /// <returns>The choice before</returns>
-        internal async Task<GemServerStateModel> Choose(GemServerStateModel choice, GemServerStateModel? expected = null)
+        internal Task Choose(GemServerStateModel choice)
         {
-            var before = choice;
-            await _change.ExecuteAsync(() =>
+            return _change.ExecuteAsync(() =>
             {
-                before = Choice;
-                if (expected == null || expected == before) Choice = choice;
+                Choice = choice;
                 return Task.CompletedTask;
             });
-            return before;
         }
 
-        public async Task<bool> TriggerAsync(GemServerStateTrigger trigger, bool force)
+        /// <returns>If the state changed, the StateChange event may have changed it again since</returns>
+        public async Task<bool> TriggerAsync(GemServerStateTrigger trigger)
         {
             try
             {
-                var key = KeyValuePair.Create(Current, trigger);
-                if (!_transition.TryGetValue(key, out var destination))
-                {
-                    await _kernel.Emit(new SecsGemErrorEvent
-                    {
-                        Message = $"Invalid state transition {Current}: {trigger}"
-                    });
-                    return false;
-                }
-
-                var old = Current;
-                var res = await _kernel.Emit(new SecsGemServerStateChangeEvent
-                {
-                    OldState = old,
-                    Trigger = trigger,
-                    NewState = destination,
-                    Force = force
-                });
-
-                if (!res.Accept && !force) return false;
-
+                GemServerStateModel old = default, destination = default;
+                var valid = false;
                 var changed = false;
-                var stale = false;
                 await _change.ExecuteAsync(async () =>
                 {
-                    // The operator or the connection may have been faster while the event was handled
+                    old = Current;
+                    valid = _transition.TryGetValue(KeyValuePair.Create(old, trigger), out destination);
+                    if (!valid) return;
+
                     var needsChoice = destination >= GemServerStateModel.ControlOnlineLocal || destination == GemServerStateModel.ControlEquipmentOffLine;
                     if (needsChoice && destination != Choice) return;
-                    stale = Current != old;
-                    if (stale) return;
                     await _state.FireAsync(trigger);
                     changed = true;
                 });
 
-                if (stale) return await TriggerAsync(trigger, force);
-                if (changed) await _kernel.OnStateChanged(old, destination);
-                return changed;
+                if (!valid) await _kernel.Emit(new SecsGemErrorEvent { Message = $"Invalid state transition {old}: {trigger}" });
+                if (!changed) return false;
+
+                await _kernel.OnStateChanged(old, destination, trigger);
+                return true;
             }
             catch
             {

@@ -17,6 +17,9 @@ namespace SecsGem.NetCore
 {
     public class SecsGemServer : IHostedService, IAsyncDisposable
     {
+        /// <summary>
+        /// Variables, events, alarms and so on of the equipment, add them before the server is started
+        /// </summary>
         public SecsGemServerFeature Feature { get; }
 
         public GemServerFunction Function { get; }
@@ -98,13 +101,13 @@ namespace SecsGem.NetCore
                     switch (state)
                     {
                         case HsmsLinkState.Connected:
-                            await State.TriggerAsync(GemServerStateTrigger.Connect, true);
+                            await State.TriggerAsync(GemServerStateTrigger.Connect);
                             break;
 
                         case HsmsLinkState.Selected:
-                            if (!await State.TriggerAsync(GemServerStateTrigger.Select, false))
+                            if (!await State.TriggerAsync(GemServerStateTrigger.Select))
                             {
-                                // secs4net has already accepted the select, dropping the connection is the only way to refuse
+                                // Not expected, start over with a new connection
                                 await link.DisposeAsync();
                             }
                             else if (_option.ActiveConnect)
@@ -117,7 +120,7 @@ namespace SecsGem.NetCore
                             Feature.GrantedProcessPrograms.Clear();
                             if (!State.IsExact(GemServerStateModel.Disconnected))
                             {
-                                await State.TriggerAsync(GemServerStateTrigger.Disconnect, true);
+                                await State.TriggerAsync(GemServerStateTrigger.Disconnect);
                             }
                             _ = Task.Run(ListenAgain);
                             break;
@@ -244,10 +247,8 @@ namespace SecsGem.NetCore
             var own = all.Where(x => x.Standard == null).ToList();
             var sv = own.OfType<StatusVariable>().ToList();
             var dv = own.OfType<DataVariable>().ToList();
-            var ec = own.OfType<EquipmentConstant>().ToList();
             if (sv.Count > 0) await Emit(new SecsGemGetStatusVariableEvent { Params = sv });
             if (dv.Count > 0) await Emit(new SecsGemGetDataVariableEvent { Params = dv });
-            if (ec.Count > 0) await Emit(new SecsGemGetEquipmentConstantEvent { Params = ec });
         }
 
         private object GetStandard(GemVariable variable)
@@ -301,7 +302,7 @@ namespace SecsGem.NetCore
             });
         }
 
-        internal async Task OnStateChanged(GemServerStateModel old, GemServerStateModel current)
+        internal async Task OnStateChanged(GemServerStateModel old, GemServerStateModel current, GemServerStateTrigger trigger)
         {
             var wasOnline = old >= GemServerStateModel.ControlOnlineLocal;
             switch (current)
@@ -321,13 +322,15 @@ namespace SecsGem.NetCore
                 case GemServerStateModel.ControlEquipmentOffLine:
                 case GemServerStateModel.ControlOffLine:
                     if (wasOnline) Function.Raise(GemEvent.ControlOffline);
-                    if (old != GemServerStateModel.Selected) break;
-
-                    // Communication is established
-                    if (State.OperatorOffline) await State.TriggerAsync(GemServerStateTrigger.GoEquipmentOffline, true);
-                    else if (_option.InitialControlState > GemServerStateModel.ControlOffLine) AfterMessage(Function.AttemptOnline);
                     break;
             }
+
+            await Emit(new SecsGemServerStateChangeEvent { OldState = old, Trigger = trigger, NewState = current });
+
+            // Communication is established, unless the handler already went somewhere else
+            if (old != GemServerStateModel.Selected || !State.IsExact(GemServerStateModel.ControlOffLine)) return;
+            if (State.OperatorOffline) await State.TriggerAsync(GemServerStateTrigger.GoEquipmentOffline);
+            else if (_option.InitialControlState > GemServerStateModel.ControlOffLine) AfterMessage(Function.AttemptOnline);
         }
 
         /// <summary>
@@ -360,16 +363,25 @@ namespace SecsGem.NetCore
 
         public async Task StartAsync(CancellationToken ct)
         {
-            // Not Emit, a server with half of its variables is worse than one that does not start
-            if (OnEvent != null) await OnEvent.Invoke(this, new SecsGemInitEvent());
+            foreach (var x in Feature.EquipmentConstants) x.Value ??= x.Default;
             if (_option.StandardIdStart is uint start) Feature.AddStandard(start);
 
             Item.ASCIIEncoding = _option.TextEncoding;
             _storage = new(_option.StoragePath);
             Spool.Open(_storage);
             _settings = new(this, _storage);
+            var defaults = Feature.EquipmentConstants.Select(x => (Constant: x, x.Value)).ToList();
             var constants = await _settings.Restore();
-            if (constants.Count > 0 && OnEvent != null) await OnEvent.Invoke(this, new SecsGemSetEquipmentConstantEvent { Params = constants });
+            if (constants.Count > 0 && OnEvent != null)
+            {
+                var evt = new SecsGemSetEquipmentConstantEvent { Params = constants };
+                await OnEvent.Invoke(this, evt);
+                if (evt.Return != SECS_RESPONSE.EAC.Ok)
+                {
+                    defaults.ForEach(x => x.Constant.Value = x.Value);
+                    await Emit(new SecsGemErrorEvent { Message = $"Stored constants refused by the equipment: {evt.Return}, using the defaults" });
+                }
+            }
 
             Listen();
         }
@@ -389,7 +401,6 @@ namespace SecsGem.NetCore
             if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
 
             _cts.Cancel();
-            await Emit(new SecsGemStopEvent());
             Traces.Dispose();
             await Disconnect();
             _storage?.Dispose();

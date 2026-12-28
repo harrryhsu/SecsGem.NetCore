@@ -1,3 +1,4 @@
+using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Event.Common;
@@ -20,7 +21,7 @@ namespace SecsGem.NetCore.Handler.Server
                 IsBroadcast = true
             });
 
-            await Context.ReplyAsync(B((byte)(arg.Return)));
+            await Context.ReplyAsync(B((byte)(arg.Failed ? SECS_RESPONSE.ACKC10.WillNotBeDisplayed : arg.Return)));
         }
     }
 }

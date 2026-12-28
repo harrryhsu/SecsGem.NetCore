@@ -1,4 +1,5 @@
 ﻿using SecsGem.NetCore.Event.Server;
+using SecsGem.NetCore.Feature.Server;
 
 namespace SecsGem.NetCore.Extension
 {
@@ -12,9 +13,11 @@ namespace SecsGem.NetCore.Extension
             collection.AddHostedService(p => p.GetRequiredService<SecsGemServer>());
         }
 
-        public static void UseSecsGem<THandler>(this WebApplication app) where THandler : ISecsGemServerEventHandler
+        /// <param name="setup">Adds what the equipment has, runs right away and before the server starts</param>
+        public static void UseSecsGem<THandler>(this WebApplication app, Action<SecsGemServerFeature> setup = null) where THandler : ISecsGemServerEventHandler
         {
             var kernel = app.Services.GetRequiredService<SecsGemServer>();
+            setup?.Invoke(kernel.Feature);
 
             kernel.OnEvent += async (sender, e) =>
             {

@@ -1,34 +1,16 @@
 ﻿using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Event.Common;
 using SecsGem.NetCore.Event.Server;
-using SecsGem.NetCore.Feature.Server;
 
 namespace SecsGem.NetCore.Example
 {
     public class CustomSecsGemHandler : ISecsGemServerEventHandler
     {
-        private readonly SecsGemServer _kernel;
-
         private readonly Equipment _equipment;
 
-        public CustomSecsGemHandler(SecsGemServer kernel, Equipment equipment)
+        public CustomSecsGemHandler(Equipment equipment)
         {
-            _kernel = kernel;
             _equipment = equipment;
-        }
-
-        public async Task Init(SecsGemInitEvent evt)
-        {
-            _kernel.Feature.Device.Model = "Test Model";
-            _kernel.Feature.Device.Revision = "Test Revision";
-            _kernel.Feature.StatusVariables.Add(new StatusVariable { Id = 1, Name = "Test SV 1", Unit = "Test Unit 1" });
-            _kernel.Feature.EquipmentConstants.Add(new EquipmentConstant { Id = 2, Name = "ARG", Unit = "Test Unit 1", Min = 0, Max = 1000, Default = 0, Value = 0 });
-            _kernel.Feature.DataVariables.Add(new DataVariable { Id = 3, Description = "Equipment running status", Unit = "boolean" });
-            _kernel.Feature.Alarms.Add(new Alarm { Id = 1, Description = "Test Alarm", Enabled = false });
-            _kernel.Feature.CollectionEvents.Add(new CollectionEvent { Id = 1, Name = "Test CE 1", Enabled = true });
-            _kernel.Feature.Terminals.Add(new Terminal { Id = 1, Name = "Main Display", });
-            _kernel.Feature.Commands.Add(new Command { Name = "START", Description = "Start Production", });
-            _kernel.Feature.Commands.Add(new Command { Name = "STOP", Description = "Stop Production", });
         }
 
         public async Task CommandExecute(SecsGemCommandExecuteEvent evt)

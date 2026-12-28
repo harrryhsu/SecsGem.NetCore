@@ -22,7 +22,19 @@ builder.WebHost.ConfigureKestrel(serverOptions =>
     serverOptions.ListenAnyIP(8000);
 });
 var app = builder.Build();
-app.UseSecsGem<CustomSecsGemHandler>();
+app.UseSecsGem<CustomSecsGemHandler>(feature =>
+{
+    feature.Device.Model = "Test Model";
+    feature.Device.Revision = "Test Revision";
+    feature.StatusVariables.Add(new StatusVariable { Id = 1, Name = "Test SV 1", Unit = "Test Unit 1" });
+    feature.EquipmentConstants.Add(new EquipmentConstant { Id = 2, Name = "ARG", Unit = "Test Unit 1", Min = 0, Max = 1000, Default = 0, Value = 0 });
+    feature.DataVariables.Add(new DataVariable { Id = 3, Description = "Equipment running status", Unit = "boolean" });
+    feature.Alarms.Add(new Alarm { Id = 1, Description = "Test Alarm", Enabled = false });
+    feature.CollectionEvents.Add(new CollectionEvent { Id = 1, Name = "Test CE 1", Enabled = true });
+    feature.Terminals.Add(new Terminal { Id = 1, Name = "Main Display", });
+    feature.Commands.Add(new Command { Name = "START", Description = "Start Production", });
+    feature.Commands.Add(new Command { Name = "STOP", Description = "Stop Production", });
+});
 await app.StartAsync();
 
 var kernal = app.Services.GetService<SecsGemServer>();

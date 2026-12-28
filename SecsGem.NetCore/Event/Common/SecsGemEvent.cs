@@ -2,17 +2,11 @@
 {
     public enum SecsGemEventType
     {
-        Init,
-
-        Stop,
-
         SetTime,
 
         GetStatusVariable,
 
         GetDataVariable,
-
-        GetEquipmentConstant,
 
         SetEquipmentConstant,
 

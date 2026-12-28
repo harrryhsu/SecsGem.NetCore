@@ -17,7 +17,7 @@ namespace SecsGem.NetCore.Handler.Server
             {
                 Time = time,
             });
-            var res = evt.Success ? 0 : 1;
+            var res = evt.Success && !evt.Failed ? 0 : 1;
 
             await Context.ReplyAsync(B((byte)res));
         }
