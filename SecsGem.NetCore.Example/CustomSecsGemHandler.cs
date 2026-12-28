@@ -14,7 +14,7 @@ namespace SecsGem.NetCore.Example
             _equipment = equipment;
         }
 
-        public async Task<SECS_RESPONSE.HCACK> ExecuteCommand(CommandRequest request)
+        public async Task<CommandResult> ExecuteCommand(CommandRequest request)
         {
             switch (request.Command.Name)
             {

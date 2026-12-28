@@ -14,9 +14,9 @@ namespace SecsGem.NetCore
         /// <summary>
         /// The host sent a command, S2F41 and S2F49. If this takes longer than SecsGemOption.CommandReplyTimeout the host is told
         /// that it finishes later (AsyncCompletion) and this continues. After that the host only learns the result from an event or alarm
-        /// you send, and a refusal or exception goes to Error.
+        /// you send, and a refusal or exception goes to Error. Return a HCACK, or a CommandResult to name the parameters that are wrong.
         /// </summary>
-        Task<SECS_RESPONSE.HCACK> ExecuteCommand(CommandRequest request) => Task.FromResult(SECS_RESPONSE.HCACK.CannotDoNow);
+        Task<CommandResult> ExecuteCommand(CommandRequest request) => Task.FromResult<CommandResult>(SECS_RESPONSE.HCACK.CannotDoNow);
 
         /// <summary>
         /// Set the Value of these status and data variables, they are about to be sent. They are copies for this one message,

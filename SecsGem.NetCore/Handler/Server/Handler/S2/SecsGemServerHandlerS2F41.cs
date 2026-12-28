@@ -21,7 +21,12 @@ namespace SecsGem.NetCore.Handler.Server
 
         internal static async Task Run(SecsGemRequestContext<SecsGemServer> context, string name, Item param, string target = null)
         {
-            Task Reply(SECS_RESPONSE.HCACK result) => context.ReplyAsync(L(B((byte)result), L()));
+            // CPACK of S2F42 is binary, CEPACK of S2F50 is U1
+            Item Error(SECS_RESPONSE.CPACK error) => context.Message.F == 49 ? U1((byte)error) : B((byte)error);
+            Task Reply(CommandResult result) => context.ReplyAsync(L(
+                B((byte)result.Code),
+                L(result.Parameters.Select(x => L(A(x.Name), Error(x.Error))).ToArray())
+            ));
 
             var kernel = context.Kernel;
             var values = param.Items.ToDictionary(x => x[0].ToText(), x => x[1].ToValue());
@@ -48,7 +53,7 @@ namespace SecsGem.NetCore.Handler.Server
                     {
                         // Last check before something moves, it may have waited for the thread
                         if (!kernel.State.IsExact(GemServerStateModel.ControlOnlineRemote)) return SECS_RESPONSE.HCACK.CannotDoNow;
-                        return await kernel.CallAsync(x => x.ExecuteCommand(request), SECS_RESPONSE.HCACK.CannotDoNow);
+                        return await kernel.CallAsync(x => x.ExecuteCommand(request), (CommandResult)SECS_RESPONSE.HCACK.CannotDoNow);
                     }
                     finally
                     {
@@ -71,9 +76,9 @@ namespace SecsGem.NetCore.Handler.Server
         /// <summary>
         /// The host was already told that the command finishes later
         /// </summary>
-        private static async Task ReportRefusal(SecsGemServer kernel, string name, Task<SECS_RESPONSE.HCACK> running)
+        private static async Task ReportRefusal(SecsGemServer kernel, string name, Task<CommandResult> running)
         {
-            var result = await running;
+            var result = (await running).Code;
             if (result is SECS_RESPONSE.HCACK.Ok or SECS_RESPONSE.HCACK.AsyncCompletion) return;
             await kernel.ReportAsync(new SecsGemException($"Command {name} ended with {result} after the host was told that it finishes later"));
         }

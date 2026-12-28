@@ -94,6 +94,18 @@ namespace SecsGem.NetCore.Enum
             InvalidObject
         }
 
+        /// <summary>
+        /// What is wrong with a parameter of a command
+        /// </summary>
+        public enum CPACK
+        {
+            UnknownName = 1,
+
+            InvalidValue,
+
+            InvalidFormat
+        }
+
         public enum ACKC10
         {
             Accepted = 0,

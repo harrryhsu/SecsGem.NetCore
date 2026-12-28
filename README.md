@@ -151,10 +151,12 @@ Without ASP.NET create it directly:
 
         // S2F41, S2F49. After CommandReplyTimeout the host is told that it finishes later and this continues,
         // send an event such as S6F11EventReportSend once it is done
-        public async Task<SECS_RESPONSE.HCACK> ExecuteCommand(CommandRequest request)
+        public async Task<CommandResult> ExecuteCommand(CommandRequest request)
         {
             if (request.Command.Name != "START") return SECS_RESPONSE.HCACK.InvalidCommand;
-            await _machine.Start(request.Params["LOT"]);
+            // Tells the host which parameter is wrong
+            if (!request.Params.TryGetValue("LOT", out var lot)) return new CommandResult(SECS_RESPONSE.HCACK.ParameterError, ("LOT", SECS_RESPONSE.CPACK.InvalidValue));
+            await _machine.Start(lot);
             return SECS_RESPONSE.HCACK.Ok;
         }
 

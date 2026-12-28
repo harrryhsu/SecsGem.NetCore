@@ -14,7 +14,7 @@ namespace SecsGem.NetCore.Test.Helper
     /// </summary>
     public class FakeEquipment : ISecsGemEquipment
     {
-        public Func<CommandRequest, SECS_RESPONSE.HCACK> OnCommand { get; set; } = _ => SECS_RESPONSE.HCACK.Ok;
+        public Func<CommandRequest, CommandResult> OnCommand { get; set; } = _ => SECS_RESPONSE.HCACK.Ok;
 
         public Action<IReadOnlyList<Variable>> OnRead { get; set; } = _ => { };
 
@@ -33,7 +33,7 @@ namespace SecsGem.NetCore.Test.Helper
         public Action<SecsGemException> OnError { get; set; } = _ => { };
 
         // Async on purpose, that is how real ones fail
-        public async Task<SECS_RESPONSE.HCACK> ExecuteCommand(CommandRequest request) => await Later(() => OnCommand(request));
+        public async Task<CommandResult> ExecuteCommand(CommandRequest request) => await Later(() => OnCommand(request));
 
         public async Task ReadVariables(IReadOnlyList<Variable> variables) => await Later(() => { OnRead(variables); return 0; });
 

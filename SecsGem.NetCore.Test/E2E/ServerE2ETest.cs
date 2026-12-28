@@ -109,6 +109,14 @@ namespace SecsGem.NetCore.Test.E2E
         }
 
         [Test]
+        public async Task Command_With_A_Wrong_Parameter()
+        {
+            _equipment.OnCommand = _ => new CommandResult(SECS_RESPONSE.HCACK.ParameterError, ("LOT", SECS_RESPONSE.CPACK.InvalidValue));
+            await GoOnline();
+            Assert.That(await _host.Send(2, 41, "{\"RCMD\":\"START\",\"PARAMS\":[]}"), Is.EqualTo("[\"S2F42\",{\"HCACK\":3,\"PARAMS\":[{\"CPNAME\":\"LOT\",\"CPACK\":2}]}]"));
+        }
+
+        [Test]
         public async Task Clock()
         {
             await GoOnline();
