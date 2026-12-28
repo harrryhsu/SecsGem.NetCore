@@ -115,7 +115,8 @@ namespace SecsGem.NetCore.Helper
         public static bool TryConvert(object value, object current, out object result)
         {
             result = value;
-            if (current == null || current.GetType() == value?.GetType()) return true;
+            if (value == null) return false;
+            if (current == null || current.GetType() == value.GetType()) return true;
             if (current is not IConvertible || value is not IConvertible) return false;
 
             try
@@ -132,14 +133,16 @@ namespace SecsGem.NetCore.Helper
         }
 
         /// <summary>
-        /// Limits only apply to numbers
+        /// Anything that is not a number is out of range once there is a limit, arrays are checked element by element
         /// </summary>
         public static bool IsInRange(object value, object min, object max)
         {
-            if (value is string or bool or not IConvertible) return true;
+            if (min == null && max == null) return true;
+            if (value is Array array) return array.Cast<object>().All(x => x is not Array && IsInRange(x, min, max));
+            if (value is null or bool) return false;
 
-            var number = Convert.ToDouble(value, CultureInfo.InvariantCulture);
-            return !double.IsNaN(number)
+            return double.TryParse(Convert.ToString(value, CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
+                && !double.IsNaN(number)
                 && (min == null || number >= Convert.ToDouble(min, CultureInfo.InvariantCulture))
                 && (max == null || number <= Convert.ToDouble(max, CultureInfo.InvariantCulture));
         }

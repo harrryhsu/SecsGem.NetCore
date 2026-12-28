@@ -162,5 +162,32 @@ namespace SecsGem.NetCore.Test.Test
 
             Assert.That(await _client.Function.S2F13EquipmentConstantRequest(), Is.EqualTo(new Dictionary<uint, object> { [1] = 60, [2] = 1.25, [3] = "B" }));
         }
+
+        [Test]
+        public async Task Limits_Can_Not_Be_Bypassed()
+        {
+            var untyped = new EquipmentConstant { Id = 2, Min = 0, Max = 10 };
+            var array = new EquipmentConstant { Id = 3, Value = new[] { 1, 2 }, Min = 0, Max = 10 };
+            var text = new EquipmentConstant { Id = 4, Value = "5", Min = 0, Max = 10 };
+            _server.Feature.EquipmentConstants.AddRange(new[] { untyped, array, text });
+
+            var rejected = new (uint Id, object Value)[]
+            {
+                (2, "many"), (2, 11), (2, null), (2, new[] { 1, 2 }), (2, new object[] { 99 }),
+                (3, new[] { 1, 99 }), (3, 5),
+                (4, "11"), (4, "many"), (4, "NaN"),
+            };
+            foreach (var (id, value) in rejected)
+            {
+                var ack = await _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = id, Value = value } });
+                Assert.That(ack, Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange), $"{id} {value}");
+            }
+
+            foreach (var (id, value) in new (uint, object)[] { (2, 10), (3, new[] { 3, 4 }), (4, "10") })
+            {
+                var ack = await _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = id, Value = value } });
+                Assert.That(ack, Is.EqualTo(SECS_RESPONSE.EAC.Ok), $"{id} {value}");
+            }
+        }
     }
 }
