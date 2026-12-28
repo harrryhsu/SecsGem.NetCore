@@ -14,6 +14,17 @@ import secsgem.hsms
 import secsgem.secs.variables as v
 
 
+def _on_connected(self, _):
+    """secsgem 0.3.0 handles messages before it is in the connected state, a fast Select.req is then never answered."""
+    self._connected = True
+    self._connection_state.connect()
+    self._thread.start()
+    self.events.fire("connected", {"connection": self})
+
+
+secsgem.hsms.HsmsProtocol._on_connected = _on_connected
+
+
 class Peer:
     """Operations shared by both roles."""
 

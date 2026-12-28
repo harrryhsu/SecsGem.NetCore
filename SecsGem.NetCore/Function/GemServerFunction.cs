@@ -283,11 +283,11 @@ namespace SecsGem.NetCore.Function
         /// <returns>If the equipment is online local</returns>
         public Task<bool> GoOnlineLocal() => SelectOnline(true);
 
-        private Task<bool> SelectOnline(bool local)
+        private async Task<bool> SelectOnline(bool local)
         {
             _kernel.State.OnlineLocal = local;
-            _kernel.State.OperatorOffline = false;
-            return AttemptOnline();
+            await _kernel.State.SetOperatorOffline(false);
+            return await AttemptOnline();
         }
 
         /// <summary>
@@ -311,8 +311,8 @@ namespace SecsGem.NetCore.Function
                 {
                     return false;
                 }
-                // The operator changed their mind while waiting for the host
-                if (state.OperatorOffline || state.OnlineLocal != local) return false;
+                // The operator changed their mind while waiting for the host, offline is checked by the state itself
+                if (state.OnlineLocal != local) return false;
             }
             return await state.TriggerAsync(local ? GemServerStateTrigger.GoOnlineLocal : GemServerStateTrigger.GoOnlineRemote, false);
         }
@@ -326,12 +326,12 @@ namespace SecsGem.NetCore.Function
         {
             var state = _kernel.State;
             var before = state.OperatorOffline;
-            state.OperatorOffline = true;
+            await state.SetOperatorOffline(true);
             if (!state.IsMoreThan(GemServerStateModel.ControlOffLine)) return true;
             if (await state.TriggerAsync(GemServerStateTrigger.GoEquipmentOffline, false)) return true;
 
             // Refused, or the connection was lost meanwhile and the choice holds for the next one
-            if (state.IsMoreThan(GemServerStateModel.ControlOffLine)) state.OperatorOffline = before;
+            if (state.IsMoreThan(GemServerStateModel.ControlOffLine)) await state.SetOperatorOffline(before);
             return state.OperatorOffline;
         }
 

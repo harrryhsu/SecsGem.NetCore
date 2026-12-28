@@ -19,6 +19,9 @@ namespace SecsGem.NetCore.Function
 
         private const int MaxValuesPerMessage = 100_000;
 
+        // Rough size of an item object, small values are mostly that
+        private const int ItemOverhead = 128;
+
         /// <summary>
         /// Samples waiting for their group to be complete, all traces together. The host chooses how many, but not how large a value is.
         /// </summary>
@@ -94,7 +97,7 @@ namespace SecsGem.NetCore.Function
                     foreach (var x in variables)
                     {
                         var value = x.Value.ToItem();
-                        var size = value.Encode().Length;
+                        var size = value.Encode().Length + (CountItems(value) * ItemOverhead);
                         buffered += size;
                         if (Interlocked.Add(ref _buffered, size) > MaxBufferedBytes) throw new InvalidOperationException("Too much data to keep, use a smaller group size");
                         values.Add(value);
@@ -107,13 +110,17 @@ namespace SecsGem.NetCore.Function
                         SecsItem = L(id.ToItem(), sample <= uint.MaxValue ? U4((uint)sample) : U8(sample), A(DateTime.Now.ToSecsTime()), L(values.ToArray()))
                     };
                     values.Clear();
-                    Interlocked.Add(ref _buffered, -buffered);
-                    buffered = 0;
                     try
                     {
                         await _kernel.SendOrSpoolAsync(message);
                     }
                     catch (SecsGemException) { } // Already reported, the next sample may work again
+                    finally
+                    {
+                        // Counts until the message is gone, sending can take a while
+                        Interlocked.Add(ref _buffered, -buffered);
+                        buffered = 0;
+                    }
                 }
             }
             catch (OperationCanceledException) { }
@@ -136,6 +143,8 @@ namespace SecsGem.NetCore.Function
                 await _kernel.Emit(new SecsGemErrorEvent { Message = $"Trace {id} not removed", Exception = new SecsGemException("Storage failed", ex) });
             }
         }
+
+        private static int CountItems(Item item) => item.Format == SecsFormat.List ? 1 + item.Items.Sum(CountItems) : 1;
 
         private static ulong Number(Item item) => ulong.Parse(item.ToText() ?? "", CultureInfo.InvariantCulture);
 

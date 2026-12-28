@@ -52,11 +52,7 @@ namespace SecsGem.NetCore
             _option = option;
             Function = new(this);
             Feature = new();
-            State = new(this)
-            {
-                OnlineLocal = option.InitialControlState == GemServerStateModel.ControlOnlineLocal,
-                OperatorOffline = option.InitialControlState == GemServerStateModel.ControlEquipmentOffLine
-            };
+            State = new(this);
             Spool = new(this);
             Traces = new(this);
         }

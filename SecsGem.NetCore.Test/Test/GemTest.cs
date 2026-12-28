@@ -209,6 +209,33 @@ namespace SecsGem.NetCore.Test.Test
             await _server.State.WaitForState(GemServerStateModel.ControlOnlineRemote, 3000);
         }
 
+        [TestCase(false, false)]
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        [TestCase(true, true)]
+        public async Task Operator_Offline_Wins_While_Going_Online(bool byHost, bool local)
+        {
+            if (local) await _server.Function.GoOnlineLocal();
+            await _client.Function.S1F15RequestOffLine();
+            var pressed = false;
+            _server.OnEvent += async (_, evt) =>
+            {
+                // Right between the decision to go online and the change itself
+                if (evt is SecsGemServerStateChangeEvent { NewState: >= GemServerStateModel.ControlOnlineLocal } && !pressed)
+                {
+                    pressed = true;
+                    Assert.That(await _server.Function.GoOffline());
+                }
+            };
+
+            var online = byHost ? await _client.Function.S1F17RequestOnline()
+                : local ? await _server.Function.GoOnlineLocal() : await _server.Function.GoOnlineRemote();
+            Assert.That(pressed);
+            Assert.That(online, Is.False);
+            Assert.That(_server.State.Current, Is.EqualTo(GemServerStateModel.ControlEquipmentOffLine));
+            Assert.That(await _client.Function.S1F17RequestOnline(), Is.False);
+        }
+
         [Test]
         public async Task Process_State_And_Terminal()
         {
@@ -571,6 +598,17 @@ namespace SecsGem.NetCore.Test.Test
             await _client.Function.S2F23TraceInitializeSend("OK", TimeSpan.FromMilliseconds(20), 4, 2, ids);
             await TaskHelperWait(() => _server.Traces.ToItem().Count == 0);
             await TaskHelperWait(() => { lock (_received) return _received.Count == 2; });
+        }
+
+        [Test]
+        public async Task Trace_Counts_Small_Values_Too()
+        {
+            // 100 samples are 300 bytes on the wire but 100 objects in memory
+            _server.Traces.MaxBufferedBytes = 5_000;
+            _server.Feature.StatusVariables[0].Value = (byte)1;
+            await _client.Function.S2F23TraceInitializeSend(1, TimeSpan.FromMilliseconds(10), 100, 100, new SecsId[] { 1 });
+            await TaskHelperWait(() => _server.Traces.ToItem().Count == 0);
+            Assert.That(_received, Is.Empty);
         }
 
         [TestCase("000000", 1u, 1u, 1u, 3)]

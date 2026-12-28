@@ -1,4 +1,5 @@
 ﻿using SecsGem.NetCore.Event.Common;
+using SecsGem.NetCore.Mutex;
 using SecsGem.NetCore.Event.Server;
 using SecsGem.NetCore.Helper;
 using Stateless;
@@ -13,6 +14,11 @@ namespace SecsGem.NetCore.State.Server
 
         private readonly SecsGemServer _kernel;
 
+        /// <summary>
+        /// Held for the change itself and never while an event handler runs, handlers may change the state too
+        /// </summary>
+        private readonly AsyncExecutionLock _change = new();
+
         public GemServerStateModel Current => _state.State;
 
         /// <summary>
@@ -21,14 +27,17 @@ namespace SecsGem.NetCore.State.Server
         internal bool OnlineLocal { get; set; }
 
         /// <summary>
-        /// The operator took the equipment offline, holds across connections until the operator goes online
+        /// The operator took the equipment offline, holds across connections until the operator goes online.
+        /// Nothing can go online while it is set, see SetOperatorOffline
         /// </summary>
-        internal bool OperatorOffline { get; set; }
+        internal bool OperatorOffline { get; private set; }
 
         public GemServerStateMachine(SecsGemServer kernel)
         {
             _kernel = kernel;
             _state = new(GemServerStateModel.Disconnected);
+            OnlineLocal = kernel._option.InitialControlState == GemServerStateModel.ControlOnlineLocal;
+            OperatorOffline = kernel._option.InitialControlState == GemServerStateModel.ControlEquipmentOffLine;
 
             _state.Configure(GemServerStateModel.Disconnected)
                 .Permit(GemServerStateTrigger.Connect, GemServerStateModel.Connected)
@@ -98,6 +107,15 @@ namespace SecsGem.NetCore.State.Server
             await TaskHelper.WaitFor(() => isIncremental ? IsMoreThan(state) : IsExact(state), timeoutMs / 100, 100, ct);
         }
 
+        internal Task SetOperatorOffline(bool offline)
+        {
+            return _change.ExecuteAsync(() =>
+            {
+                OperatorOffline = offline;
+                return Task.CompletedTask;
+            });
+        }
+
         public async Task<bool> TriggerAsync(GemServerStateTrigger trigger, bool force)
         {
             try
@@ -123,9 +141,21 @@ namespace SecsGem.NetCore.State.Server
 
                 if (!res.Accept && !force) return false;
 
-                await _state.FireAsync(trigger);
-                await _kernel.OnStateChanged(old, destination);
-                return true;
+                var changed = false;
+                var stale = false;
+                await _change.ExecuteAsync(async () =>
+                {
+                    // The operator or the connection may have been faster while the event was handled
+                    if (OperatorOffline && destination >= GemServerStateModel.ControlOnlineLocal) return;
+                    stale = Current != old;
+                    if (stale) return;
+                    await _state.FireAsync(trigger);
+                    changed = true;
+                });
+
+                if (stale) return await TriggerAsync(trigger, force);
+                if (changed) await _kernel.OnStateChanged(old, destination);
+                return changed;
             }
             catch
             {
