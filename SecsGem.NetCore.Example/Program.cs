@@ -70,6 +70,7 @@ Console.WriteLine($"Enable spooling: {(await gem.S2F43ResetSpooling(new() { [5] 
 
 Title("3. The host sends a recipe");
 Console.WriteLine($"Broken recipe: {await gem.S7F3ProcessProgramSend("OXIDE", Encoding.UTF8.GetBytes("temperature=hot"))}");
+Console.WriteLine($"Impossible recipe: {await gem.S7F3ProcessProgramSend("OXIDE", Encoding.UTF8.GetBytes("temperature=NaN;pressure=20"))}");
 Console.WriteLine($"Good recipe: {await gem.S7F3ProcessProgramSend("OXIDE", Encoding.UTF8.GetBytes("temperature=60;pressure=20"))}");
 Console.WriteLine($"Recipes on the tool: {string.Join(", ", await gem.S7F19CurrentProcessProgramDirRequest())}");
 

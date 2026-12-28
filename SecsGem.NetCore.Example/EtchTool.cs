@@ -17,12 +17,13 @@ namespace SecsGem.NetCore.Example
     /// </summary>
     public record Recipe(double Temperature, double Pressure)
     {
-        /// <returns>Null if it is not a recipe</returns>
+        /// <returns>Null if it is not a recipe, or not one the tool can run</returns>
         public static Recipe Parse(byte[] body)
         {
             var values = Encoding.UTF8.GetString(body).Split(';').Select(x => x.Split('=')).Where(x => x.Length == 2).ToLookup(x => x[0], x => x[1]);
-            double? Get(string name) => double.TryParse(values[name].FirstOrDefault(), NumberStyles.Float, CultureInfo.InvariantCulture, out var x) ? x : null;
-            return Get("temperature") is double temperature && Get("pressure") is double pressure ? new Recipe(temperature, pressure) : null;
+            // Inside of the limits, that is also false for NaN
+            double? Get(string name, double min, double max) => double.TryParse(values[name].FirstOrDefault(), NumberStyles.Float, CultureInfo.InvariantCulture, out var x) && x >= min && x <= max ? x : null;
+            return Get("temperature", 0, 120) is double temperature && Get("pressure", 0, 1000) is double pressure ? new Recipe(temperature, pressure) : null;
         }
     }
 
@@ -105,7 +106,8 @@ namespace SecsGem.NetCore.Example
                         await Task.Delay(100, stop);
                         Temperature = Math.Round(recipe.Temperature + Random.Shared.NextDouble(), 1);
                         if (_chillerBroken) Temperature = MaxTemperature + 5;
-                        if (Temperature > MaxTemperature) await CoolDown(recipe, stop);
+                        // Pauses for everything that is not known to be fine
+                        if (!(Temperature <= MaxTemperature)) await CoolDown(recipe, stop);
                     }
                     WaferDone?.Invoke(lot, wafer, Temperature);
                 }
