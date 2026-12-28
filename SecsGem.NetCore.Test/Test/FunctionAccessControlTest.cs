@@ -27,14 +27,14 @@ namespace SecsGem.NetCore.Test.Test
 
             await AssertEx.ThrowAsync<SecsGemTransactionException>(async () =>
             {
-                var ecs = await _client.Function.S2F31DateAndTimeSetRequest(DateTime.Now);
+                await _client.Function.S2F41HostCommandSend("START", new());
             });
 
             await _server.Function.GoOnlineRemote();
 
             await AssertEx.DoesNotThrowAsync(async () =>
             {
-                var ecs = await _client.Function.S2F31DateAndTimeSetRequest(DateTime.Now);
+                await _client.Function.S2F41HostCommandSend("START", new());
             });
         }
 

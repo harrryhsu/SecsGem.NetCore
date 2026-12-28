@@ -440,9 +440,11 @@ namespace SecsGem.NetCore.Function
             return ack;
         }
 
+        /// <returns>Null if the equipment does not have it</returns>
         public async Task<ProcessProgram> S7F5ProcessProgramRequest(string id, CancellationToken ct = default)
         {
             var msg = await _kernel.SendAsync(7, 5, A(id), ct);
+            if (msg.SecsItem.Count == 0) return null;
 
             var pp = new ProcessProgram
             {

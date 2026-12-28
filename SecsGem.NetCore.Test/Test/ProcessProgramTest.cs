@@ -26,7 +26,7 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(ack1, Is.EqualTo(SECS_RESPONSE.PPGNT.Ok));
 
             var ack2 = await _client.Function.S7F3ProcessProgramSend("TEST3", new byte[] { 1, 2, 3, 4 });
-            Assert.That(ack2, Is.EqualTo(SECS_RESPONSE.ACKC7.PPIDNotFound));
+            Assert.That(ack2, Is.EqualTo(SECS_RESPONSE.ACKC7.Accept));
 
             ack2 = await _client.Function.S7F3ProcessProgramSend("TEST2", new byte[] { 1, 2, 3, 4 });
             Assert.That(ack2, Is.EqualTo(SECS_RESPONSE.ACKC7.Accept));
@@ -36,7 +36,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Get_Process_Program()
         {
             var pp = await _client.Function.S7F5ProcessProgramRequest("TEST2");
-            Assert.That(pp.Body, Is.Empty);
+            Assert.That(pp, Is.Null);
 
             pp = await _client.Function.S7F5ProcessProgramRequest("TEST1");
             Assert.That(pp.Body, Has.Length.EqualTo(4));
@@ -70,10 +70,6 @@ namespace SecsGem.NetCore.Test.Test
 
             await _client.Function.S7F3ProcessProgramSend("TEST2", new byte[] { 1 });
             Assert.That(await _client.Function.S7F19CurrentProcessProgramDirRequest(), Is.EqualTo(new[] { "TEST1", "TEST2" }));
-
-            // The permission is used up
-            await _client.Function.S7F17DeleteProcessProgramSend(new[] { "TEST2" });
-            Assert.That(await _client.Function.S7F3ProcessProgramSend("TEST2", new byte[] { 1 }), Is.EqualTo(SECS_RESPONSE.ACKC7.PPIDNotFound));
         }
     }
 }

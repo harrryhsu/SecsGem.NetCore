@@ -174,6 +174,22 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(_server.State.Current, Is.EqualTo(GemServerStateModel.ControlOnlineLocal));
         }
 
+        [Test]
+        public async Task Host_Can_Set_Up_In_Local_And_It_Is_Kept()
+        {
+            await _server.Function.GoOnlineLocal();
+            await Subscribe(10, 1);
+            await _client.Function.S5F3EnableDisableAlarmSend(7, true);
+            Assert.That(await _client.Function.S2F43ResetSpooling(new() { [6] = Array.Empty<byte>() }));
+            Assert.That(await _client.Function.S10F3TerminalDisplaySingle(1, "x"), Is.EqualTo(SECS_RESPONSE.ACKC10.NotAvailable));
+
+            await Restart();
+            Assert.That(_server.Feature.CollectionEvents.Single(x => x.Id == 10).Enabled);
+            Assert.That(_server.Feature.CollectionEvents.Single(x => x.Id == 10).CollectionReports, Has.Count.EqualTo(1));
+            Assert.That(_server.Feature.Alarms.Single().Enabled);
+            Assert.That(_server.Spool.ToItem().Count, Is.EqualTo(1));
+        }
+
         [TestCase(GemServerStateModel.ControlEquipmentOffLine)]
         [TestCase(GemServerStateModel.ControlOffLine)]
         [TestCase(GemServerStateModel.ControlOnlineLocal)]
@@ -786,7 +802,7 @@ namespace SecsGem.NetCore.Test.Test
             await _client.Function.S7F1ProcessProgramLoadInquire("R1", 1);
             await Task.Delay(600);
             var reply = await _client.Function.Send(new SecsMessage(7, 3) { SecsItem = Item.L(Item.A("R1"), Item.B(1)) });
-            Assert.That(reply.SecsItem.FirstValue<byte>(), Is.EqualTo((byte)SECS_RESPONSE.ACKC7.PPIDNotFound));
+            Assert.That(reply.SecsItem.FirstValue<byte>(), Is.EqualTo((byte)SECS_RESPONSE.ACKC7.Accept));
         }
 
         #endregion

@@ -18,11 +18,8 @@ namespace SecsGem.NetCore.Handler.Server
             var body = Context.Message.SecsItem[1].ToBytes();
             bool Exists() => kernel.Feature.ProcessPrograms.Any(x => x.Id == id);
 
-            if (!kernel.GrantedProcessPrograms.Remove(id) && !Exists())
-            {
-                await Context.ReplyAsync(B((byte)SECS_RESPONSE.ACKC7.PPIDNotFound));
-                return;
-            }
+            // S7F1 is optional, not every host sends it
+            kernel.ExpectedProcessPrograms.Remove(id);
 
             Context.ReplyLater(kernel.ProcessProgramsTurn, async () =>
             {

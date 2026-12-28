@@ -13,9 +13,10 @@ namespace SecsGem.NetCore.Handler.Server
         public override async Task Execute()
         {
             var id = Context.Message.SecsItem.ToText();
-            var pp = Context.Kernel.Feature.ProcessPrograms.FirstOrDefault(x => x.Id == id) ?? new ProcessProgram { Id = id };
+            var pp = Context.Kernel.Feature.ProcessPrograms.FirstOrDefault(x => x.Id == id);
 
-            await Context.ReplyAsync(L(
+            // An empty body could be taken for a process program
+            await Context.ReplyAsync(pp == null ? L() : L(
                 A(id),
                 B(pp.Body)
             ));

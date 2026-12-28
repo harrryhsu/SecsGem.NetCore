@@ -178,7 +178,7 @@ namespace SecsGem.NetCore.Test.Test
             Message("S2F15 set, then out of range", 2, 15, Item.L(Constant(4, 6), Constant(3, 101)), (byte)SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange),
 
             Message("S7F3 change", 7, 3, Item.L(Item.A("P1"), Item.B(9)), 0, "-program P1 1", "+program P1 9"),
-            Message("S7F3 not granted", 7, 3, Item.L(Item.A("P9"), Item.B(9)), (byte)SECS_RESPONSE.ACKC7.PPIDNotFound),
+            Message("S7F3 new", 7, 3, Item.L(Item.A("P9"), Item.B(9)), 0, "+program P9 9"),
             Message("S7F17 delete", 7, 17, Item.L(Item.A("P1")), 0, "-program P1 1"),
             Message("S7F17 delete all", 7, 17, Item.L(), 0, "-program P1 1", "-program P2 2"),
             Message("S7F17 delete, then unknown", 7, 17, Item.L(Item.A("P1"), Item.A("P9")), (byte)SECS_RESPONSE.ACKC7.PPIDNotFound),

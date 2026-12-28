@@ -43,9 +43,9 @@ namespace SecsGem.NetCore
         internal VariableReader Variables { get; }
 
         /// <summary>
-        /// Granted with S7F1, not sent with S7F3 yet. Only used while a message is handled.
+        /// Announced with S7F1, not sent with S7F3 yet. Only used while a message is handled.
         /// </summary>
-        internal Dictionary<string, object> GrantedProcessPrograms { get; } = new();
+        internal Dictionary<string, object> ExpectedProcessPrograms { get; } = new();
 
         // The equipment gets one call of these at a time, see ReplyLater.
         // Locks are always taken in this order: messages, one of these, FeatureStore.
@@ -183,7 +183,7 @@ namespace SecsGem.NetCore
 
                 case HsmsLinkState.Closed:
                     _ = Task.Run(ListenAgain);
-                    GrantedProcessPrograms.Clear();
+                    ExpectedProcessPrograms.Clear();
                     if (!State.IsExact(GemServerStateModel.Disconnected)) await State.TriggerAsync(GemServerStateTrigger.Disconnect);
                     break;
             }

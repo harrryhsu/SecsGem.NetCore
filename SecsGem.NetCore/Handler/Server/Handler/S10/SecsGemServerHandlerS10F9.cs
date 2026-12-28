@@ -8,7 +8,7 @@ using static Secs4Net.Item;
 namespace SecsGem.NetCore.Handler.Server
 {
     [SecsGemStream(10, 9)]
-    [SecsGemFunctionType(SecsGemFunctionType.Operation)]
+    [SecsGemFunctionType(SecsGemFunctionType.Configuration)]
     public class SecsGemServerHandlerS10F9 : SecsGemServerStreamHandler
     {
         public override async Task Execute()

@@ -289,7 +289,8 @@ namespace SecsGem.NetCore.Function
         public Task<bool> GoOnlineRemote() => SelectOnline(false);
 
         /// <summary>
-        /// The operator selects local control, the host can read but not operate. Goes online if the host answers S1F1,
+        /// The operator selects local control, the host can read, set up reports, events and so on, but not send commands,
+        /// constants or process programs. Goes online if the host answers S1F1,
         /// without a connection it is used the next time.
         /// </summary>
         /// <returns>If the equipment is online local</returns>

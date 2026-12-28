@@ -27,7 +27,9 @@ Requires .NET 8.
 - Objects you added to `Feature` are copied, changing them later does nothing. Values set in `ReadVariables` are only used for that message
 - Messages do not wait for a slow method anymore, so different methods of the equipment can run at the same time, see `ISecsGemEquipment`
 - `S5F1AlarmReportSend(id, false)` clears an alarm, see `Alarm.Active`. S5F5 reports if an alarm is set and not if it is enabled, `S5F5ListAlarmsRequest` sends S5F7 for that
-- S7F1 only grants the upload, the process program exists after S7F3
+- S7F1 only announces the upload and is optional, the process program exists after S7F3. S7F5 for an unknown one is answered with an empty list, `S7F5ProcessProgramRequest` returns null then
+- In local control the host can also set up reports, events, alarms, traces and spooling, send terminal messages and set the clock. Commands, constants and process programs need remote control. Your own handlers can use `SecsGemFunctionType.Configuration` for that
+- S6F5 is not answered anymore, only the equipment sends it
 - Text is sent as UTF-8, set `SecsGemOption.TextEncoding` if the other side uses something else
 - `Function.Select` and `Function.Deselect` are removed, select is automatic and secs4net does not support deselect
 - `TcpBufferSize` is now the socket receive buffer and defaults to 65536, remove an explicit 4096 since it makes large messages very slow on Linux
