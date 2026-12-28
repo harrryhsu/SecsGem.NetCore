@@ -1,3 +1,4 @@
+using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Event.Server;
 using SecsGem.NetCore.Feature.Server;
@@ -20,7 +21,7 @@ namespace SecsGem.NetCore.Handler.Server
             else
             {
                 items = Context.Message.SecsItem.Items.Select(x =>
-                    Context.Kernel.Feature.EquipmentConstants.FirstOrDefault(y => y.Id == x.FirstValue<uint>())
+                    Context.Kernel.Feature.EquipmentConstants.FirstOrDefault(y => y.Id == x.ToUInt())
                 ).ToList();
             }
 

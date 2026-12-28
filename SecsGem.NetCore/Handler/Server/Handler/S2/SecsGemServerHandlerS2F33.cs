@@ -1,3 +1,4 @@
+using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Feature.Server;
@@ -28,8 +29,8 @@ namespace SecsGem.NetCore.Handler.Server
 
             foreach (var report in reports)
             {
-                var id = report[0].FirstValue<uint>();
-                var dvIds = report[1].Items.Select(x => x.GetString());
+                var id = report[0].ToUInt();
+                var dvIds = report[1].Items.Select(x => x.ToText());
                 var existing = Context.Kernel.Feature.CollectionReports.FirstOrDefault(x => x.Id == id);
 
                 if (dvIds.Count() == 0)

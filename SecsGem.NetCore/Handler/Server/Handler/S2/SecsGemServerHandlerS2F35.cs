@@ -1,3 +1,4 @@
+using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Handler.Common;
@@ -22,8 +23,8 @@ namespace SecsGem.NetCore.Handler.Server
 
             foreach (var evt in events)
             {
-                var id = evt[0].FirstValue<uint>();
-                var rpids = evt[1].Items.Select(x => x.FirstValue<uint>());
+                var id = evt[0].ToUInt();
+                var rpids = evt[1].Items.Select(x => x.ToUInt());
                 var existing = Context.Kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Id == id);
 
                 if (existing == null)
@@ -52,8 +53,8 @@ namespace SecsGem.NetCore.Handler.Server
 
             foreach (var evt in events)
             {
-                var id = evt[0].FirstValue<uint>();
-                var rpids = evt[1].Items.Select(x => x.FirstValue<uint>());
+                var id = evt[0].ToUInt();
+                var rpids = evt[1].Items.Select(x => x.ToUInt());
                 var existing = Context.Kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Id == id);
 
                 if (rpids.Count() == 0)

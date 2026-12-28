@@ -1,3 +1,4 @@
+using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Event.Server;
 using SecsGem.NetCore.Feature.Server;
@@ -12,7 +13,7 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var id = Context.Message.SecsItem.FirstValue<uint>();
+            var id = Context.Message.SecsItem.ToUInt();
             var ce = Context.Kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Id == id) ?? new CollectionEvent { Id = id };
 
             await Context.Kernel.Emit(new SecsGemGetDataVariableEvent

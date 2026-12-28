@@ -32,4 +32,8 @@
     <PackageReference Include="Stateless" Version="5.16.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="SecsGem.NetCore.Test" />
+  </ItemGroup>
+
 </Project>

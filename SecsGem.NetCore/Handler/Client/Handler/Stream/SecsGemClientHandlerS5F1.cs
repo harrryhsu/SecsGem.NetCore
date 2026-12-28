@@ -1,3 +1,4 @@
+using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Event.Client;
 using SecsGem.NetCore.Feature.Server;
@@ -12,8 +13,8 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var id = Context.Message.SecsItem[1].FirstValue<uint>();
-            var description = Context.Message.SecsItem[2].GetString();
+            var id = Context.Message.SecsItem[1].ToUInt();
+            var description = Context.Message.SecsItem[2].ToText();
 
             await Context.Kernel.Emit(new SecsGemAlarmEvent
             {

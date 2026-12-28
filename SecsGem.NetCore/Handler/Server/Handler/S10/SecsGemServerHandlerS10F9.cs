@@ -1,3 +1,4 @@
+using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Event.Common;
 using SecsGem.NetCore.Handler.Common;
@@ -11,7 +12,7 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var text = Context.Message.SecsItem[0].GetString();
+            var text = Context.Message.SecsItem[0].ToText();
 
             var arg = await Context.Kernel.Emit(new SecsGemTerminalDisplayEvent
             {

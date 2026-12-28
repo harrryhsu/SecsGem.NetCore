@@ -1,3 +1,4 @@
+using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Event.Server;
@@ -12,8 +13,8 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var cmd = Context.Message.SecsItem[0].GetString();
-            var param = Context.Message.SecsItem[1].Items.ToDictionary(x => x[0].GetString(), x => x[1].GetString());
+            var cmd = Context.Message.SecsItem[0].ToText();
+            var param = Context.Message.SecsItem[1].Items.ToDictionary(x => x[0].ToText(), x => x[1].ToText());
             var existing = Context.Kernel.Feature.Commands.FirstOrDefault(x => x.Name == cmd);
             SECS_RESPONSE.HCACK ret;
 

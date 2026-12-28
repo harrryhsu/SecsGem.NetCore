@@ -1,3 +1,4 @@
+using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Handler.Common;
@@ -17,7 +18,7 @@ namespace SecsGem.NetCore.Handler.Server
             }
             else
             {
-                var pps = Context.Message.SecsItem.Items.Select(x => Context.Kernel.Feature.ProcessPrograms.FirstOrDefault(y => y.Id == x.GetString()));
+                var pps = Context.Message.SecsItem.Items.Select(x => Context.Kernel.Feature.ProcessPrograms.FirstOrDefault(y => y.Id == x.ToText()));
 
                 if (pps.Any(x => x == null))
                 {

@@ -1,3 +1,4 @@
+using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Handler.Common;
 using static Secs4Net.Item;
@@ -16,7 +17,7 @@ namespace SecsGem.NetCore.Handler.Server
             // No id means every event
             var events = ids.Length == 0
                 ? Context.Kernel.Feature.CollectionEvents
-                : ids.Select(x => Context.Kernel.Feature.CollectionEvents.FirstOrDefault(y => y.Id == x.FirstValue<uint>())).ToList();
+                : ids.Select(x => Context.Kernel.Feature.CollectionEvents.FirstOrDefault(y => y.Id == x.ToUInt())).ToList();
 
             var valid = !events.Any(x => x == null);
             if (valid)

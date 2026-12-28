@@ -1,3 +1,4 @@
+using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Handler.Common;
@@ -11,7 +12,7 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var ids = Context.Message.SecsItem.GetMemory<uint>().ToArray();
+            var ids = Context.Message.SecsItem.ToUInts();
             IEnumerable<Alarm> items;
             if (ids.Length == 0)
             {

@@ -1,3 +1,4 @@
+using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Event.Common;
@@ -13,7 +14,7 @@ namespace SecsGem.NetCore.Handler.Server
         public override async Task Execute()
         {
             var id = Context.Message.SecsItem[0].FirstValue<byte>();
-            var texts = Context.Message.SecsItem[1].Items.Select(x => x.GetString()).ToList();
+            var texts = Context.Message.SecsItem[1].Items.Select(x => x.ToText()).ToList();
 
             var terminal = Context.Kernel.Feature.Terminals.FirstOrDefault(x => x.Id == id);
             if (terminal == null)

@@ -1,4 +1,5 @@
-﻿using Secs4Net;
+﻿using SecsGem.NetCore.Helper;
+using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Event.Common;
@@ -25,7 +26,10 @@ namespace SecsGem.NetCore.Function
         /// <exception cref="SecsGemTransactionException"></exception>
         public async Task<bool> S1F13EstablishCommunicationRequest(CancellationToken ct = default)
         {
-            var reply = await _kernel.SendAsync(1, 13, null, ct);
+            var reply = await _kernel.SendAsync(1, 13, L(
+                A(_kernel.Feature.Device.Model),
+                A(_kernel.Feature.Device.Revision)
+            ), ct);
 
             var ack = reply.SecsItem[0].FirstValue<byte>();
             if (ack == 0)
@@ -145,7 +149,7 @@ namespace SecsGem.NetCore.Function
             if (timestamp == default) timestamp = DateTime.Now;
 
             await _kernel.SendAsync(5, 9, L(
-                A(timestamp.ToString("O")),
+                A(timestamp.ToSecsTime()),
                 A(id),
                 A(type),
                 A(message),

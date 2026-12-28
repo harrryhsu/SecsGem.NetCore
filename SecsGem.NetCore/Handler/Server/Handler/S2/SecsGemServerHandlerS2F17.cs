@@ -1,6 +1,6 @@
+using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Handler.Common;
-using System.Globalization;
 using static Secs4Net.Item;
 
 namespace SecsGem.NetCore.Handler.Server
@@ -11,7 +11,7 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var now = DateTime.Now.ToString("o", CultureInfo.InvariantCulture);
+            var now = DateTime.Now.ToSecsTime();
 
             await Context.ReplyAsync(A(now));
         }

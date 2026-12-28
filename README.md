@@ -13,6 +13,8 @@ Requires .NET 8.
 - `SecsGemTransactionException.HsmsMessage` is now `SecsMessage`, `HsmsErrorCode` moved to `SecsGem.NetCore.Enum`
 - `SecsGemOption.T8` is removed, secs4net does not enforce it
 - `S6F11EventReportSend` does nothing for a disabled collection event, set `Enabled = true` or let the host enable it with S2F37
+- Times (S2F18, S2F31, S5F9) are sent as `yyyy-MM-ddTHH:mm:ss.fffzzz`, the old format was longer than the 32 characters allowed
+- S1F3 is refused while offline like the other read functions
 - `Function.Select` and `Function.Deselect` are removed, select is automatic and secs4net does not support deselect
 - `TcpBufferSize` is now the socket receive buffer and defaults to 65536, remove an explicit 4096 since it makes large messages very slow on Linux
 - Messages with a device id other than `SecsGemOption.DeviceId` (default 0) are rejected with S9F1
@@ -313,3 +315,17 @@ Or an additional handler can be registered to the kernel
     }
 
     _server.Handler.Register<SecsGemServerHandlerS1F1Override>();
+
+## Tests
+
+```bash
+pip install -r SecsGem.NetCore.Test/E2E/requirements.txt
+dotnet test
+```
+
+The tests in `SecsGem.NetCore.Test/E2E` run our server and client against [secsgem](https://github.com/bparzella/secsgem), an independent Python implementation:
+
+- `ServerE2ETest`: Python host, every message on its own, a production run, and a host that crashes and comes back
+- `ClientE2ETest`: Python equipment, the same from the other side
+
+They are skipped without the package. Set `SECSGEM_PYTHON` to use another interpreter, a missing package is then a failure. `docker build .` runs everything.

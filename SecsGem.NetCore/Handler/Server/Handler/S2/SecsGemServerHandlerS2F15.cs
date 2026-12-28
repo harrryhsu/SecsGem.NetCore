@@ -1,3 +1,4 @@
+using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Event.Server;
@@ -16,8 +17,8 @@ namespace SecsGem.NetCore.Handler.Server
             List<(EquipmentConstant Constant, int Value)> changes = new();
             foreach (var item in Context.Message.SecsItem.Items)
             {
-                var id = item[0].FirstValue<uint>();
-                if (!int.TryParse(item[1].GetString(), out var intVal))
+                var id = item[0].ToUInt();
+                if (!int.TryParse(item[1].ToText(), out var intVal))
                 {
                     await Context.ReplyAsync(B((byte)SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
                     return;

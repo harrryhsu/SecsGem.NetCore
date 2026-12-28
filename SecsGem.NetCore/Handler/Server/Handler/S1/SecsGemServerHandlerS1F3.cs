@@ -1,3 +1,4 @@
+using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Event.Server;
 using SecsGem.NetCore.Feature.Server;
@@ -7,7 +8,7 @@ using static Secs4Net.Item;
 namespace SecsGem.NetCore.Handler.Server
 {
     [SecsGemStream(1, 3)]
-    [SecsGemFunctionType(SecsGemFunctionType.Communication)]
+    [SecsGemFunctionType(SecsGemFunctionType.ReadOnly)]
     public class SecsGemServerHandlerS1F3 : SecsGemServerStreamHandler
     {
         public override async Task Execute()
@@ -20,8 +21,8 @@ namespace SecsGem.NetCore.Handler.Server
             else
             {
                 items = Context.Message.SecsItem.Items.Select(x =>
-                    Context.Kernel.Feature.StatusVariables.FirstOrDefault(y => y.Id == x.FirstValue<uint>())
-                    ?? new StatusVariable { Id = x.FirstValue<uint>() }
+                    Context.Kernel.Feature.StatusVariables.FirstOrDefault(y => y.Id == x.ToUInt())
+                    ?? new StatusVariable { Id = x.ToUInt() }
                 ).ToList();
             }
 

@@ -1,4 +1,5 @@
-﻿using Secs4Net;
+﻿using SecsGem.NetCore.Helper;
+using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Event.Common;
@@ -27,7 +28,7 @@ namespace SecsGem.NetCore.Function
 
         public async Task<bool> S1F13EstablishCommunicationsRequest(CancellationToken ct = default)
         {
-            var msg = await _kernel.SendAsync(1, 13, null, ct);
+            var msg = await _kernel.SendAsync(1, 13, L(), ct);
 
             var ack = msg.SecsItem[0].FirstValue<byte>();
             if (ack == 1)
@@ -44,8 +45,8 @@ namespace SecsGem.NetCore.Function
                 {
                     await _kernel.State.TriggerAsync(GemClientStateTrigger.EstablishCommunication, true);
                 }
-                _kernel.Device.Model = msg.SecsItem[1][0].GetString();
-                _kernel.Device.Revision = msg.SecsItem[1][1].GetString();
+                _kernel.Device.Model = msg.SecsItem[1][0].ToText();
+                _kernel.Device.Revision = msg.SecsItem[1][1].ToText();
                 return true;
             }
         }
@@ -95,9 +96,9 @@ namespace SecsGem.NetCore.Function
             {
                 svs.Add(new StatusVariable
                 {
-                    Id = msg.SecsItem[i][0].FirstValue<uint>(),
-                    Name = msg.SecsItem[i][1].GetString(),
-                    Unit = msg.SecsItem[i][2].GetString(),
+                    Id = msg.SecsItem[i][0].ToUInt(),
+                    Name = msg.SecsItem[i][1].ToText(),
+                    Unit = msg.SecsItem[i][2].ToText(),
                 });
             }
 
@@ -115,7 +116,7 @@ namespace SecsGem.NetCore.Function
             Dictionary<uint, string> values = new();
             for (var i = 0; i < msg.SecsItem.Count; i++)
             {
-                values[requested[i]] = msg.SecsItem[i].GetString();
+                values[requested[i]] = msg.SecsItem[i].ToText();
             }
 
             return values;
@@ -132,9 +133,9 @@ namespace SecsGem.NetCore.Function
             {
                 dvs.Add(new DataVariable
                 {
-                    Id = msg.SecsItem[i][0].GetString(),
-                    Description = msg.SecsItem[i][1].GetString(),
-                    Unit = msg.SecsItem[i][2].GetString(),
+                    Id = msg.SecsItem[i][0].ToText(),
+                    Description = msg.SecsItem[i][1].ToText(),
+                    Unit = msg.SecsItem[i][2].ToText(),
                 });
             }
 
@@ -166,12 +167,12 @@ namespace SecsGem.NetCore.Function
             {
                 svs.Add(new EquipmentConstant
                 {
-                    Id = msg.SecsItem[i][0].FirstValue<uint>(),
-                    Name = msg.SecsItem[i][1].GetString(),
-                    Min = int.Parse(msg.SecsItem[i][2].GetString()),
-                    Max = int.Parse(msg.SecsItem[i][3].GetString()),
-                    Default = int.Parse(msg.SecsItem[i][4].GetString()),
-                    Unit = msg.SecsItem[i][5].GetString(),
+                    Id = msg.SecsItem[i][0].ToUInt(),
+                    Name = msg.SecsItem[i][1].ToText(),
+                    Min = int.Parse(msg.SecsItem[i][2].ToText()),
+                    Max = int.Parse(msg.SecsItem[i][3].ToText()),
+                    Default = int.Parse(msg.SecsItem[i][4].ToText()),
+                    Unit = msg.SecsItem[i][5].ToText(),
                 });
             }
 
@@ -191,7 +192,7 @@ namespace SecsGem.NetCore.Function
             {
                 // Unknown ids are returned as an empty list
                 if (msg.SecsItem[i].Format == SecsFormat.List) continue;
-                values[requested[i]] = int.Parse(msg.SecsItem[i].GetString());
+                values[requested[i]] = int.Parse(msg.SecsItem[i].ToText());
             }
 
             return values;
@@ -208,15 +209,15 @@ namespace SecsGem.NetCore.Function
             {
                 dvs.Add(new CollectionEvent
                 {
-                    Id = msg.SecsItem[i][0].FirstValue<uint>(),
-                    Name = msg.SecsItem[i][1].GetString(),
+                    Id = msg.SecsItem[i][0].ToUInt(),
+                    Name = msg.SecsItem[i][1].ToText(),
                     CollectionReports = new()
                     {
                         new CollectionReport
                         {
                             DataVariables = msg.SecsItem[i][2]
                                 .Items
-                                .Select(x => new DataVariable { Id = x.GetString() })
+                                .Select(x => new DataVariable { Id = x.ToText() })
                                 .ToList()
                         }
                     }
@@ -280,10 +281,10 @@ namespace SecsGem.NetCore.Function
 
             var res = msg.SecsItem.Items.Select(x => new CollectionEvent
             {
-                Id = x[0].FirstValue<uint>(),
-                Name = x[1].GetString(),
+                Id = x[0].ToUInt(),
+                Name = x[1].ToText(),
                 CollectionReports = x[2].Items
-                    .Select(report => new CollectionReport { Id = report.FirstValue<uint>() })
+                    .Select(report => new CollectionReport { Id = report.ToUInt() })
                     .ToList(),
             }).ToList();
 
@@ -309,7 +310,7 @@ namespace SecsGem.NetCore.Function
         {
             var msg = await _kernel.SendAsync(2, 57, null, ct);
 
-            var res = msg.SecsItem.Items.Select(x => x.FirstValue<uint>()).ToList();
+            var res = msg.SecsItem.Items.Select(x => x.ToUInt()).ToList();
             return res;
         }
 
@@ -317,7 +318,7 @@ namespace SecsGem.NetCore.Function
         {
             var msg = await _kernel.SendAsync(2, 51, null, ct);
 
-            var res = msg.SecsItem.Items.Select(x => x.FirstValue<uint>()).ToList();
+            var res = msg.SecsItem.Items.Select(x => x.ToUInt()).ToList();
             return res;
         }
 
@@ -331,10 +332,10 @@ namespace SecsGem.NetCore.Function
 
             var res = msg.SecsItem.Items.Select(x => new CollectionReport
             {
-                Id = x[0].FirstValue<uint>(),
+                Id = x[0].ToUInt(),
                 DataVariables = x[1]
                     .Items
-                    .Select(dv => new DataVariable { Id = dv.GetString() })
+                    .Select(dv => new DataVariable { Id = dv.ToText() })
                     .ToList()
             }).ToList();
 
@@ -361,12 +362,12 @@ namespace SecsGem.NetCore.Function
         {
             var msg = await _kernel.SendAsync(2, 17, null, ct);
 
-            return msg.SecsItem.GetString();
+            return msg.SecsItem.ToText();
         }
 
         public async Task<bool> S2F31DateAndTimeSetRequest(DateTime time, CancellationToken ct = default)
         {
-            return await S2F31DateAndTimeSetRequest(time.ToString("o"), ct);
+            return await S2F31DateAndTimeSetRequest(time.ToSecsTime(), ct);
         }
 
         public async Task<bool> S2F31DateAndTimeSetRequest(string time, CancellationToken ct = default)
@@ -393,9 +394,9 @@ namespace SecsGem.NetCore.Function
 
             var alarms = msg.SecsItem.Items.Select(x => new Alarm
             {
-                Id = x[1].FirstValue<uint>(),
+                Id = x[1].ToUInt(),
                 Enabled = x[0].FirstValue<byte>() >= 128,
-                Description = x[2].GetString(),
+                Description = x[2].ToText(),
             });
 
             return alarms;
@@ -407,9 +408,9 @@ namespace SecsGem.NetCore.Function
 
             var alarms = msg.SecsItem.Items.Select(x => new Alarm
             {
-                Id = x[1].FirstValue<uint>(),
+                Id = x[1].ToUInt(),
                 Enabled = x[0].FirstValue<byte>() >= 128,
-                Description = x[2].GetString(),
+                Description = x[2].ToText(),
             });
 
             return alarms;
@@ -443,8 +444,8 @@ namespace SecsGem.NetCore.Function
 
             var pp = new ProcessProgram
             {
-                Id = msg.SecsItem[0].GetString(),
-                Body = msg.SecsItem[1].GetMemory<byte>().ToArray(),
+                Id = msg.SecsItem[0].ToText(),
+                Body = msg.SecsItem[1].ToBytes(),
             };
 
             return pp;
@@ -454,7 +455,7 @@ namespace SecsGem.NetCore.Function
         {
             var msg = await _kernel.SendAsync(7, 19, null, ct);
 
-            var ppids = msg.SecsItem.Items.Select(x => x.GetString()).ToList();
+            var ppids = msg.SecsItem.Items.Select(x => x.ToText()).ToList();
             return ppids;
         }
 

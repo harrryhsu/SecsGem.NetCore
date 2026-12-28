@@ -1,3 +1,4 @@
+using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Event.Client;
 using SecsGem.NetCore.Feature.Server;
@@ -12,8 +13,8 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var dataId = Context.Message.SecsItem[0].FirstValue<uint>();
-            var ceid = Context.Message.SecsItem[1].FirstValue<uint>();
+            var dataId = Context.Message.SecsItem[0].ToUInt();
+            var ceid = Context.Message.SecsItem[1].ToUInt();
 
             var ce = new CollectionEvent
             {
@@ -22,12 +23,12 @@ namespace SecsGem.NetCore.Handler.Server
                     .Items
                     .Select(report => new CollectionReport
                     {
-                        Id = report[0].FirstValue<uint>(),
+                        Id = report[0].ToUInt(),
                         DataVariables = report[1]
                             .Items
                             .Select(dv => new DataVariable
                             {
-                                Value = dv.GetString(),
+                                Value = dv.ToText(),
                             })
                             .ToList()
                     })
