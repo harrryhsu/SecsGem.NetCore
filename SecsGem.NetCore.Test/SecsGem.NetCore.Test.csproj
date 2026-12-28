@@ -21,4 +21,8 @@
     <ProjectReference Include="..\SecsGem.NetCore\SecsGem.NetCore.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Update="E2E\peer.py" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
