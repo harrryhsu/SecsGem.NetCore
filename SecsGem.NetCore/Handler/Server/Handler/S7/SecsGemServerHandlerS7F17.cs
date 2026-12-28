@@ -12,20 +12,26 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var all = Context.Kernel.Feature.ProcessPrograms;
-            var remove = Context.Message.SecsItem.Count == 0
-                ? all.ToList()
-                : Context.Message.SecsItem.Items.Select(x => all.FirstOrDefault(y => y.Id == x.ToText())).ToList();
-            var result = remove.Contains(null) ? SECS_RESPONSE.ACKC7.PPIDNotFound : SECS_RESPONSE.ACKC7.Accept;
+            var ids = Context.Message.SecsItem.Items.Select(x => x.ToText()).ToList();
+            Context.ReplyLater(Context.Kernel.ProcessProgramsTurn, async () => await Context.ReplyAsync(B((byte)await Delete(ids))));
+        }
 
-            foreach (var pp in remove)
+        private async Task<SECS_RESPONSE.ACKC7> Delete(List<string> ids)
+        {
+            var feature = Context.Kernel.Feature;
+            var all = feature.Current.ProcessPrograms;
+            // No id means all of them
+            var remove = ids.Count == 0 ? all : ids.Select(x => all.FirstOrDefault(y => y.Id == x)).ToList();
+            if (remove.Contains(null)) return SECS_RESPONSE.ACKC7.PPIDNotFound;
+
+            foreach (var x in remove)
             {
-                if (result != SECS_RESPONSE.ACKC7.Accept) break;
-                result = await Context.Kernel.CallAsync(x => x.ChangeProcessProgram(pp, ProcessProgramChange.Deleted), SECS_RESPONSE.ACKC7.PermissionNotGranted);
-                if (result == SECS_RESPONSE.ACKC7.Accept) all.Remove(pp);
+                var program = x.Copy();
+                var result = await Context.Kernel.CallAsync(y => y.ChangeProcessProgram(program, ProcessProgramChange.Deleted), SECS_RESPONSE.ACKC7.PermissionNotGranted);
+                if (result != SECS_RESPONSE.ACKC7.Accept) return result;
+                feature.Edit(f => f.ProcessPrograms.RemoveAll(y => y.Id == x.Id));
             }
-
-            await Context.ReplyAsync(B((byte)result));
+            return SECS_RESPONSE.ACKC7.Accept;
         }
     }
 }

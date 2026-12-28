@@ -2,6 +2,8 @@ using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Feature.Server;
+using SecsGem.NetCore.Handler.Common;
+using SecsGem.NetCore.Handler.Server;
 using SecsGem.NetCore.State.Client;
 using SecsGem.NetCore.Test.Helper;
 using System.Net;
@@ -17,17 +19,15 @@ namespace SecsGem.NetCore.Test.Test
         private sealed class Empty : ISecsGemEquipment
         { }
 
-        private readonly EquipmentConstant _speed = new() { Id = 2, Value = 50 };
-
         public override async Task Setup()
         {
             await base.Setup();
-            _speed.Value = 50;
-            _server.Feature.Commands.Add(new Command { Name = "START" });
-            _server.Feature.Terminals.Add(new Terminal { Id = 1 });
-            _server.Feature.EquipmentConstants.Add(_speed);
-            _server.Feature.StatusVariables.Add(new StatusVariable { Id = 1, Value = "old" });
-            _server.Feature.StatusVariables.Add(new StatusVariable { Id = 5, Standard = GemVariable.ControlState });
+            _server.Feature.Edit(f => f.Commands.Add(new Command { Name = "START" }));
+            _server.Feature.Edit(f => f.Commands.Add(new Command { Name = "STOP" }));
+            _server.Feature.Edit(f => f.Terminals.Add(new Terminal { Id = 1 }));
+            _server.Feature.Edit(f => f.EquipmentConstants.Add(new EquipmentConstant { Id = 2, Value = 50 }));
+            _server.Feature.Edit(f => f.StatusVariables.Add(new StatusVariable { Id = 1, Value = "old" }));
+            _server.Feature.Edit(f => f.StatusVariables.Add(new StatusVariable { Id = 5, Standard = GemVariable.ControlState }));
         }
 
         [TestCase(false)]
@@ -113,6 +113,182 @@ namespace SecsGem.NetCore.Test.Test
                 }
             }
             await _client.State.WaitForState(GemClientStateModel.ControlOffLine, 3000);
+        }
+
+        [Test]
+        public async Task Slow_Command_Does_Not_Block_Other_Messages()
+        {
+            using var stop = new ManualResetEventSlim();
+            _server.Equipment = new FakeEquipment
+            {
+                OnCommand = x =>
+                {
+                    if (x.Command.Name == "STOP") stop.Set();
+                    return stop.Wait(5000) ? SECS_RESPONSE.HCACK.Ok : SECS_RESPONSE.HCACK.CannotDoNow;
+                }
+            };
+
+            var start = _client.Function.S2F41HostCommandSend("START", new());
+            Assert.That((await _client.Function.S1F3SelectedEquipmentStatusRequest(new SecsId[] { 1 }))[1], Is.EqualTo("old"));
+            Assert.That(start.IsCompleted, Is.False);
+            Assert.That(await _client.Function.S2F41HostCommandSend("STOP", new()), Is.EqualTo(SECS_RESPONSE.HCACK.Ok));
+            Assert.That(await start, Is.EqualTo(SECS_RESPONSE.HCACK.Ok));
+        }
+
+        [TestCase(SECS_RESPONSE.HCACK.Ok, 0)]
+        [TestCase(SECS_RESPONSE.HCACK.CannotDoNow, 1)]
+        [TestCase(null, 1)]
+        public async Task Long_Command_Finishes_After_The_Reply(SECS_RESPONSE.HCACK? result, int expected)
+        {
+            _server._option.CommandReplyTimeout = 100;
+            var errors = new List<SecsGemException>();
+            using var finish = new ManualResetEventSlim();
+            var finished = false;
+            _server.Equipment = new FakeEquipment
+            {
+                OnCommand = _ =>
+                {
+                    finish.Wait(5000);
+                    finished = true;
+                    return result ?? throw new Exception("Door open");
+                },
+                OnError = errors.Add
+            };
+
+            Assert.That(await _client.Function.S2F41HostCommandSend("START", new()), Is.EqualTo(SECS_RESPONSE.HCACK.AsyncCompletion));
+            Assert.That(finished, Is.False);
+            finish.Set();
+            await Task.Delay(300);
+            Assert.That(finished);
+            // A crash is reported itself and as the refusal it leads to
+            Assert.That(errors, Has.Count.EqualTo(result == null ? 2 : expected));
+        }
+
+        [Test]
+        public async Task Constants_Are_Applied_One_After_The_Other()
+        {
+            var running = 0;
+            var order = new List<object>();
+            _server.Equipment = new FakeEquipment
+            {
+                OnConstants = x =>
+                {
+                    Assert.That(Interlocked.Increment(ref running), Is.EqualTo(1));
+                    order.Add(x[0].Value);
+                    Thread.Sleep(50);
+                    Interlocked.Decrement(ref running);
+                    return SECS_RESPONSE.EAC.Ok;
+                }
+            };
+            var expected = Enumerable.Range(1, 8).Cast<object>().ToList();
+            var replies = new List<Task<SECS_RESPONSE.EAC>>();
+            foreach (var x in expected)
+            {
+                replies.Add(_client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = 2, Value = x } }));
+                await Task.Delay(10);
+            }
+            Assert.That(await Task.WhenAll(replies), Is.All.EqualTo(SECS_RESPONSE.EAC.Ok));
+            Assert.That(order, Is.EqualTo(expected));
+            Assert.That(_server.Feature.EquipmentConstants[0].Value, Is.EqualTo(8));
+        }
+
+        [Test]
+        public async Task Refused_Constant_Keeps_What_The_Operator_Set_Meanwhile()
+        {
+            object seen = null;
+            _server.Equipment = new FakeEquipment
+            {
+                OnConstants = x =>
+                {
+                    seen = _server.Feature.EquipmentConstants[0].Value;
+                    // Only a copy
+                    x[0].Value = 1;
+                    _server.Function.SetEquipmentConstant(2, 90);
+                    return SECS_RESPONSE.EAC.Busy;
+                }
+            };
+            Assert.That(await _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = 2, Value = 60 } }), Is.EqualTo(SECS_RESPONSE.EAC.Busy));
+            Assert.That(seen, Is.EqualTo(50));
+            Assert.That(_server.Feature.EquipmentConstants[0].Value, Is.EqualTo(90));
+        }
+
+        [Test]
+        public async Task Waiting_Change_Is_Not_Made_After_The_Operator_Took_Control()
+        {
+            using var first = new ManualResetEventSlim();
+            using var entered = new ManualResetEventSlim();
+            var calls = 0;
+            _server.Equipment = new FakeEquipment
+            {
+                OnConstants = _ =>
+                {
+                    calls++;
+                    entered.Set();
+                    first.Wait(5000);
+                    return SECS_RESPONSE.EAC.Ok;
+                }
+            };
+            Task<SECS_RESPONSE.EAC> Set(int value) => _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = 2, Value = value } });
+
+            var accepted = Set(60);
+            Assert.That(entered.Wait(3000));
+            var waiting = Set(70);
+            // Behind it in the line
+            await _client.Function.S1F3SelectedEquipmentStatusRequest(new SecsId[] { 1 });
+            await _server.Function.GoOffline();
+            first.Set();
+            Assert.That(await accepted, Is.EqualTo(SECS_RESPONSE.EAC.Ok));
+            var ex = await AssertEx.ThrowAsync<SecsGemTransactionException>(() => waiting);
+            Assert.That(ex.SecsMessage.F, Is.EqualTo(0));
+            Assert.That(calls, Is.EqualTo(1));
+            Assert.That(_server.Feature.EquipmentConstants[0].Value, Is.EqualTo(60));
+        }
+
+        [SecsGemStream(1, 99)]
+        [SecsGemFunctionType(SecsGemFunctionType.ReadOnly)]
+        private sealed class LateHandler : SecsGemServerStreamHandler
+        {
+            public override async Task Execute()
+            {
+                var mode = Context.Message.SecsItem.GetString();
+                Context.ReplyLater(async () =>
+                {
+                    await Task.Delay(50);
+                    if (mode == "crash") throw new Exception("Bug");
+                    if (mode == "ok") await Context.ReplyAsync(Context.Message.SecsItem);
+                });
+                if (mode == "both") await Context.ReplyAsync(Item.A("now"));
+                if (mode == "early") throw new Exception("Bug");
+            }
+        }
+
+        [TestCase("ok", null)]
+        [TestCase("both", null)]
+        [TestCase("crash", 7)]
+        [TestCase("early", 7)]
+        [TestCase("forgot", 7)]
+        public async Task Own_Handler_Replies_Later(string mode, int? error)
+        {
+            _server.Handler.Register<LateHandler>();
+            var message = new SecsMessage(1, 99) { SecsItem = Item.A(mode) };
+            if (error == null)
+            {
+                Assert.That((await _client.Function.Send(message)).SecsItem.GetString(), Is.EqualTo(mode == "ok" ? "ok" : "now"));
+                return;
+            }
+            var ex = await AssertEx.ThrowAsync<SecsGemTransactionException>(() => _client.Function.Send(message));
+            Assert.That((ex.SecsMessage.S, ex.SecsMessage.F), Is.EqualTo((9, error)));
+        }
+
+        /// <summary>
+        /// More than the limit of replies that are still to come
+        /// </summary>
+        [Test]
+        public async Task Many_Slow_Messages_Are_All_Answered()
+        {
+            _server.Equipment = new FakeEquipment { OnUnknown = x => new SecsMessage(11, 2, false) };
+            var replies = await Task.WhenAll(Enumerable.Range(0, 300).Select(_ => _client.Function.Send(new SecsMessage(11, 1))));
+            Assert.That(replies.Select(x => x.F), Is.All.EqualTo(2));
         }
     }
 }

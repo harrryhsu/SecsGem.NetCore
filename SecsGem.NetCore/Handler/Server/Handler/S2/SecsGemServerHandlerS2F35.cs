@@ -1,3 +1,4 @@
+using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Enum;
@@ -12,66 +13,42 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var events = Context.Message.SecsItem[1].Items;
+            var links = Context.Message.SecsItem[1].Items
+                .Select(x => (Id: x[0].ToId(), Reports: x[1].Items.Select(y => y.ToId()).ToList()))
+                .ToList();
 
-            if (events.Length == 0)
+            await Context.ReplyAsync(B((byte)Context.Kernel.Feature.Edit(f => Link(f, links))));
+        }
+
+        /// <summary>
+        /// Everything is checked before the first change
+        /// </summary>
+        private static SECS_RESPONSE.LRACK Link(SecsGemServerFeature f, List<(SecsId Id, List<SecsId> Reports)> links)
+        {
+            if (links.Count == 0)
             {
-                foreach (var x in Context.Kernel.Feature.CollectionEvents) x.CollectionReports.Clear();
-                await Context.ReplyAsync(B((byte)SECS_RESPONSE.LRACK.Ok));
-                return;
+                foreach (var x in f.CollectionEvents) x.CollectionReports.Clear();
+                return SECS_RESPONSE.LRACK.Ok;
             }
 
-            foreach (var evt in events)
+            List<(CollectionEvent Event, List<CollectionReport> Reports)> changes = new();
+            foreach (var (id, rpids) in links)
             {
-                var id = evt[0].ToId();
-                var rpids = evt[1].Items.Select(x => x.ToId());
-                var existing = Context.Kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Id == id);
-
-                if (existing == null)
-                {
-                    await Context.ReplyAsync(B((byte)SECS_RESPONSE.LRACK.OneOrMoreCeidInvalid));
-                    return;
-                }
-                else if (rpids.Any(x => Context.Kernel.Feature.CollectionReports.All(y => y.Id != x)))
-                {
-                    await Context.ReplyAsync(B((byte)SECS_RESPONSE.LRACK.OneOrMoreRptidInvalid));
-                    return;
-                }
-                else
-                {
-                    foreach (var rpid in rpids)
-                    {
-                        var existingReport = existing.CollectionReports.FirstOrDefault(x => x.Id == rpid);
-                        if (existingReport != null)
-                        {
-                            await Context.ReplyAsync(B((byte)SECS_RESPONSE.LRACK.OneOrMoreCeidAlreadyDefined));
-                            return;
-                        }
-                    }
-                }
+                var ce = f.CollectionEvents.FirstOrDefault(x => x.Id == id);
+                if (ce == null) return SECS_RESPONSE.LRACK.OneOrMoreCeidInvalid;
+                var reports = rpids.Select(x => f.CollectionReports.FirstOrDefault(y => y.Id == x)).ToList();
+                if (reports.Contains(null)) return SECS_RESPONSE.LRACK.OneOrMoreRptidInvalid;
+                if (ce.CollectionReports.Any(x => rpids.Contains(x.Id))) return SECS_RESPONSE.LRACK.OneOrMoreCeidAlreadyDefined;
+                changes.Add((ce, reports));
             }
 
-            foreach (var evt in events)
+            foreach (var (ce, reports) in changes)
             {
-                var id = evt[0].ToId();
-                var rpids = evt[1].Items.Select(x => x.ToId());
-                var existing = Context.Kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Id == id);
-
-                if (rpids.Count() == 0)
-                {
-                    existing.CollectionReports.Clear();
-                }
-                else
-                {
-                    foreach (var rpid in rpids)
-                    {
-                        var existingReport = Context.Kernel.Feature.CollectionReports.First(x => x.Id == rpid);
-                        existing.CollectionReports.Add(existingReport);
-                    }
-                }
+                // Without reports the links are removed
+                if (reports.Count == 0) ce.CollectionReports.Clear();
+                else ce.CollectionReports.AddRange(reports);
             }
-
-            await Context.ReplyAsync(B((byte)SECS_RESPONSE.LRACK.Ok));
+            return SECS_RESPONSE.LRACK.Ok;
         }
     }
 }

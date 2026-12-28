@@ -12,7 +12,7 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            IEnumerable<CollectionReport> items;
+            IEnumerable<ICollectionReport> items;
             if (Context.Message.SecsItem.Count == 0)
             {
                 items = Context.Kernel.Feature.CollectionReports;

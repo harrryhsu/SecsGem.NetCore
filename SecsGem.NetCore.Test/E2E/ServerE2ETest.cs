@@ -30,22 +30,24 @@ namespace SecsGem.NetCore.Test.E2E
             _equipment = new FakeEquipment { OnError = x => output.WriteLine($"server: {x}") };
             _server.Equipment = _equipment;
 
-            var f = _server.Feature;
-            f.Device.Model = "Tool";
-            f.Device.Revision = "1.0";
-            // Ids on purpose in the range of U1, U2 and U4, the host uses the smallest type that fits
-            f.StatusVariables.Add(new StatusVariable { Id = 1, Name = "State", Unit = "", Value = "IDLE" });
-            f.StatusVariables.Add(new StatusVariable { Id = 300, Name = "Temp", Unit = "\u00B0C", Value = 25.5 });
-            f.StatusVariables.Add(new StatusVariable { Id = 70000, Name = "Far", Unit = "mm", Value = 3u });
-            f.EquipmentConstants.Add(new EquipmentConstant { Id = 20, Name = "Speed", Min = 0, Max = 500, Default = 50, Value = 50, Unit = "rpm" });
-            f.DataVariables.Add(new DataVariable { Id = "LOT", Name = "Lot id", Unit = "" });
-            f.DataVariables.Add(new DataVariable { Id = "COUNT", Name = "Wafer count", Unit = "pcs" });
-            f.DataVariables.Add(new DataVariable { Id = 1000, Name = "Pressure", Unit = "Pa", Value = 1.5 });
-            f.CollectionEvents.Add(new CollectionEvent { Id = 100, Name = "Started" });
-            f.Alarms.Add(new Alarm { Id = 7, Description = "Chamber too hot" });
-            f.Commands.Add(new Command { Name = "START" });
-            f.Terminals.Add(new Terminal { Id = 1, Name = "Main" });
-            f.ProcessPrograms.Add(new ProcessProgram { Id = "OLD", Body = new byte[] { 1, 2 } });
+            _server.Feature.Edit(f =>
+            {
+                f.Device.Model = "Tool";
+                f.Device.Revision = "1.0";
+                // Ids on purpose in the range of U1, U2 and U4, the host uses the smallest type that fits
+                f.StatusVariables.Add(new StatusVariable { Id = 1, Name = "State", Unit = "", Value = "IDLE" });
+                f.StatusVariables.Add(new StatusVariable { Id = 300, Name = "Temp", Unit = "\u00B0C", Value = 25.5 });
+                f.StatusVariables.Add(new StatusVariable { Id = 70000, Name = "Far", Unit = "mm", Value = 3u });
+                f.EquipmentConstants.Add(new EquipmentConstant { Id = 20, Name = "Speed", Min = 0, Max = 500, Default = 50, Value = 50, Unit = "rpm" });
+                f.DataVariables.Add(new DataVariable { Id = "LOT", Name = "Lot id", Unit = "" });
+                f.DataVariables.Add(new DataVariable { Id = "COUNT", Name = "Wafer count", Unit = "pcs" });
+                f.DataVariables.Add(new DataVariable { Id = 1000, Name = "Pressure", Unit = "Pa", Value = 1.5 });
+                f.CollectionEvents.Add(new CollectionEvent { Id = 100, Name = "Started" });
+                f.Alarms.Add(new Alarm { Id = 7, Description = "Chamber too hot" });
+                f.Commands.Add(new Command { Name = "START" });
+                f.Terminals.Add(new Terminal { Id = 1, Name = "Main" });
+                f.ProcessPrograms.Add(new ProcessProgram { Id = "OLD", Body = new byte[] { 1, 2 } });
+            });
 
             await _server.StartAsync();
             await _host.Call("connect");
@@ -120,7 +122,7 @@ namespace SecsGem.NetCore.Test.E2E
             _host.Dispose();
             _host = await Peer.Start("host", _target.Port);
             await using var server = new SecsGemServer(new SecsGemOption { Target = _target, TextEncoding = System.Text.Encoding.Latin1 });
-            server.Feature.StatusVariables.Add(new StatusVariable { Id = 1, Name = "Temp", Unit = "\u00B0C" });
+            server.Feature.Edit(f => f.StatusVariables.Add(new StatusVariable { Id = 1, Name = "Temp", Unit = "\u00B0C" }));
             await server.StartAsync();
             await _host.Call("connect");
             await _host.Call("wait_communicating");
@@ -131,7 +133,7 @@ namespace SecsGem.NetCore.Test.E2E
         [Test]
         public async Task Report_With_Every_Kind_Of_Variable()
         {
-            _server.Feature.DataVariables[0].Value = "LOT-1";
+            _server.Feature.Edit(f => f.DataVariables[0].Value = "LOT-1");
             await GoOnline();
             await _host.Call("subscribe", 100, new object[] { 300, 20, "LOT" }, "RPT");
             await _server.Function.S6F11EventReportSend(100);
@@ -162,7 +164,7 @@ namespace SecsGem.NetCore.Test.E2E
             await _server.State.WaitForState(GemServerStateModel.Disconnected, 3000);
             foreach (var lot in new[] { "A", "B", "C" })
             {
-                _server.Feature.DataVariables[0].Value = lot;
+                _server.Feature.Edit(f => f.DataVariables[0].Value = lot);
                 await _server.Function.S6F11EventReportSend(100);
             }
 
@@ -200,12 +202,15 @@ namespace SecsGem.NetCore.Test.E2E
         [Test]
         public async Task Journey_Production_Run()
         {
-            var f = _server.Feature;
+            var feature = _server.Feature;
             _equipment.OnCommand = x =>
             {
-                f.StatusVariables[0].Value = "RUNNING " + x.Params["LOT"];
-                f.DataVariables[0].Value = x.Params["LOT"];
-                f.DataVariables[1].Value = 25;
+                feature.Edit(f =>
+                {
+                    f.StatusVariables[0].Value = "RUNNING " + x.Params["LOT"];
+                    f.DataVariables[0].Value = x.Params["LOT"];
+                    f.DataVariables[1].Value = 25;
+                });
                 return SECS_RESPONSE.HCACK.Ok;
             };
 
@@ -216,7 +221,7 @@ namespace SecsGem.NetCore.Test.E2E
 
             // Subscribe to the start event and the alarm
             await _host.Call("subscribe", 100, new object[] { "LOT", "COUNT", 1000 }, 1000);
-            Assert.That(f.CollectionEvents[0].Enabled, Is.True);
+            Assert.That(feature.CollectionEvents[0].Enabled, Is.True);
             Assert.That(await _host.Send(5, 3, "{\"ALED\":128,\"ALID\":7}"), Is.EqualTo("[\"S5F4\",0]"));
 
             // Recipe
@@ -224,7 +229,7 @@ namespace SecsGem.NetCore.Test.E2E
             Assert.That(await _host.Send(7, 1, "{\"PPID\":\"R1\",\"LENGTH\":3000}"), Is.EqualTo("[\"S7F2\",0]"));
             Assert.That(await _host.Send(7, 3, $"{{\"PPID\":\"R1\",\"PPBODY\":\"{body}\"}}"), Is.EqualTo("[\"S7F4\",0]"));
             Assert.That(await _host.Send(7, 19), Is.EqualTo("[\"S7F20\",[\"OLD\",\"R1\"]]"));
-            Assert.That(f.ProcessPrograms[1].Body, Is.EqualTo(System.Text.Encoding.ASCII.GetBytes(body)));
+            Assert.That(feature.ProcessPrograms[1].Body, Is.EqualTo(System.Text.Encoding.ASCII.GetBytes(body)));
 
             // Start the lot, the tool reports it with the linked values
             Assert.That(await _host.Send(2, 41, "{\"RCMD\":\"START\",\"PARAMS\":[{\"CPNAME\":\"LOT\",\"CPVAL\":\"LOT-42\"}]}"), Does.Contain("\"HCACK\":0"));

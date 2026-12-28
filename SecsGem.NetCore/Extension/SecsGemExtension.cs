@@ -17,7 +17,7 @@ namespace SecsGem.NetCore.Extension
         public static void UseSecsGem<TEquipment>(this WebApplication app, Action<SecsGemServerFeature> setup = null) where TEquipment : ISecsGemEquipment
         {
             var server = app.Services.GetRequiredService<SecsGemServer>();
-            setup?.Invoke(server.Feature);
+            if (setup != null) server.Feature.Edit(setup);
 
             server.HandlerScope = async call =>
             {

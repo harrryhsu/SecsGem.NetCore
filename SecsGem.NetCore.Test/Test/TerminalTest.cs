@@ -13,11 +13,11 @@ namespace SecsGem.NetCore.Test.Test
         {
             await base.Setup();
 
-            _server.Feature.Terminals.Add(new Terminal
+            _server.Feature.Edit(f => f.Terminals.Add(new Terminal
             {
                 Id = 1,
                 Name = "Test",
-            });
+            }));
 
             _server.Equipment = new FakeEquipment
             {

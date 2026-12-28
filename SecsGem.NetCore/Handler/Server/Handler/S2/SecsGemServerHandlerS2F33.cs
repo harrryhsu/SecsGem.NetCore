@@ -13,73 +13,50 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var reports = Context.Message.SecsItem[1].Items;
+            var reports = Context.Message.SecsItem[1].Items
+                .Select(x => (Id: x[0].ToId(), Variables: x[1].Items.Select(y => y.ToId()).ToList()))
+                .ToList();
 
-            if (reports.Length == 0)
+            await Context.ReplyAsync(B((byte)Context.Kernel.Feature.Edit(f => Define(f, reports))));
+        }
+
+        /// <summary>
+        /// Everything is checked before the first change
+        /// </summary>
+        private static SECS_RESPONSE.DRACK Define(SecsGemServerFeature f, List<(SecsId Id, List<SecsId> Variables)> reports)
+        {
+            if (reports.Count == 0)
             {
-                Context.Kernel.Feature.CollectionReports.Clear();
-                foreach (var x in Context.Kernel.Feature.CollectionEvents) x.CollectionReports.Clear();
-
-                await Context.ReplyAsync(B((byte)SECS_RESPONSE.DRACK.Ok));
-                return;
+                f.CollectionReports.Clear();
+                foreach (var x in f.CollectionEvents) x.CollectionReports.Clear();
+                return SECS_RESPONSE.DRACK.Ok;
             }
 
             List<CollectionReport> remove = new();
             List<CollectionReport> add = new();
-
-            foreach (var report in reports)
+            foreach (var (id, vids) in reports)
             {
-                var id = report[0].ToId();
-                var vids = report[1].Items.Select(x => x.ToId()).ToList();
-                var existing = Context.Kernel.Feature.CollectionReports.FirstOrDefault(x => x.Id == id);
-
+                var existing = f.CollectionReports.FirstOrDefault(x => x.Id == id);
                 if (vids.Count == 0)
                 {
-                    if (existing == null)
-                    {
-                        await Context.ReplyAsync(B((byte)SECS_RESPONSE.DRACK.InvalidFormat));
-                        return;
-                    }
-                    else
-                    {
-                        remove.Add(existing);
-                    }
+                    if (existing == null) return SECS_RESPONSE.DRACK.InvalidFormat;
+                    remove.Add(existing);
+                    continue;
                 }
-                else
-                {
-                    if (existing != null || add.Any(x => x.Id == id))
-                    {
-                        await Context.ReplyAsync(B((byte)SECS_RESPONSE.DRACK.AlreadyDefined));
-                        return;
-                    }
-                    else if (vids.Any(x => Context.Kernel.Feature.FindVariable(x) == null))
-                    {
-                        await Context.ReplyAsync(B((byte)SECS_RESPONSE.DRACK.InvalidVid));
-                        return;
-                    }
-                    else
-                    {
-                        add.Add(new CollectionReport
-                        {
-                            Id = id,
-                            Variables = vids.Select(x => Context.Kernel.Feature.FindVariable(x)).ToList()
-                        });
-                    }
-                }
+
+                if (existing != null || add.Any(x => x.Id == id)) return SECS_RESPONSE.DRACK.AlreadyDefined;
+                var variables = vids.Select(f.FindVariable).ToList();
+                if (variables.Contains(null)) return SECS_RESPONSE.DRACK.InvalidVid;
+                add.Add(new CollectionReport { Id = id, Variables = variables });
             }
 
-            remove.ForEach(x =>
+            foreach (var x in remove)
             {
-                Context.Kernel.Feature.CollectionReports.Remove(x);
-                foreach (var ce in Context.Kernel.Feature.CollectionEvents) ce.CollectionReports.RemoveAll(y => y.Id == x.Id);
-            });
-
-            add.ForEach(x =>
-            {
-                Context.Kernel.Feature.CollectionReports.Add(x);
-            });
-
-            await Context.ReplyAsync(B((byte)SECS_RESPONSE.DRACK.Ok));
+                f.CollectionReports.Remove(x);
+                foreach (var ce in f.CollectionEvents) ce.CollectionReports.RemoveAll(y => y.Id == x.Id);
+            }
+            f.CollectionReports.AddRange(add);
+            return SECS_RESPONSE.DRACK.Ok;
         }
     }
 }

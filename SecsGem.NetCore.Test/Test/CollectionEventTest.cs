@@ -6,13 +6,13 @@ namespace SecsGem.NetCore.Test.Test
 {
     public class CollectionEventTest : SecsGemTestBase
     {
-        public CollectionEvent CE { get; set; }
+        private ICollectionEvent CE => _server.Feature.CollectionEvents[0];
 
         public override async Task Setup()
         {
             await base.Setup();
 
-            CE = new CollectionEvent
+            var ce = new CollectionEvent
             {
                 Id = 1,
                 Enabled = true,
@@ -45,9 +45,9 @@ namespace SecsGem.NetCore.Test.Test
                     }
                 }
             };
-            _server.Feature.CollectionEvents.Add(CE);
-            _server.Feature.CollectionReports.AddRange(CE.CollectionReports);
-            _server.Feature.DataVariables.AddRange(CE.CollectionReports.SelectMany(x => x.Variables).OfType<DataVariable>());
+            _server.Feature.Edit(f => f.CollectionEvents.Add(ce));
+            _server.Feature.Edit(f => f.CollectionReports.AddRange(ce.CollectionReports));
+            _server.Feature.Edit(f => f.DataVariables.AddRange(ce.CollectionReports.SelectMany(x => x.Variables).OfType<DataVariable>()));
         }
 
         [Test]
@@ -170,7 +170,7 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(ces.Count, Is.EqualTo(1));
             Assert.That(ces.First(), Is.EqualTo((SecsId)1));
 
-            _server.Feature.CollectionEvents.First().Enabled = false;
+            _server.Feature.Edit(f => f.CollectionEvents.First().Enabled = false);
             ces = await _client.Function.S2F57RequestEnabledEvents();
             Assert.That(ces.Count, Is.EqualTo(0));
         }
@@ -348,7 +348,7 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Enable_Disable_Collection_Event()
         {
-            _server.Feature.CollectionEvents.Add(new CollectionEvent { Id = 2, Enabled = true });
+            _server.Feature.Edit(f => f.CollectionEvents.Add(new CollectionEvent { Id = 2, Enabled = true }));
 
             Assert.That(await _client.Function.S2F37EnableDisableEventReport(false, new SecsId[] { 1 }), Is.True);
             Assert.That(await _client.Function.S2F57RequestEnabledEvents(), Is.EqualTo(new SecsId[] { 2 }));
@@ -390,8 +390,8 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Report_With_Every_Kind_Of_Variable()
         {
-            _server.Feature.StatusVariables.Add(new StatusVariable { Id = 10 });
-            _server.Feature.EquipmentConstants.Add(new EquipmentConstant { Id = 20, Value = 50 });
+            _server.Feature.Edit(f => f.StatusVariables.Add(new StatusVariable { Id = 10 }));
+            _server.Feature.Edit(f => f.EquipmentConstants.Add(new EquipmentConstant { Id = 20, Value = 50 }));
             _server.Equipment = new FakeEquipment
             {
                 OnRead = variables =>
@@ -426,6 +426,50 @@ namespace SecsGem.NetCore.Test.Test
             var report = new CollectionReport { Id = 9, Variables = new() { new() { Id = "Test1" } } };
             Assert.That(await _client.Function.S2F33DefineReport(1, new[] { report, report }), Is.EqualTo(SECS_RESPONSE.DRACK.AlreadyDefined));
             Assert.That(_server.Feature.CollectionReports.Select(x => x.Id), Is.EqualTo(new SecsId[] { 2, 3 }));
+        }
+
+        /// <summary>
+        /// The host changes reports and links while the equipment sends events and the other way around
+        /// </summary>
+        [Test]
+        public async Task Reports_Change_While_Events_Are_Sent()
+        {
+            var errors = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            _server.Equipment = new FakeEquipment { OnError = x => errors.Enqueue(x.ToString()) };
+            _client.Host = new FakeHost
+            {
+                OnEvent = x =>
+                {
+                    // Either all of it or nothing
+                    var ids = string.Join(",", x.CollectionReports.Select(y => y.Id));
+                    if (ids is not ("" or "2,3" or "50,51,52")) errors.Enqueue("Reports " + ids);
+                }
+            };
+
+            var done = false;
+            var senders = Enumerable.Range(0, 4).Select(_ => Task.Run(async () =>
+            {
+                while (!Volatile.Read(ref done)) await _server.Function.S6F11EventReportSend(1);
+            })).ToList();
+            var readers = Enumerable.Range(0, 2).Select(_ => Task.Run(async () =>
+            {
+                while (!Volatile.Read(ref done))
+                {
+                    await _client.Function.S2F55RequestEventReportLinks();
+                    foreach (var x in _server.Feature.CollectionEvents.SelectMany(x => x.CollectionReports)) _ = x.Variables.Count;
+                }
+            })).ToList();
+
+            var reports = new uint[] { 50, 51, 52 }.Select(x => new CollectionReport { Id = x, Variables = new() { new() { Id = "Test1" } } }).ToList();
+            for (var i = 0; i < 200; i++)
+            {
+                await _client.Function.S2F33DefineReport(1, Array.Empty<CollectionReport>());
+                Assert.That(await _client.Function.S2F33DefineReport(1, reports), Is.EqualTo(SECS_RESPONSE.DRACK.Ok));
+                Assert.That(await _client.Function.S2F35LinkEventReport(1, new[] { new CollectionEvent { Id = 1, CollectionReports = reports } }), Is.EqualTo(SECS_RESPONSE.LRACK.Ok));
+            }
+            Volatile.Write(ref done, true);
+            await Task.WhenAll(senders.Concat(readers));
+            Assert.That(errors, Is.Empty);
         }
     }
 }

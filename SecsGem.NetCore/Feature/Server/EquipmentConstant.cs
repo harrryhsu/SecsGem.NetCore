@@ -2,7 +2,7 @@ using SecsGem.NetCore.Helper;
 
 namespace SecsGem.NetCore.Feature.Server
 {
-    public class EquipmentConstant : Variable
+    public class EquipmentConstant : Variable, IEquipmentConstant
     {
         /// <summary>
         /// Smallest number S2F15 accepts, null for no limit
@@ -15,6 +15,13 @@ namespace SecsGem.NetCore.Feature.Server
         public object Max { get; set; }
 
         public object Default { get; set; }
+
+        internal EquipmentConstant CopyWith(object value)
+        {
+            var copy = (EquipmentConstant)Copy();
+            copy.Value = value;
+            return copy;
+        }
 
         /// <returns>False if the value does not fit the type or the limits</returns>
         internal bool TryConvert(object value, out object result)

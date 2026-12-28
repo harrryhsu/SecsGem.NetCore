@@ -5,7 +5,7 @@ namespace SecsGem.NetCore.Feature.Server
     /// <summary>
     /// Status variable, data variable or equipment constant. They share one id space (VID) since a report refers to all of them.
     /// </summary>
-    public class Variable
+    public class Variable : IVariable
     {
         public SecsId Id { get; init; }
 
@@ -24,5 +24,7 @@ namespace SecsGem.NetCore.Feature.Server
         /// Set to use an own id for a standard variable of GEM, the library adds the missing ones
         /// </summary>
         public GemVariable? Standard { get; init; }
+
+        internal Variable Copy() => (Variable)MemberwiseClone();
     }
 }

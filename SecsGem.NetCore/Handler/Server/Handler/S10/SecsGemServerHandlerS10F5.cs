@@ -24,8 +24,11 @@ namespace SecsGem.NetCore.Handler.Server
             }
 
             var display = new TerminalText { Id = id, Lines = lines };
-            var result = await Context.Kernel.CallAsync(x => x.DisplayText(display), SECS_RESPONSE.ACKC10.WillNotBeDisplayed);
-            await Context.ReplyAsync(B((byte)result));
+            Context.ReplyLater(Context.Kernel.TerminalTurn, async () =>
+            {
+                var result = await Context.Kernel.CallAsync(x => x.DisplayText(display), SECS_RESPONSE.ACKC10.WillNotBeDisplayed);
+                await Context.ReplyAsync(B((byte)result));
+            });
         }
     }
 }

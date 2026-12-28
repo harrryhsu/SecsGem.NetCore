@@ -53,9 +53,10 @@ namespace SecsGem.NetCore.Function
                 return 0;
             }
 
-            var variables = request[4].Items.Select(x => _kernel.Feature.StatusVariables.FirstOrDefault(y => y.Id == x.ToId())).ToList();
+            var feature = _kernel.Feature.Current;
+            var variables = request[4].Items.Select(x => x.ToId()).ToList();
             var size = Number(request[3]);
-            if (variables.Count == 0 || variables.Contains(null)) return 4;
+            if (variables.Count == 0 || variables.Any(x => feature.FindVariable(x) is not StatusVariable)) return 4;
             if (!TryParsePeriod(request[1].ToText(), out var period)) return 3;
             if (size == 0 || size > total || size > (ulong)(MaxValuesPerMessage / variables.Count)) return 5;
             if (_traces.Count >= MaxTraces && !_traces.ContainsKey(id)) return 2;
@@ -78,7 +79,7 @@ namespace SecsGem.NetCore.Function
             if (_traces.TryRemove(id, out var trace)) trace.Cts.Cancel();
         }
 
-        private async Task Run(SecsId id, Trace trace, List<StatusVariable> variables, TimeSpan period, ulong total, int groupSize)
+        private async Task Run(SecsId id, Trace trace, List<SecsId> ids, TimeSpan period, ulong total, int groupSize)
         {
             var buffered = 0L;
             try
@@ -92,7 +93,9 @@ namespace SecsGem.NetCore.Function
                     // Nobody to tell
                     if (!_kernel.State.IsReadable && !_kernel.Spool.Active) continue;
 
-                    foreach (var value in await _kernel.Variables.Read(variables))
+                    // Every time again, the values change. Empty if it was removed.
+                    var feature = _kernel.Feature.Current;
+                    foreach (var value in await _kernel.Variables.Read(ids.Select(x => feature.FindVariable(x) ?? new Variable { Id = x }).ToList()))
                     {
                         var size = value.Encode().Length + (CountItems(value) * ItemOverhead);
                         buffered += size;

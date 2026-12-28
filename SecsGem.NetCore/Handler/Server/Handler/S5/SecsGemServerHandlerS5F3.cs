@@ -13,14 +13,14 @@ namespace SecsGem.NetCore.Handler.Server
         {
             var enabled = Context.Message.SecsItem[0].FirstValue<byte>() == 128;
             var id = Context.Message.SecsItem[1].ToId();
-            var alarm = Context.Kernel.Feature.Alarms.FirstOrDefault(x => x.Id == id);
-
-            if (alarm != null)
+            var found = Context.Kernel.Feature.Edit(f =>
             {
-                alarm.Enabled = enabled;
-            }
+                var alarm = f.Alarms.FirstOrDefault(x => x.Id == id);
+                if (alarm != null) alarm.Enabled = enabled;
+                return alarm != null;
+            });
 
-            await Context.ReplyAsync(B((byte)(alarm != null ? 0x0 : 0x1)));
+            await Context.ReplyAsync(B((byte)(found ? 0x0 : 0x1)));
         }
     }
 }

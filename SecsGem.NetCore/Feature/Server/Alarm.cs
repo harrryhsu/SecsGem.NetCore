@@ -1,6 +1,6 @@
-﻿namespace SecsGem.NetCore.Feature.Server
+namespace SecsGem.NetCore.Feature.Server
 {
-    public class Alarm
+    public class Alarm : IAlarm
     {
         public SecsId Id { get; init; }
 
@@ -32,5 +32,7 @@
         public SecsId ClearEventId { get; init; }
 
         internal byte Alcd => (byte)((Active ? 0x80 : 0) | (Code & 0x7F));
+
+        internal Alarm Copy() => (Alarm)MemberwiseClone();
     }
 }

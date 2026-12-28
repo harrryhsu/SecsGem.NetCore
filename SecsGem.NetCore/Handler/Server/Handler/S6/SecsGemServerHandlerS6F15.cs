@@ -15,11 +15,11 @@ namespace SecsGem.NetCore.Handler.Server
             var id = Context.Message.SecsItem.ToId();
             var ce = Context.Kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Id == id) ?? new CollectionEvent { Id = id };
 
-            await Context.ReplyAsync(L(
+            Context.ReplyLater(async () => await Context.ReplyAsync(L(
                 U4(0),
                 ce.Id.ToItem(),
                 await Context.Kernel.Function.GetReports(ce)
-            ));
+            )));
         }
     }
 }

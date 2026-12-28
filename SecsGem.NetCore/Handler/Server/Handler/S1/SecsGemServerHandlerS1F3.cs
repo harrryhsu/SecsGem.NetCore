@@ -12,21 +12,14 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            IEnumerable<Variable> items;
-            if (Context.Message.SecsItem.Count == 0)
-            {
-                items = Context.Kernel.Feature.StatusVariables.ToList();
-            }
-            else
-            {
-                items = Context.Message.SecsItem.Items.Select(x =>
-                    (Variable)Context.Kernel.Feature.StatusVariables.FirstOrDefault(y => y.Id == x.ToId())
-                    // Unknown, sent empty and the equipment is not asked for it
-                    ?? new Variable { Id = x.ToId() }
-                ).ToList();
-            }
+            var feature = Context.Kernel.Feature.Current;
+            var ids = Context.Message.SecsItem.Items.Select(x => x.ToId()).ToList();
+            var variables = ids.Count == 0
+                ? feature.StatusVariables.ToList<IVariable>()
+                // Unknown ones are sent empty and the equipment is not asked for them
+                : ids.Select(x => (IVariable)(feature.FindVariable(x) as StatusVariable ?? new Variable { Id = x })).ToList();
 
-            await Context.ReplyAsync(L(await Context.Kernel.Variables.Read(items)));
+            Context.ReplyLater(async () => await Context.ReplyAsync(L(await Context.Kernel.Variables.Read(variables))));
         }
     }
 }

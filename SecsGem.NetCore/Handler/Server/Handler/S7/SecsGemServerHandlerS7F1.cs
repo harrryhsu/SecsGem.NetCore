@@ -20,7 +20,7 @@ namespace SecsGem.NetCore.Handler.Server
             {
                 // Exists once the body arrives with S7F3
                 var grant = new object();
-                Context.Kernel.Feature.GrantedProcessPrograms[id] = grant;
+                Context.Kernel.GrantedProcessPrograms[id] = grant;
                 _ = ExpectProcessProgram(Context.Kernel, id, grant);
             }
 
@@ -37,7 +37,7 @@ namespace SecsGem.NetCore.Handler.Server
                 await Task.Delay(kernel._option.ConversationTimeout, kernel.Stopping);
                 await kernel.InOrderAsync(async () =>
                 {
-                    var granted = kernel.Feature.GrantedProcessPrograms;
+                    var granted = kernel.GrantedProcessPrograms;
                     if (!granted.TryGetValue(id, out var current) || current != grant) return;
                     granted.Remove(id);
                     await kernel.SendAsync(new SecsMessage(9, (byte)HsmsErrorCode.ConversationTimeout, false) { SecsItem = L(A("S07F03"), A(id)) });

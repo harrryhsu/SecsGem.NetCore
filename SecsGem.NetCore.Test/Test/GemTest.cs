@@ -59,13 +59,15 @@ namespace SecsGem.NetCore.Test.Test
             var option = new SecsGemOption { Target = _target, StoragePath = _path };
             configure?.Invoke(option);
             var server = _server = new SecsGemServer(option);
-            var f = server.Feature;
-            f.StatusVariables.Add(new StatusVariable { Id = 1, Name = "Temp", Value = 20 });
-            f.EquipmentConstants.Add(new EquipmentConstant { Id = 2, Name = "Speed", Value = 50, Min = 0, Max = 100 });
-            f.DataVariables.Add(new DataVariable { Id = 3, Value = "LOT" });
-            f.CollectionEvents.Add(new CollectionEvent { Id = 10, Name = "Started" });
-            f.Alarms.Add(new Alarm { Id = 7, Description = "Hot" });
-            init?.Invoke(f);
+            server.Feature.Edit(f =>
+            {
+                f.StatusVariables.Add(new StatusVariable { Id = 1, Name = "Temp", Value = 20 });
+                f.EquipmentConstants.Add(new EquipmentConstant { Id = 2, Name = "Speed", Value = 50, Min = 0, Max = 100 });
+                f.DataVariables.Add(new DataVariable { Id = 3, Value = "LOT" });
+                f.CollectionEvents.Add(new CollectionEvent { Id = 10, Name = "Started" });
+                f.Alarms.Add(new Alarm { Id = 7, Description = "Hot" });
+                init?.Invoke(f);
+            });
             server.Equipment = _equipment = new FakeEquipment
             {
                 OnConstants = constants =>
@@ -321,7 +323,7 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Alarms_At_The_Same_Time_Keep_Their_Own_Id()
         {
-            _server.Feature.Alarms.Add(new Alarm { Id = 8 });
+            _server.Feature.Edit(f => f.Alarms.Add(new Alarm { Id = 8 }));
             await Subscribe(Id(GemEvent.AlarmSet), Id(GemVariable.AlarmId), 1);
             // Both are waiting for the equipment at once
             _equipment.OnRead = _ => Thread.Sleep(200);
@@ -397,7 +399,7 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Failed_Command_Is_Not_Acknowledged()
         {
-            _server.Feature.Commands.Add(new Command { Name = "START" });
+            _server.Feature.Edit(f => f.Commands.Add(new Command { Name = "START" }));
             string target = null;
             _equipment.OnCommand = x =>
             {
@@ -463,6 +465,37 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(_server.Feature.EquipmentConstants[0].Value, Is.EqualTo(50));
         }
 
+        /// <summary>
+        /// Back to what the equipment starts with is a change too, 60 is stored
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task Constant_Set_Back_To_Its_Start_Value(bool accepted)
+        {
+            var speed = new[] { new EquipmentConstant { Id = 2, Value = 60 } };
+            await _client.Function.S2F15NewEquipmentConstantSend(speed);
+            await _client.DisposeAsync();
+            await _server.DisposeAsync();
+            await StartServer(created: _ => { if (!accepted) _equipment.OnConstants = _ => SECS_RESPONSE.EAC.Busy; });
+            await StartClient();
+            Assert.That(_server.Feature.EquipmentConstants[0].Value, Is.EqualTo(accepted ? 60 : 50));
+
+            _equipment.OnConstants = _ => SECS_RESPONSE.EAC.Ok;
+            speed[0].Value = 50;
+            Assert.That(await _client.Function.S2F15NewEquipmentConstantSend(speed), Is.EqualTo(SECS_RESPONSE.EAC.Ok));
+            await Restart();
+            Assert.That(_server.Feature.EquipmentConstants[0].Value, Is.EqualTo(50));
+        }
+
+        [Test]
+        public async Task Report_Of_The_Last_Alarm_Can_Be_Read_Later()
+        {
+            await Subscribe(Id(GemEvent.AlarmSet), Id(GemVariable.AlarmId));
+            await _server.Function.S5F1AlarmReportSend(7);
+            var reply = await _client.Function.Send(new SecsMessage(6, 15) { SecsItem = Item.U4(Ids + (uint)GemEvent.AlarmSet) });
+            Assert.That(reply.SecsItem[2][0][1][0].FirstValue<uint>(), Is.EqualTo(7));
+        }
+
         [Test]
         public async Task Constant_Starts_With_Its_Default()
         {
@@ -473,7 +506,7 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Failed_Terminal_And_Clock_Are_Reported()
         {
-            _server.Feature.Terminals.Add(new Terminal { Id = 1 });
+            _server.Feature.Edit(f => f.Terminals.Add(new Terminal { Id = 1 }));
             _equipment.OnTime = _ => throw new Exception("No clock");
             _equipment.OnText = _ => throw new Exception("No screen");
             foreach (var message in new[]
@@ -544,7 +577,7 @@ namespace SecsGem.NetCore.Test.Test
         {
             foreach (var x in lots)
             {
-                _server.Feature.DataVariables[0].Value = x;
+                _server.Feature.Edit(f => f.DataVariables[0].Value = x);
                 await _server.Function.S6F11EventReportSend(10);
             }
         }
@@ -677,7 +710,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Trace_With_Too_Much_Data_Stops()
         {
             _server.Traces.MaxBufferedBytes = 10_000;
-            _server.Feature.StatusVariables[0].Value = new string('X', 1000);
+            _server.Feature.Edit(f => f.StatusVariables[0].Value = new string('X', 1000));
             var ids = Enumerable.Repeat((SecsId)1, 4).ToArray();
             await _client.Function.S2F23TraceInitializeSend("BIG", TimeSpan.FromMilliseconds(20), 100, 100, ids);
             await TaskHelperWait(() => _server.Traces.ToItem().Count == 0);
@@ -694,7 +727,7 @@ namespace SecsGem.NetCore.Test.Test
         {
             // 100 samples are 300 bytes on the wire but 100 objects in memory
             _server.Traces.MaxBufferedBytes = 5_000;
-            _server.Feature.StatusVariables[0].Value = (byte)1;
+            _server.Feature.Edit(f => f.StatusVariables[0].Value = (byte)1);
             await _client.Function.S2F23TraceInitializeSend(1, TimeSpan.FromMilliseconds(10), 100, 100, new SecsId[] { 1 });
             await TaskHelperWait(() => _server.Traces.ToItem().Count == 0);
             Assert.That(_received, Is.Empty);

@@ -7,8 +7,7 @@ namespace SecsGem.NetCore
 {
     /// <summary>
     /// What both sides have in common, see ISecsGemEquipment and ISecsGemHost. Every method is optional.
-    /// The other side gets the returned answer, or a refusal if the method throws. Messages are handled one at a time,
-    /// so the next one waits until the method returns.
+    /// The other side gets the returned answer, or a refusal if the method throws.
     /// </summary>
     public interface ISecsGemHandler
     {

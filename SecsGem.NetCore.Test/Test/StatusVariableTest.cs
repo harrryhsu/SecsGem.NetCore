@@ -5,7 +5,9 @@ namespace SecsGem.NetCore.Test.Test
 {
     public class StatusVariableTest : SecsGemTestBase
     {
-        public StatusVariable SV = new()
+        private IStatusVariable SV => _server.Feature.StatusVariables[0];
+
+        private static StatusVariable Create() => new()
         {
             Id = 1,
             Name = "Test",
@@ -16,7 +18,7 @@ namespace SecsGem.NetCore.Test.Test
         public override async Task Setup()
         {
             await base.Setup();
-            _server.Feature.StatusVariables.Add(SV);
+            _server.Feature.Edit(f => f.StatusVariables.Add(Create()));
         }
 
         [Test]
@@ -81,7 +83,7 @@ namespace SecsGem.NetCore.Test.Test
         {
             foreach (var value in new object[] { 250u, -1.5, true, "text", new[] { 1, 2 }, null })
             {
-                SV.Value = value;
+                _server.Feature.Edit(f => f.StatusVariables[0].Value = value);
                 var received = (await _client.Function.S1F3SelectedEquipmentStatusRequest(new[] { SV.Id }))[SV.Id];
                 Assert.That(received, Is.EqualTo(value));
                 Assert.That(received?.GetType(), Is.EqualTo(value?.GetType()));

@@ -12,7 +12,7 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            IEnumerable<StatusVariable> items;
+            IEnumerable<IStatusVariable> items;
             if (Context.Message.SecsItem.Count == 0)
             {
                 items = Context.Kernel.Feature.StatusVariables;

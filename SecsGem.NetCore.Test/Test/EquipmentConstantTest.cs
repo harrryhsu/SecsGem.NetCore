@@ -6,7 +6,9 @@ namespace SecsGem.NetCore.Test.Test
 {
     public class EquipmentConstantTest : SecsGemTestBase
     {
-        public EquipmentConstant EC = new()
+        private IEquipmentConstant EC => _server.Feature.EquipmentConstants[0];
+
+        private static EquipmentConstant Create() => new()
         {
             Id = 1,
             Name = "Test",
@@ -20,7 +22,7 @@ namespace SecsGem.NetCore.Test.Test
         public override async Task Setup()
         {
             await base.Setup();
-            _server.Feature.EquipmentConstants.Add(EC);
+            _server.Feature.Edit(f => f.EquipmentConstants.Add(Create()));
         }
 
         [Test]
@@ -68,8 +70,7 @@ namespace SecsGem.NetCore.Test.Test
         [TestCase(true, SECS_RESPONSE.EAC.Busy)]
         public async Task Equipment_Does_Not_Apply_The_Value(bool crash, SECS_RESPONSE.EAC expected)
         {
-            var other = new EquipmentConstant { Id = 7, Value = 70 };
-            _server.Feature.EquipmentConstants.Add(other);
+            _server.Feature.Edit(f => f.EquipmentConstants.Add(new EquipmentConstant { Id = 7, Value = 70 }));
             var before = EC.Value;
             _server.Equipment = new FakeEquipment
             {
@@ -82,13 +83,13 @@ namespace SecsGem.NetCore.Test.Test
 
             var ack = await _client.Function.S2F15NewEquipmentConstantSend(new EquipmentConstant[] { new() { Id = EC.Id, Value = 50 }, new() { Id = 7, Value = 71 } });
             Assert.That(ack, Is.EqualTo(expected));
-            Assert.That(new[] { EC.Value, other.Value }, Is.EqualTo(new[] { before, 70 }));
+            Assert.That(_server.Feature.EquipmentConstants.Select(x => x.Value), Is.EqualTo(new[] { before, 70 }));
         }
 
         [Test]
         public async Task Get_All_Equipment_Constants_By_Default()
         {
-            _server.Feature.EquipmentConstants.Add(new EquipmentConstant { Id = 7, Value = 70 });
+            _server.Feature.Edit(f => f.EquipmentConstants.Add(new EquipmentConstant { Id = 7, Value = 70 }));
 
             var values = await _client.Function.S2F13EquipmentConstantRequest();
             Assert.That(values, Is.EqualTo(new Dictionary<SecsId, object> { [EC.Id] = EC.Value, [7] = 70 }));
@@ -120,13 +121,13 @@ namespace SecsGem.NetCore.Test.Test
         {
             var ratio = new EquipmentConstant { Id = 2, Name = "Ratio", Value = 0.5, Min = 0, Max = 1.5 };
             var recipe = new EquipmentConstant { Id = 3, Name = "Recipe", Value = "A" };
-            _server.Feature.EquipmentConstants.AddRange(new[] { ratio, recipe });
+            _server.Feature.Edit(f => f.EquipmentConstants.AddRange(new[] { ratio, recipe }));
 
             Task<SECS_RESPONSE.EAC> Set(SecsId id, object value) => _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = id, Value = value } });
 
             // The host may send another format, the constant keeps its own
             Assert.That(await Set(2, "1.25"), Is.EqualTo(SECS_RESPONSE.EAC.Ok));
-            Assert.That(ratio.Value, Is.EqualTo(1.25).And.TypeOf<double>());
+            Assert.That(_server.Feature.EquipmentConstants[1].Value, Is.EqualTo(1.25).And.TypeOf<double>());
             Assert.That(await Set(1, 60L), Is.EqualTo(SECS_RESPONSE.EAC.Ok));
             Assert.That(EC.Value, Is.EqualTo(60).And.TypeOf<int>());
             Assert.That(await Set(3, "B"), Is.EqualTo(SECS_RESPONSE.EAC.Ok));
@@ -147,7 +148,7 @@ namespace SecsGem.NetCore.Test.Test
             var untyped = new EquipmentConstant { Id = 2, Min = 0, Max = 10 };
             var array = new EquipmentConstant { Id = 3, Value = new[] { 1, 2 }, Min = 0, Max = 10 };
             var text = new EquipmentConstant { Id = 4, Value = "5", Min = 0, Max = 10 };
-            _server.Feature.EquipmentConstants.AddRange(new[] { untyped, array, text });
+            _server.Feature.Edit(f => f.EquipmentConstants.AddRange(new[] { untyped, array, text }));
 
             var rejected = new (SecsId Id, object Value)[]
             {

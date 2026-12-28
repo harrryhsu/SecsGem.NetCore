@@ -21,7 +21,10 @@ Requires .NET 8.
 - Client functions take and return `SecsId`, e.g. `new SecsId[] { 1, 2 }` instead of `new uint[] { 1, 2 }`
 - Status variables, data variables and equipment constants share one id space, adding an id that is already used throws. Alarms, collection events and reports have to be unique in their own list. Ids can not be changed after creation
 - `CollectionReport.DataVariables` is now `Variables`, a report can also contain status variables and equipment constants
-- `Init` is removed, add the variables, events, alarms and so on in `UseSecsGem<THandler>(feature => ...)`, or to `SecsGemServer.Feature` before `StartAsync`. A mistake such as an id used twice throws there
+- `Init` is removed, add the variables, events, alarms and so on in `UseSecsGem<THandler>(feature => ...)`, or with `SecsGemServer.Feature.Edit(feature => ...)` before `StartAsync`. A mistake such as an id used twice throws there
+- `SecsGemServer.Feature` is read-only, `Feature.StatusVariables[0].Value = 25` does not compile anymore. Use `Feature.Edit(f => f.StatusVariables[0].Value = 25)`, see [Reading and changing](#reading-and-changing)
+- Objects you added to `Feature` are copied, changing them later does nothing. Values set in `ReadVariables` are only used for that message
+- Messages do not wait for a slow method anymore, so different methods of the equipment can run at the same time, see `ISecsGemEquipment`
 - `S5F1AlarmReportSend(id, false)` clears an alarm, see `Alarm.Active`. S5F5 reports if an alarm is set and not if it is enabled, `S5F5ListAlarmsRequest` sends S5F7 for that
 - S7F1 only grants the upload, the process program exists after S7F3
 - Text is sent as UTF-8, set `SecsGemOption.TextEncoding` if the other side uses something else
@@ -105,8 +108,29 @@ Without ASP.NET create it directly:
 
     var secsgem = new SecsGemServer(new SecsGemOption { Target = new(IPAddress.Any, 5000) });
     secsgem.Equipment = new MyEquipment(equipment);
-    secsgem.Feature.StatusVariables.Add(new StatusVariable { Id = 1, Name = "Test SV 1", Unit = "Test Unit 1" });
+    secsgem.Feature.Edit(feature =>
+    {
+        feature.StatusVariables.Add(new StatusVariable { Id = 1, Name = "Test SV 1", Unit = "Test Unit 1" });
+    });
     await secsgem.StartAsync();
+
+### Reading and changing
+
+`Feature` can be read at any time from any thread, without a lock. What you got does not change anymore, read it again to see a later change. `Edit` is the only way to change something:
+
+    var value = secsgem.Feature.StatusVariables[0].Value;
+
+    secsgem.Feature.Edit(f =>
+    {
+        f.StatusVariables[0].Value = 25;
+        f.ProcessPrograms.Add(new ProcessProgram { Id = "RECIPE1", Body = body });
+    });
+
+- Everyone sees all changes of an `Edit` at once when it returns. If it throws nothing is changed
+- `f` is a copy that is only of use inside of the callback, objects you keep from it or added to it are not connected to `Feature`
+- Only one `Edit` runs at a time, so do nothing slow inside. `async` does not compile, and calling `Edit` inside of `Edit` throws, that includes functions such as `SetEquipmentConstant`
+- Every `Edit` copies the items, change many values in one `Edit` or provide them in `ReadVariables`
+- Replace arrays such as `ProcessProgram.Body` instead of changing their elements
 
 `ISecsGemEquipment` is what the equipment has to do or decide, the library does the rest. Every method is optional. With `UseSecsGem` it is a service and every call has its own scope.
 
@@ -119,7 +143,8 @@ Without ASP.NET create it directly:
             _machine = machine;
         }
 
-        // S2F41, S2F49. Return AsyncCompletion if it takes long and finish it in the background
+        // S2F41, S2F49. After CommandReplyTimeout the host is told that it finishes later and this continues,
+        // send an event such as S6F11EventReportSend once it is done
         public async Task<SECS_RESPONSE.HCACK> ExecuteCommand(CommandRequest request)
         {
             if (request.Command.Name != "START") return SECS_RESPONSE.HCACK.InvalidCommand;
@@ -127,13 +152,13 @@ Without ASP.NET create it directly:
             return SECS_RESPONSE.HCACK.Ok;
         }
 
-        // Status and data variables that are about to be sent, those not touched keep their value
+        // Status and data variables that are about to be sent, those not touched are sent with the value in Feature
         public async Task ReadVariables(IReadOnlyList<Variable> variables)
         {
             foreach (var x in variables) x.Value = await _machine.Read(x.Name);
         }
 
-        // S2F15, and on start with the values kept from the last run
+        // S2F15, and on start with the values kept from the last run. Feature has the old values until this returns Ok
         public async Task<SECS_RESPONSE.EAC> ApplyConstants(IReadOnlyList<EquipmentConstant> constants)
         {
             foreach (var x in constants) await _machine.Write(x.Name, x.Value);
@@ -160,7 +185,15 @@ Without ASP.NET create it directly:
         public async Task Error(SecsGemException error) => Console.WriteLine(error);
     }
 
-Host messages are handled one at a time, the next one waits until the method returns.
+Other messages are handled while a method runs, so a slow one does not block the host:
+
+| Method | At the same time |
+| --- | --- |
+| `ExecuteCommand`, `ReadVariables`, `UnknownMessage`, `Error` | Several calls, so STOP arrives while START is running |
+| `ApplyConstants`, `ChangeProcessProgram`, `DisplayText`, `SetTime` | One call each, in the order of the messages |
+| `StateChanged` | One call, messages wait until it returns |
+
+A handler of your own (`SecsGemServer.Handler.Register`) does the same with `Context.ReplyLater(async () => { ...; await Context.ReplyAsync(item); })`.
 
 ### If something fails
 
@@ -168,9 +201,9 @@ What the host gets if a method is not implemented or throws, a throwing one is a
 
 | Method | Not implemented | Throws |
 | --- | --- | --- |
-| `ExecuteCommand` | CannotDoNow | CannotDoNow |
+| `ExecuteCommand` | CannotDoNow | CannotDoNow, or only `Error` if the host was already told that it finishes later |
 | `ReadVariables` | The last `Value` | Empty values |
-| `ApplyConstants` | Ok | Busy, the constants get their old values back. On start the start fails |
+| `ApplyConstants` | Ok | Busy, the constants keep their old values. On start the start fails |
 | `DisplayText` | WillNotBeDisplayed | WillNotBeDisplayed |
 | `SetTime` | Refused | Refused |
 | `ChangeProcessProgram` | Accept | PermissionNotGranted |
@@ -199,7 +232,7 @@ What the library can not know has to be reported by the equipment:
 
 ### Storage
 
-With `SecsGemOption.StoragePath` reports, links, enabled events and alarms, equipment constants, spool settings, traces and spooled messages are kept in a SQLite file. They are restored on start and win over what the equipment set up, delete the file to start over. Only the parts that were changed are stored. Process programs are not stored, save them in `ProcessProgram` and add them to `Feature.ProcessPrograms` before the start.
+With `SecsGemOption.StoragePath` reports, links, enabled events and alarms, equipment constants, spool settings, traces and spooled messages are kept in a SQLite file. They are restored on start and win over what the equipment set up, delete the file to start over. Only the parts that were changed are stored. Process programs are not stored, save them in `ProcessProgram` and add them to `ProcessPrograms` before the start.
 
 ### Spooling
 

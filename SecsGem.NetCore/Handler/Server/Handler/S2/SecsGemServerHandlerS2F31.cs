@@ -12,9 +12,11 @@ namespace SecsGem.NetCore.Handler.Server
         public override async Task Execute()
         {
             var time = Context.Message.SecsItem.ToText();
-            var success = await Context.Kernel.CallAsync(x => x.SetTime(time), false);
-
-            await Context.ReplyAsync(B((byte)(success ? 0 : 1)));
+            Context.ReplyLater(Context.Kernel.ClockTurn, async () =>
+            {
+                var success = await Context.Kernel.CallAsync(x => x.SetTime(time), false);
+                await Context.ReplyAsync(B((byte)(success ? 0 : 1)));
+            });
         }
     }
 }

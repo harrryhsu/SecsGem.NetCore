@@ -2,7 +2,7 @@ namespace SecsGem.NetCore.Feature.Server
 {
     public class CommandRequest
     {
-        public Command Command { get; init; }
+        public ICommand Command { get; init; }
 
         public IReadOnlyDictionary<string, object> Params { get; init; }
 

@@ -1,3 +1,4 @@
+using SecsGem.NetCore.Feature.Server;
 using Secs4Net;
 using SecsGem.NetCore.Handler.Common;
 using SecsGem.NetCore.Helper;
@@ -12,8 +13,9 @@ namespace SecsGem.NetCore.Handler.Server
         public override async Task Execute()
         {
             var id = Context.Message.SecsItem.ToId();
-            var variables = Context.Kernel.Feature.CollectionReports.FirstOrDefault(x => x.Id == id)?.Variables ?? new();
-            await Context.ReplyAsync(L(await Context.Kernel.Variables.Read(variables)));
+            var variables = Context.Kernel.Feature.CollectionReports.FirstOrDefault(x => x.Id == id)?.Variables ?? Array.Empty<IVariable>();
+
+            Context.ReplyLater(async () => await Context.ReplyAsync(L(await Context.Kernel.Variables.Read(variables))));
         }
     }
 }

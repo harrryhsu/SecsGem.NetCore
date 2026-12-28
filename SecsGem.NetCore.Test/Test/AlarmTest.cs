@@ -6,18 +6,18 @@ namespace SecsGem.NetCore.Test.Test
 {
     public class AlarmTest : SecsGemTestBase
     {
-        private Alarm _alarm;
+        private IAlarm _alarm => _server.Feature.Alarms[0];
 
         public override async Task Setup()
         {
             await base.Setup();
-            _alarm = new()
+            var alarm = new Alarm
             {
                 Id = 1,
                 Description = "Test",
                 Enabled = true,
             };
-            _server.Feature.Alarms.Add(_alarm);
+            _server.Feature.Edit(f => f.Alarms.Add(alarm));
         }
 
         [Test]
@@ -87,7 +87,7 @@ namespace SecsGem.NetCore.Test.Test
         {
             var received = new List<(bool Active, byte Code)>();
             _client.Host = new FakeHost { OnAlarm = x => received.Add((x.Active, x.Code)) };
-            _alarm.Code = 4;
+            _server.Feature.Edit(f => f.Alarms[0].Code = 4);
 
             await _server.Function.S5F1AlarmReportSend(1);
             Assert.That((await _client.Function.S5F5ListAlarmsRequest()).Single().Active, Is.True);
@@ -100,7 +100,7 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Text_Id()
         {
-            _server.Feature.Alarms.Add(new Alarm { Id = "HOT", Description = "Too hot" });
+            _server.Feature.Edit(f => f.Alarms.Add(new Alarm { Id = "HOT", Description = "Too hot" }));
             var received = new List<SecsId>();
             _client.Host = new FakeHost { OnAlarm = x => received.Add(x.Id) };
 

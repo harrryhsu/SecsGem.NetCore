@@ -1,6 +1,7 @@
 using Secs4Net;
 using SecsGem.NetCore.Connection;
 using SecsGem.NetCore.Enum;
+using SecsGem.NetCore.Mutex;
 
 namespace SecsGem.NetCore.Handler.Common
 {
@@ -23,11 +24,32 @@ namespace SecsGem.NetCore.Handler.Common
 
         public bool HasReplied { get; private set; }
 
+        internal Func<Task> Later { get; private set; }
+
+        /// <summary>
+        /// Lock for Later, null if it can run at any time
+        /// </summary>
+        internal AsyncExecutionLock Turn { get; private set; }
+
         internal SecsGemRequestContext(TKernel kernel, HsmsLink link, PrimaryMessageWrapper primary)
         {
             Kernel = kernel;
             _link = link;
             _primary = primary;
+        }
+
+        /// <summary>
+        /// For everything slow: the action runs once Execute returned and has to reply, other messages are handled meanwhile
+        /// </summary>
+        public void ReplyLater(Func<Task> action) => ReplyLater(null, action);
+
+        /// <param name="turn">Actions with the same one run one after the other in the order of the messages</param>
+        internal void ReplyLater(AsyncExecutionLock turn, Func<Task> action)
+        {
+            ArgumentNullException.ThrowIfNull(action);
+            if (HasReplied || Later != null) throw new InvalidOperationException($"Replied has already been set: {Message}");
+            Turn = turn;
+            Later = action;
         }
 
         /// <summary>

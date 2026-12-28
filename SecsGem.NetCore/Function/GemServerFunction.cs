@@ -65,9 +65,12 @@ namespace SecsGem.NetCore.Function
         /// <exception cref="SecsGemTransactionException"></exception>
         public async Task S5F1AlarmReportSend(SecsId id, bool active, CancellationToken ct = default)
         {
-            var alarm = _kernel.Feature.Alarms.FirstOrDefault(x => x.Id == id);
-            if (alarm == null) throw new SecsGemException("Id not found");
-            alarm.Active = active;
+            var alarm = _kernel.Feature.Edit(f =>
+            {
+                var x = f.Alarms.FirstOrDefault(x => x.Id == id) ?? throw new SecsGemException("Id not found");
+                x.Active = active;
+                return x;
+            });
             CheckReportable();
 
             if (alarm.Enabled)
@@ -124,13 +127,14 @@ namespace SecsGem.NetCore.Function
             if (!_kernel.State.IsReadable && !_kernel.Spool.Active) throw new SecsGemInvalidOperationException();
         }
 
-        private CollectionEvent Find(SecsId id) => _kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Id == id) ?? throw new SecsGemException("Id not found");
+        private ICollectionEvent Find(SecsId id) => _kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Id == id) ?? throw new SecsGemException("Id not found");
 
-        private CollectionEvent FindStandard(GemEvent id) => _kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Standard == id);
+        private ICollectionEvent FindStandard(GemEvent id) => _kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Standard == id);
 
-        private async Task SendEvent(CollectionEvent ce, Dictionary<GemVariable, object> values = null, bool force = false, CancellationToken ct = default)
+        private async Task SendEvent(ICollectionEvent ce, Dictionary<GemVariable, object> values = null, bool force = false, CancellationToken ct = default)
         {
             if (ce == null || !ce.Enabled) return;
+            if (values != null) KeepValues(values);
 
             await _kernel.Spool.SendAsync(new SecsMessage(6, 11)
             {
@@ -158,14 +162,28 @@ namespace SecsGem.NetCore.Function
         }
 
         /// <summary>
+        /// The host may ask for the report of the last event later
+        /// </summary>
+        private void KeepValues(Dictionary<GemVariable, object> values)
+        {
+            _kernel.Feature.Edit(f =>
+            {
+                foreach (var x in f.DataVariables)
+                {
+                    if (x.Standard is GemVariable standard && values.TryGetValue(standard, out var value)) x.Value = value;
+                }
+            });
+        }
+
+        /// <summary>
         /// Read the variables of the linked reports and build the report list of S6F11 and S6F16
         /// </summary>
-        /// <param name="values">Values of the standard data variables that belong to this event</param>
-        internal async Task<Item> GetReports(CollectionEvent ce, Dictionary<GemVariable, object> values = null)
+        /// <param name="values">Values of the standard variables that belong to this event</param>
+        internal async Task<Item> GetReports(ICollectionEvent ce, Dictionary<GemVariable, object> values = null)
         {
-            var reports = ce.CollectionReports.ToList();
+            var reports = ce.CollectionReports;
             // All of them at once, so they belong together
-            var items = await _kernel.Variables.Read(reports.SelectMany(x => x.Variables), values);
+            var items = await _kernel.Variables.Read(reports.SelectMany(x => x.Variables).ToList(), values);
 
             var next = 0;
             return L(reports.Select(x =>
@@ -182,12 +200,15 @@ namespace SecsGem.NetCore.Function
         /// <exception cref="ArgumentException">The value does not fit the type or the limits</exception>
         public void SetEquipmentConstant(SecsId id, object value)
         {
-            var ec = _kernel.Feature.EquipmentConstants.FirstOrDefault(x => x.Id == id) ?? throw new SecsGemException("Id not found");
-            if (!ec.TryConvert(value, out var converted)) throw new ArgumentException($"{value} is not valid for equipment constant {id}", nameof(value));
-
-            ec.Value = converted;
+            var ec = _kernel.Feature.Edit(f =>
+            {
+                var x = f.EquipmentConstants.FirstOrDefault(x => x.Id == id) ?? throw new SecsGemException("Id not found");
+                if (!x.TryConvert(value, out var converted)) throw new ArgumentException($"{value} is not valid for equipment constant {id}", nameof(value));
+                x.Value = converted;
+                return x;
+            });
             _kernel.SaveSettings("constants");
-            Raise(GemEvent.ConstantChange, new() { [GemVariable.ConstantId] = ec.Id, [GemVariable.ConstantValue] = converted });
+            Raise(GemEvent.ConstantChange, new() { [GemVariable.ConstantId] = ec.Id, [GemVariable.ConstantValue] = ec.Value });
         }
 
         /// <summary>
@@ -195,16 +216,17 @@ namespace SecsGem.NetCore.Function
         /// </summary>
         public void SetProcessState(byte state)
         {
-            var f = _kernel.Feature;
-            if (f.ProcessState == state) return;
-
-            f.PreviousProcessState = f.ProcessState;
-            f.ProcessState = state;
-            Raise(GemEvent.ProcessStateChange, new() { [GemVariable.ProcessState] = state, [GemVariable.PreviousProcessState] = f.PreviousProcessState });
+            var previous = _kernel.Feature.Edit(f =>
+            {
+                var old = f.ProcessState;
+                if (old != state) (f.PreviousProcessState, f.ProcessState) = (old, state);
+                return old;
+            });
+            if (previous != state) Raise(GemEvent.ProcessStateChange, new() { [GemVariable.ProcessState] = state, [GemVariable.PreviousProcessState] = previous });
         }
 
         /// <summary>
-        /// The operator created, edited or deleted a process program, change Feature.ProcessPrograms first
+        /// The operator created, edited or deleted a process program, change it with Feature.Edit first
         /// </summary>
         public void ProcessProgramChanged(string id, ProcessProgramChange change)
         {

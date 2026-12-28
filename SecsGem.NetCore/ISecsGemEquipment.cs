@@ -6,24 +6,28 @@ namespace SecsGem.NetCore
 {
     /// <summary>
     /// What the equipment has to do or decide, the library does the rest. Implement what applies to the equipment,
-    /// what is not implemented is refused.
+    /// what is not implemented is refused. Other messages are handled meanwhile, so different methods can run at the same time.
+    /// ExecuteCommand, ReadVariables, UnknownMessage and Error can also run several times at once, the others only once.
     /// </summary>
     public interface ISecsGemEquipment : ISecsGemHandler
     {
         /// <summary>
-        /// The host sent a command, S2F41 and S2F49. Return AsyncCompletion if it takes long and finish it in the background.
+        /// The host sent a command, S2F41 and S2F49. If this takes longer than SecsGemOption.CommandReplyTimeout the host is told
+        /// that it finishes later (AsyncCompletion) and this continues. After that the host only learns the result from an event or alarm
+        /// you send, and a refusal or exception goes to Error.
         /// </summary>
         Task<SECS_RESPONSE.HCACK> ExecuteCommand(CommandRequest request) => Task.FromResult(SECS_RESPONSE.HCACK.CannotDoNow);
 
         /// <summary>
-        /// Set the Value of these status and data variables, they are about to be sent. Those not touched keep their value.
+        /// Set the Value of these status and data variables, they are about to be sent. They are copies for this one message,
+        /// those not touched are sent with the value they have in Feature.
         /// If this throws all of them are sent empty.
         /// </summary>
         Task ReadVariables(IReadOnlyList<Variable> variables) => Task.CompletedTask;
 
         /// <summary>
         /// Use the new values of these constants, after S2F15 and on start with the values kept from the last run.
-        /// Unless this returns Ok they get their old values back. The start fails if this throws.
+        /// They are copies, Feature keeps the old values until this returns Ok. The start fails if this throws.
         /// </summary>
         Task<SECS_RESPONSE.EAC> ApplyConstants(IReadOnlyList<EquipmentConstant> constants) => Task.FromResult(SECS_RESPONSE.EAC.Ok);
 
@@ -40,7 +44,7 @@ namespace SecsGem.NetCore
 
         /// <summary>
         /// The host connected or disconnected, or the equipment went online or offline. It already happened,
-        /// use GoOffline to keep the host from going online.
+        /// use GoOffline to keep the host from going online. Messages wait until this returns.
         /// </summary>
         Task StateChanged(GemServerStateModel from, GemServerStateModel to) => Task.CompletedTask;
     }

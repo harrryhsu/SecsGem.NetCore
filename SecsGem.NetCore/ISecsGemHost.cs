@@ -6,6 +6,7 @@ namespace SecsGem.NetCore
 {
     /// <summary>
     /// What the equipment reports to the host. Implement what is needed, the equipment gets its reply either way.
+    /// Messages are handled one at a time, so the next one waits until the method returns.
     /// </summary>
     public interface ISecsGemHost : ISecsGemHandler
     {

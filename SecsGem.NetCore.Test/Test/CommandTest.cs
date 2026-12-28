@@ -9,11 +9,11 @@ namespace SecsGem.NetCore.Test.Test
         public override async Task Setup()
         {
             await base.Setup();
-            _server.Feature.Commands.Add(new Command
+            _server.Feature.Edit(f => f.Commands.Add(new Command
             {
                 Name = "TEST",
                 Description = "TEST DESCRIPTION",
-            });
+            }));
         }
 
         [Test]

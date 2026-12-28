@@ -1,6 +1,6 @@
-﻿namespace SecsGem.NetCore.Feature.Server
+namespace SecsGem.NetCore.Feature.Server
 {
-    public class GemServerDevice
+    public class GemServerDevice : IGemServerDevice
     {
         public string Model { get; set; }
 

@@ -55,22 +55,22 @@ namespace SecsGem.NetCore.Storage
             }
         }
 
-        /// <returns>Constants with a stored value</returns>
+        /// <returns>Constants with their stored value, not used in Feature yet</returns>
         public async Task<List<EquipmentConstant>> Restore()
         {
             var f = _kernel.Feature;
             var constants = new List<EquipmentConstant>();
 
-            await Restore("reports", items =>
+            await Restore("reports", items => f.Edit(e =>
             {
-                var reports = items.Select(x => (Id: x[0].ToId(), Variables: x[1].Items.Select(y => f.FindVariable(y.ToId())).ToList())).ToList();
-                f.CollectionReports.Clear();
-                foreach (var (id, variables) in reports)
+                e.CollectionReports.Clear();
+                foreach (var x in items)
                 {
-                    // The equipment does not have the variable anymore
-                    if (!variables.Contains(null)) f.CollectionReports.Add(new CollectionReport { Id = id, Variables = variables });
+                    var variables = x[1].Items.Select(y => e.FindVariable(y.ToId())).ToList();
+                    // The equipment may not have the variable anymore
+                    if (!variables.Contains(null)) e.CollectionReports.Add(new CollectionReport { Id = x[0].ToId(), Variables = variables });
                 }
-            });
+            }));
 
             var links = f.CollectionEvents.ToDictionary(x => x.Id, x => x.CollectionReports.Select(y => y.Id).ToList());
             await Restore("links", items =>
@@ -79,33 +79,36 @@ namespace SecsGem.NetCore.Storage
             });
             if (_storage.Get("reports") != null || _storage.Get("links") != null)
             {
-                foreach (var ce in f.CollectionEvents)
+                f.Edit(e =>
                 {
-                    ce.CollectionReports = links[ce.Id].Select(x => f.CollectionReports.FirstOrDefault(y => y.Id == x)).Where(x => x != null).ToList();
-                }
+                    foreach (var ce in e.CollectionEvents)
+                    {
+                        ce.CollectionReports = links[ce.Id].Select(x => e.CollectionReports.FirstOrDefault(y => y.Id == x)).Where(x => x != null).ToList();
+                    }
+                });
             }
 
-            await Restore("events", items =>
+            await Restore("events", items => f.Edit(e =>
             {
                 foreach (var x in items)
                 {
-                    var ce = f.CollectionEvents.FirstOrDefault(y => y.Id == x[0].ToId());
+                    var ce = e.CollectionEvents.FirstOrDefault(y => y.Id == x[0].ToId());
                     if (ce != null) ce.Enabled = x[1].FirstValue<bool>();
                 }
-            });
-            await Restore("alarms", items =>
+            }));
+            await Restore("alarms", items => f.Edit(e =>
             {
                 foreach (var x in items)
                 {
-                    var alarm = f.Alarms.FirstOrDefault(y => y.Id == x[0].ToId());
+                    var alarm = e.Alarms.FirstOrDefault(y => y.Id == x[0].ToId());
                     if (alarm != null) alarm.Enabled = x[1].FirstValue<bool>();
                 }
-            });
+            }));
             await Restore("constants", items =>
             {
                 foreach (var x in items)
                 {
-                    var ec = f.EquipmentConstants.FirstOrDefault(y => y.Id == x[0].ToId());
+                    var ec = f.Current.EquipmentConstants.FirstOrDefault(y => y.Id == x[0].ToId());
                     var value = x[1].ToValue();
                     if (ec == null || value == null) continue;
 
@@ -118,8 +121,7 @@ namespace SecsGem.NetCore.Storage
                     }
                     // The type or the limits may be different in a new version of the equipment
                     if (!ec.TryConvert(value, out value)) continue;
-                    ec.Value = value;
-                    constants.Add(ec);
+                    constants.Add(ec.CopyWith(value));
                 }
             });
             await Restore("spool", _kernel.Spool.Select);
@@ -129,6 +131,8 @@ namespace SecsGem.NetCore.Storage
             });
 
             foreach (var (key, part) in _parts) _saved[key] = part().Encode();
+            // Not in use yet, the next save has to write what the equipment decided
+            if (constants.Count > 0) _saved.Remove("constants");
             return constants;
         }
 

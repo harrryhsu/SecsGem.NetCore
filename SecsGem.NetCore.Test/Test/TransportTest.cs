@@ -85,7 +85,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Long_Item_Has_Big_Endian_Length()
         {
             await Connect();
-            _server.Feature.ProcessPrograms.Add(new ProcessProgram { Id = "A", Body = new byte[300] });
+            _server.Feature.Edit(f => f.ProcessPrograms.Add(new ProcessProgram { Id = "A", Body = new byte[300] }));
             await Write(Primary(7, 5, 4, 0x41, 0x01, (byte)'A'));
 
             var reply = await Read();
@@ -102,7 +102,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Length_Counts_Bytes_Not_Items()
         {
             await Connect();
-            for (uint i = 0; i < 300; i++) _server.Feature.StatusVariables.Add(new StatusVariable { Id = i });
+            for (uint i = 0; i < 300; i++) _server.Feature.Edit(f => f.StatusVariables.Add(new StatusVariable { Id = i }));
 
             // S1F11 with 100 ids in the list, S5F5 with 100 ids in a single 400 byte U4
             var ids = Enumerable.Range(0, 100).SelectMany(x => new byte[] { 0, 0, 0, (byte)x }).ToArray();
@@ -137,7 +137,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task W_Bit_And_Non_Ascii_Text()
         {
             await Connect();
-            _server.Feature.Alarms.Add(new Alarm { Id = 1, Enabled = true, Description = "90\u00B0C" });
+            _server.Feature.Edit(f => f.Alarms.Add(new Alarm { Id = 1, Enabled = true, Description = "90\u00B0C" }));
             var send = _server.Function.S5F1AlarmReportSend(1);
 
             var request = await Read();
@@ -221,7 +221,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Pending_Request_Fails_When_Connection_Drops()
         {
             await Connect();
-            _server.Feature.Alarms.Add(new Alarm { Id = 1, Enabled = true });
+            _server.Feature.Edit(f => f.Alarms.Add(new Alarm { Id = 1, Enabled = true }));
             var send = _server.Function.S5F1AlarmReportSend(1);
             await Read();
             _host.Dispose();
@@ -325,7 +325,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Deeply_Nested_List_Does_Not_Crash(byte s, byte f)
         {
             await Connect();
-            _server.Feature.EquipmentConstants.Add(new EquipmentConstant { Id = 1, Value = 1 });
+            _server.Feature.Edit(f => f.EquipmentConstants.Add(new EquipmentConstant { Id = 1, Value = 1 }));
             var nested = Enumerable.Repeat(new byte[] { 0x01, 0x01 }, 200_000).SelectMany(x => x).Concat(new byte[] { 0x01, 0x00 });
             byte[] body = (s, f) switch
             {

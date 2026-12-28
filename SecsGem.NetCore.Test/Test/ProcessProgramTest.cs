@@ -9,11 +9,11 @@ namespace SecsGem.NetCore.Test.Test
         {
             await base.Setup();
 
-            _server.Feature.ProcessPrograms.Add(new ProcessProgram
+            _server.Feature.Edit(f => f.ProcessPrograms.Add(new ProcessProgram
             {
                 Id = "TEST1",
                 Body = new byte[] { 1, 2, 3, 4 }
-            });
+            }));
         }
 
         [Test]

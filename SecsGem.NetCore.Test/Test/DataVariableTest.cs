@@ -14,7 +14,7 @@ namespace SecsGem.NetCore.Test.Test
                 Unit = "/g",
                 Value = "123",
             };
-            _server.Feature.DataVariables.Add(v);
+            _server.Feature.Edit(f => f.DataVariables.Add(v));
 
             var vs = await _client.Function.S1F21DataVariableNamelistRequest();
 

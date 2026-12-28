@@ -13,38 +13,27 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            List<(EquipmentConstant Constant, object Value)> changes = new();
-            foreach (var item in Context.Message.SecsItem.Items)
+            var values = Context.Message.SecsItem.Items.Select(x => (Id: x[0].ToId(), Value: x[1].ToValue())).ToList();
+            Context.ReplyLater(Context.Kernel.ConstantsTurn, async () => await Context.ReplyAsync(B((byte)await Apply(values))));
+        }
+
+        private async Task<SECS_RESPONSE.EAC> Apply(List<(SecsId Id, object Value)> values)
+        {
+            var feature = Context.Kernel.Feature;
+            var current = feature.Current;
+            List<EquipmentConstant> constants = new();
+            foreach (var (id, value) in values)
             {
-                var id = item[0].ToId();
-                var ec = Context.Kernel.Feature.EquipmentConstants.FirstOrDefault(x => x.Id == id);
-                if (ec == null)
-                {
-                    await Context.ReplyAsync(B((byte)SECS_RESPONSE.EAC.OneOrMoreConstantDoNotExist));
-                    return;
-                }
-
-                if (!ec.TryConvert(item[1].ToValue(), out var value))
-                {
-                    await Context.ReplyAsync(B((byte)SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
-                    return;
-                }
-
-                changes.Add((ec, value));
+                var ec = current.EquipmentConstants.FirstOrDefault(x => x.Id == id);
+                if (ec == null) return SECS_RESPONSE.EAC.OneOrMoreConstantDoNotExist;
+                if (!ec.TryConvert(value, out var converted)) return SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange;
+                constants.Add(ec.CopyWith(converted));
             }
 
-            // Only applied once every item is valid
-            var before = changes.Select(x => x.Constant.Value).ToList();
-            changes.ForEach(x => x.Constant.Value = x.Value);
-
-            var constants = changes.Select(x => x.Constant).ToList();
-            var result = await Context.Kernel.CallAsync(x => x.ApplyConstants(constants), SECS_RESPONSE.EAC.Busy);
-            if (result != SECS_RESPONSE.EAC.Ok)
-            {
-                for (var i = 0; i < changes.Count; i++) changes[i].Constant.Value = before[i];
-            }
-
-            await Context.ReplyAsync(B((byte)result));
+            // Nothing to undo if it is refused, Feature still has the old values
+            var result = await Context.Kernel.CallAsync(x => x.ApplyConstants(constants.Select(y => y.CopyWith(y.Value)).ToList()), SECS_RESPONSE.EAC.Busy);
+            if (result == SECS_RESPONSE.EAC.Ok) feature.Edit(f => f.SetConstants(constants));
+            return result;
         }
     }
 }

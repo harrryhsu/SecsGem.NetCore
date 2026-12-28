@@ -6,13 +6,14 @@ using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Function;
 using SecsGem.NetCore.Handler.Common;
 using SecsGem.NetCore.Handler.Server;
+using SecsGem.NetCore.Mutex;
 using SecsGem.NetCore.State.Server;
 using SecsGem.NetCore.Storage;
 
 namespace SecsGem.NetCore
 {
     /// <summary>
-    /// The equipment side, waits for the host to connect. Set Equipment and fill Feature, then start it.
+    /// The equipment side, waits for the host to connect. Set Equipment and add what it has with Feature.Edit, then start it.
     /// </summary>
     public class SecsGemServer : SecsGemPeer<ISecsGemEquipment>, IHostedService
     {
@@ -25,9 +26,9 @@ namespace SecsGem.NetCore
         public ISecsGemEquipment Equipment { get => UserHandler; set => UserHandler = value; }
 
         /// <summary>
-        /// Variables, events, alarms and so on of the equipment, add them before the server is started
+        /// Variables, events, alarms and so on of the equipment, add them with Feature.Edit before the server is started
         /// </summary>
-        public SecsGemServerFeature Feature { get; } = new();
+        public FeatureStore Feature { get; } = new();
 
         public GemServerFunction Function { get; }
 
@@ -40,6 +41,21 @@ namespace SecsGem.NetCore
         internal TraceRunner Traces { get; }
 
         internal VariableReader Variables { get; }
+
+        /// <summary>
+        /// Granted with S7F1, not sent with S7F3 yet. Only used while a message is handled.
+        /// </summary>
+        internal Dictionary<string, object> GrantedProcessPrograms { get; } = new();
+
+        // The equipment gets one call of these at a time, see ReplyLater.
+        // Locks are always taken in this order: messages, one of these, FeatureStore.
+        internal AsyncExecutionLock ConstantsTurn { get; } = new();
+
+        internal AsyncExecutionLock ProcessProgramsTurn { get; } = new();
+
+        internal AsyncExecutionLock TerminalTurn { get; } = new();
+
+        internal AsyncExecutionLock ClockTurn { get; } = new();
 
         /// <summary>
         /// Cancelled when the server stops
@@ -70,8 +86,11 @@ namespace SecsGem.NetCore
 
         public async Task StartAsync(CancellationToken ct)
         {
-            foreach (var x in Feature.EquipmentConstants) x.Value ??= x.Default;
-            if (_option.StandardIdStart is uint start) Feature.AddStandard(start);
+            Feature.Edit(f =>
+            {
+                foreach (var x in f.EquipmentConstants) x.Value ??= x.Default;
+                if (_option.StandardIdStart is uint start) f.AddStandard(start);
+            });
 
             Item.ASCIIEncoding = _option.TextEncoding;
             _storage = new(_option.StoragePath);
@@ -84,16 +103,13 @@ namespace SecsGem.NetCore
 
         private async Task RestoreConstants()
         {
-            var defaults = Feature.EquipmentConstants.Select(x => (Constant: x, x.Value)).ToList();
             var constants = await _settings.Restore();
             if (constants.Count == 0) return;
 
             // Nothing to start with if this throws
-            var result = await CallAsync(x => x.ApplyConstants(constants));
-            if (result == SECS_RESPONSE.EAC.Ok) return;
-
-            defaults.ForEach(x => x.Constant.Value = x.Value);
-            await ReportAsync(new SecsGemException($"Stored constants refused by the equipment: {result}, using the defaults"));
+            var result = await CallAsync(x => x.ApplyConstants(constants.Select(y => y.CopyWith(y.Value)).ToList()));
+            if (result == SECS_RESPONSE.EAC.Ok) Feature.Edit(f => f.SetConstants(constants));
+            else await ReportAsync(new SecsGemException($"Stored constants refused by the equipment: {result}, using the defaults"));
         }
 
         public Task StopAsync() => StopAsync(CancellationToken.None);
@@ -162,7 +178,7 @@ namespace SecsGem.NetCore
 
                 case HsmsLinkState.Closed:
                     _ = Task.Run(ListenAgain);
-                    Feature.GrantedProcessPrograms.Clear();
+                    GrantedProcessPrograms.Clear();
                     if (!State.IsExact(GemServerStateModel.Disconnected)) await State.TriggerAsync(GemServerStateTrigger.Disconnect);
                     break;
             }

@@ -12,10 +12,7 @@ namespace SecsGem.NetCore.Handler.Server
         public override async Task Execute()
         {
             var item = Context.Message.SecsItem;
-            await Context.ReplyAsync(L(
-                B((byte)await SecsGemServerHandlerS2F41.Run(Context.Kernel, item[2].ToText(), item[3], item[1].ToText())),
-                L()
-            ));
+            await SecsGemServerHandlerS2F41.Run(Context, item[2].ToText(), item[3], item[1].ToText());
         }
     }
 }

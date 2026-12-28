@@ -16,11 +16,11 @@ namespace SecsGem.NetCore.Handler.Server
             IEnumerable<Alarm> items;
             if (ids.Count == 0)
             {
-                items = Context.Kernel.Feature.Alarms;
+                items = Context.Kernel.Feature.Current.Alarms;
             }
             else
             {
-                items = ids.Select(x => Context.Kernel.Feature.Alarms.FirstOrDefault(y => y.Id == x) ?? new Alarm { Id = x }).ToList();
+                items = ids.Select(x => Context.Kernel.Feature.Current.Alarms.FirstOrDefault(y => y.Id == x) ?? new Alarm { Id = x }).ToList();
             }
 
             await Context.ReplyAsync(L(
