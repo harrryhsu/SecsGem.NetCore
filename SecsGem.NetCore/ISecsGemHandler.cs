@@ -24,6 +24,7 @@ namespace SecsGem.NetCore
 
         /// <summary>
         /// Something failed: the connection, a message, or another method of this handler. It is already logged, see SecsGemOption.Logger.
+        /// The other side going away is not an error, ConnectionChanged tells that.
         /// </summary>
         Task Error(SecsGemException error) => Task.CompletedTask;
     }

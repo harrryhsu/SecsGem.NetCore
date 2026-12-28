@@ -207,6 +207,25 @@ namespace SecsGem.NetCore.Test.Test
         }
 
         [Test]
+        public async Task Host_Gone_Is_Not_An_Error()
+        {
+            var errors = new List<SecsGemException>();
+            _server.Equipment = new FakeEquipment { OnError = x => { lock (errors) errors.Add(x); } };
+            await Connect();
+            // The process of the host dies with a message it did not read yet, the OS resets the connection
+            await _server.Function.Send(new Secs4Net.SecsMessage(10, 1, false));
+            await Task.Delay(100);
+            _host.LingerState = new LingerOption(true, 0);
+            _host.Dispose();
+            await _server.State.WaitForConnection(GemConnectionState.Disconnected);
+
+            // ConnectionChanged tells it, the error is reported on another thread so give it time to show up
+            await Connect(true);
+            await Task.Delay(300);
+            lock (errors) Assert.That(errors.Select(x => x.Message), Is.Empty);
+        }
+
+        [Test]
         public async Task Client_Notices_Server_Drop_And_Connects_Again()
         {
             await _client.ConnectAsync();

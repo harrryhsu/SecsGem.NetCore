@@ -304,8 +304,24 @@ namespace SecsGem.NetCore.Connection
             var error = new SecsGemConnectionException($"{msg} {message}", ex);
             if (_connected.TrySetException(error)) _ = _connected.Task.Exception;
 
+            // The other side crashed or closed with data in flight, ConnectionChanged already tells that
+            if (IsLostConnection(ex))
+            {
+                _option.Log(LogLevel.Debug, $"{msg} {ex.Message}");
+                return;
+            }
+
             // Never run user code on secs4net's own loops
             _ = Task.Run(() => _onError(error));
+        }
+
+        private static bool IsLostConnection(Exception ex)
+        {
+            for (; ex != null; ex = ex.InnerException)
+            {
+                if (ex is System.Net.Sockets.SocketException or IOException) return true;
+            }
+            return false;
         }
     }
 }

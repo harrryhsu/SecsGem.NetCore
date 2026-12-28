@@ -96,7 +96,7 @@ Every method is optional:
 | `SetTime` | S2F31 | Refused | Refused |
 | `UnknownMessage` | A message the library does not know | S9F3 or S9F5 | S9F3 or S9F5 |
 | `ConnectionChanged`, `ControlChanged` | It already changed | | |
-| `Error` | Something failed | | |
+| `Error` | Something failed. Not a lost connection, that is `ConnectionChanged` | | |
 
 They can run at the same time, so STOP gets through while START is busy. Up to 20 commands and several `ReadVariables` run at once. `ApplyConstants`, `ChangeProcessProgram`, `DisplayText` and `SetTime` get one call each at a time. If a command takes longer than `CommandReplyTimeout`, the host is told that it finishes later and your method keeps running.
 
