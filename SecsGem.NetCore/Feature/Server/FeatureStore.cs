@@ -1,3 +1,5 @@
+using SecsGem.NetCore.Enum;
+
 namespace SecsGem.NetCore.Feature.Server
 {
     /// <summary>
@@ -39,6 +41,12 @@ namespace SecsGem.NetCore.Feature.Server
         public IReadOnlyList<ITerminal> Terminals => _current.Terminals;
 
         public IGemServerDevice Device => _current.Device;
+
+        /// <inheritdoc cref="SecsGemServerFeature.IdOf(GemEvent)"/>
+        public SecsId IdOf(GemEvent standard) => _current.IdOf(standard);
+
+        /// <inheritdoc cref="SecsGemServerFeature.IdOf(GemVariable)"/>
+        public SecsId IdOf(GemVariable standard) => _current.IdOf(standard);
 
         /// <inheritdoc cref="SecsGemServerFeature.FindVariable"/>
         public IVariable FindVariable(SecsId id) => _current.FindVariable(id);

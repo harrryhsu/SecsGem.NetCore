@@ -621,6 +621,18 @@ namespace SecsGem.NetCore.Test.Test
         }
 
         [Test]
+        public async Task Array_Constant_With_Only_A_Default_Survives_A_Restart()
+        {
+            static void Init(SecsGemServerFeature f) => f.EquipmentConstants.Add(new EquipmentConstant { Id = 30, Default = new uint[] { 1, 2 } });
+            await Restart(Init);
+            _server.Function.SetEquipmentConstant(30, new uint[] { 3 });
+
+            // One element is stored like a single value, it has to be an array again
+            await Restart(Init);
+            Assert.That(_server.Feature.EquipmentConstants.Single(x => x.Id == 30).Value, Is.EqualTo(new uint[] { 3 }));
+        }
+
+        [Test]
         public async Task Failed_Terminal_And_Clock_Are_Reported()
         {
             _server.Feature.Edit(f => f.Terminals.Add(new Terminal { Id = 1 }));

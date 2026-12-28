@@ -78,7 +78,7 @@ namespace SecsGem.NetCore.Feature.Server
         {
             foreach (var x in System.Enum.GetValues<GemVariable>())
             {
-                if (_variables.Values.Any(y => ((Variable)y).Standard == x)) continue;
+                if (!IdOf(x).IsEmpty) continue;
                 SecsId id = start + (uint)x;
                 if (x < GemVariable.AlarmId) StatusVariables.Add(new StatusVariable { Id = id, Name = x.ToString(), Unit = "", Standard = x });
                 else DataVariables.Add(new DataVariable { Id = id, Name = x.ToString(), Unit = "", Standard = x });
@@ -86,14 +86,15 @@ namespace SecsGem.NetCore.Feature.Server
 
             foreach (var x in System.Enum.GetValues<GemEvent>())
             {
-                var ce = CollectionEvents.FirstOrDefault(y => y.Standard == x);
-                if (ce == null) CollectionEvents.Add(ce = new CollectionEvent { Id = start + (uint)x, Name = x.ToString(), Standard = x });
+                var ceid = IdOf(x);
+                if (ceid.IsEmpty) CollectionEvents.Add(new CollectionEvent { Id = ceid = start + (uint)x, Name = x.ToString(), Standard = x });
+                var ce = CollectionEvents.First(y => y.Id == ceid);
 
                 // The data variables the library gives a value when it sends the event
                 foreach (var dv in _standardData.GetValueOrDefault(x, Array.Empty<GemVariable>()))
                 {
-                    var id = _variables.Values.Cast<Variable>().First(y => y.Standard == dv).Id;
-                    if (!ce.DataVariables.Contains(id)) ce.DataVariables.Add(id);
+                    var id = IdOf(dv);
+                    if (!id.IsEmpty && !ce.DataVariables.Contains(id)) ce.DataVariables.Add(id);
                 }
             }
         }
@@ -105,6 +106,16 @@ namespace SecsGem.NetCore.Feature.Server
             [GemEvent.ConstantChange] = new[] { GemVariable.ConstantId, GemVariable.ConstantValue },
             [GemEvent.ProcessProgramChange] = new[] { GemVariable.ProcessProgramName, GemVariable.ProcessProgramStatus },
         };
+
+        /// <summary>
+        /// Id of the event that stands for this one of GEM, empty if there is none
+        /// </summary>
+        public SecsId IdOf(GemEvent standard) => CollectionEvents.FirstOrDefault(x => x.Standard == standard)?.Id ?? default;
+
+        /// <summary>
+        /// Id of the variable that stands for this one of GEM, empty if there is none
+        /// </summary>
+        public SecsId IdOf(GemVariable standard) => _variables.Values.Cast<Variable>().FirstOrDefault(x => x.Standard == standard)?.Id ?? default;
 
         /// <summary>
         /// The status variable, data variable or constant with this id, they share one id space

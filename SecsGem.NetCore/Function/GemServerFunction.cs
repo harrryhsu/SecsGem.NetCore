@@ -83,8 +83,8 @@ namespace SecsGem.NetCore.Function
             }
 
             var eventId = active ? alarm.SetEventId : alarm.ClearEventId;
-            var ce = eventId.IsEmpty ? FindStandard(active ? GemEvent.AlarmSet : GemEvent.AlarmClear) : Find(eventId);
-            await SendEvent(ce, ById(new() { [GemVariable.AlarmId] = alarm.Id }), ct: ct);
+            if (eventId.IsEmpty) eventId = _kernel.Feature.IdOf(active ? GemEvent.AlarmSet : GemEvent.AlarmClear);
+            if (!eventId.IsEmpty) await SendEvent(Find(eventId), ById(new() { [GemVariable.AlarmId] = alarm.Id }), ct: ct);
             return sent;
         }
 
@@ -122,8 +122,6 @@ namespace SecsGem.NetCore.Function
 
         private ICollectionEvent Find(SecsId id) => _kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Id == id) ?? throw new SecsGemException("Id not found");
 
-        private ICollectionEvent FindStandard(GemEvent id) => _kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Standard == id);
-
         private async Task<bool> SendEvent(ICollectionEvent ce, IReadOnlyDictionary<SecsId, object> values = null, bool force = false, CancellationToken ct = default)
         {
             if (ce == null || !ce.Enabled) return false;
@@ -149,8 +147,11 @@ namespace SecsGem.NetCore.Function
             {
                 try
                 {
+                    // Not an error, standard events can be left out
+                    var ceid = _kernel.Feature.IdOf(id);
+                    if (ceid.IsEmpty) return;
                     // This one is about being offline, so it is sent anyway
-                    await SendEvent(FindStandard(id), ById(values), force: id == GemEvent.ControlOffline);
+                    await SendEvent(Find(ceid), ById(values), force: id == GemEvent.ControlOffline);
                 }
                 catch (SecsGemException) { } // Already reported
             });
@@ -159,13 +160,10 @@ namespace SecsGem.NetCore.Function
         /// <summary>
         /// Values of standard variables by the id they have
         /// </summary>
-        private Dictionary<SecsId, object> ById(Dictionary<GemVariable, object> values)
-        {
-            if (values == null) return null;
-            return _kernel.Feature.StatusVariables.Concat<IVariable>(_kernel.Feature.DataVariables)
-                .Where(x => x.Standard is GemVariable standard && values.ContainsKey(standard))
-                .ToDictionary(x => x.Id, x => values[x.Standard.Value]);
-        }
+        private Dictionary<SecsId, object> ById(Dictionary<GemVariable, object> values) => values?
+            .Select(x => (Id: _kernel.Feature.IdOf(x.Key), x.Value))
+            .Where(x => !x.Id.IsEmpty)
+            .ToDictionary(x => x.Id, x => x.Value);
 
         /// <summary>
         /// Read the variables of the linked reports and build the report list of S6F11 and S6F16

@@ -93,23 +93,28 @@ namespace SecsGem.NetCore
 
         public async Task StartAsync(CancellationToken ct)
         {
-            Feature.Edit(f =>
-            {
-                foreach (var x in f.EquipmentConstants) x.Value ??= x.Default;
-                if (_option.StandardIdStart is uint start) f.AddStandard(start);
-            });
-
             Item.ASCIIEncoding = _option.TextEncoding;
             _storage = new(_option.StoragePath);
             Spool.Open(_storage);
             _settings = new(this, _storage);
-            await RestoreConstants();
+            await Restore();
 
             Listen();
         }
 
-        private async Task RestoreConstants()
+        /// <summary>
+        /// Add what GEM requires and take over what the host set the last time, before the host can see anything
+        /// </summary>
+        private async Task Restore()
         {
+            Feature.Edit(f =>
+            {
+                // Before the stored values, so the equipment sees the defaults of the others while it applies them
+                foreach (var x in f.EquipmentConstants) x.Value ??= x.Default;
+                // The stored reports and links may point to these
+                if (_option.StandardIdStart is uint start) f.AddStandard(start);
+            });
+
             var constants = await _settings.Restore();
             if (constants.Count == 0) return;
 
