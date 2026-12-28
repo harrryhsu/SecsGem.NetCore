@@ -82,6 +82,12 @@ namespace SecsGem.NetCore.State.Server
             _ => true
         };
 
+        /// <summary>
+        /// Both sides send S1F13 at the same time, whichever is answered first establishes communication
+        /// </summary>
+        private protected override bool IsDone(GemServerStateTrigger trigger)
+            => trigger == GemServerStateTrigger.EstablishCommunication && IsMoreThan(GemServerStateModel.ControlEquipmentOffLine);
+
         private protected override Task OnChanged(GemServerStateModel from, GemServerStateModel to) => _kernel.OnStateChanged(from, to);
 
         private protected override Task ReportAsync(SecsGemException error) => _kernel.ReportAsync(error);

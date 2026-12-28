@@ -17,7 +17,7 @@ namespace SecsGem.NetCore.Test.Test
 
         public override async Task Setup()
         {
-            _client = new(new SecsGemOption { Target = Target, ActiveConnect = true });
+            _client = new(new SecsGemOption { Target = Target });
             _server = new(new SecsGemOption { Target = Target, StandardIdStart = null });
             await _server.StartAsync();
         }
@@ -75,6 +75,10 @@ namespace SecsGem.NetCore.Test.Test
 
             await Write(SelectReq);
             Assert.That(await Read(), Is.EqualTo(new byte[] { 0xFF, 0xFF, 0, 0, 0, 2, 0, 0, 0, 1 }));
+            // The equipment asks on its own, both directions are valid at the same time
+            var request = await Read();
+            Assert.That(request[2..4], Is.EqualTo(new byte[] { 0x80 | 1, 13 }));
+            await Write(Frame(new byte[] { 0, 0, 1, 14, 0, 0 }.Concat(request[6..10]).ToArray(), 0x01, 0x02, 0x21, 0x01, 0x00, 0x01, 0x00));
             await Write(Primary(1, 13, 2, 0x01, 0x00));
             Assert.That((await Read())[..14], Is.EqualTo(new byte[] { 0, 0, 1, 14, 0, 0, 0, 0, 0, 2, 0x01, 0x02, 0x21, 0x01 }));
             await Write(Primary(1, 17, 3));
@@ -279,11 +283,19 @@ namespace SecsGem.NetCore.Test.Test
             }
         }
 
+        [SecsGem.NetCore.Handler.Common.SecsGemStream(1, 13)]
+        [SecsGem.NetCore.Handler.Common.SecsGemFunctionType(SecsGem.NetCore.Handler.Common.SecsGemFunctionType.Communication)]
+        public class HostRefusesCommunication : SecsGem.NetCore.Handler.Client.SecsGemClientStreamHandler
+        {
+            public override Task Execute() => Context.ReplyAsync(Secs4Net.Item.L(Secs4Net.Item.B(1), Secs4Net.Item.L()));
+        }
+
         [Test]
         public async Task Rejected_Communication_Is_Not_Retried_In_A_Loop()
         {
             RefuseCommunication.Attempts = 0;
             _server.Handler.Register<RefuseCommunication>();
+            _client.Handler.Register<HostRefusesCommunication>();
             await _client.ConnectAsync();
             await Task.Delay(1000);
             Assert.That(RefuseCommunication.Attempts, Is.EqualTo(1));

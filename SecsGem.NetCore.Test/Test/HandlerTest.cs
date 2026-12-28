@@ -100,7 +100,7 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(errors, Is.GreaterThan(0));
             busy.Stop();
 
-            _client = new(new SecsGemOption { Target = _server._option.Target, ActiveConnect = true });
+            _client = new(new SecsGemOption { Target = _server._option.Target });
             for (var i = 0; ; i++)
             {
                 try
@@ -366,7 +366,7 @@ namespace SecsGem.NetCore.Test.Test
             await _server.State.WaitForState(GemServerStateModel.Disconnected, 3000);
 
             // A new session is online before it is its turn
-            _client = new(new SecsGemOption { Target = Target, ActiveConnect = true, T3 = 5000 });
+            _client = new(new SecsGemOption { Target = Target, T3 = 5000 });
             await _client.ConnectAsync();
             await _client.State.WaitForState(GemClientStateModel.ControlOffLine, 3000);
             await _client.Function.S1F17RequestOnline();

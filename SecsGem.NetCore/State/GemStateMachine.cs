@@ -38,6 +38,12 @@ namespace SecsGem.NetCore.State
             await _change.ExecuteAsync(async () =>
             {
                 from = Current;
+                if (IsDone(trigger))
+                {
+                    valid = true;
+                    return;
+                }
+
                 valid = _state.CanFire(trigger);
                 if (!valid || !IsWanted(trigger)) return;
 
@@ -50,6 +56,11 @@ namespace SecsGem.NetCore.State
             if (changed) await OnChanged(from, to);
             return changed;
         }
+
+        /// <summary>
+        /// Nothing left to do, not an error
+        /// </summary>
+        private protected virtual bool IsDone(TTrigger trigger) => false;
 
         private protected virtual bool IsWanted(TTrigger trigger) => true;
 

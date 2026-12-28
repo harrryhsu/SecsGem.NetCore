@@ -82,7 +82,7 @@ namespace SecsGem.NetCore.Test.Test
 
         private async Task StartClient(bool online = true)
         {
-            _client = new(new SecsGemOption { Target = _target, ActiveConnect = true, T3 = 3000 });
+            _client = new(new SecsGemOption { Target = _target, T3 = 3000 });
             void Add(string text)
             {
                 lock (_received) _received.Add(text.Trim());

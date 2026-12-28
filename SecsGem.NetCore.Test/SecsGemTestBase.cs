@@ -38,7 +38,6 @@ namespace SecsGem.NetCore.Test
             _client = new(new SecsGemOption
             {
                 Debug = true,
-                ActiveConnect = true,
                 Target = target,
                 Logger = (msg) => Console.WriteLine(DateTime.Now.ToString("ss:fff") + " Client " + msg),
             });

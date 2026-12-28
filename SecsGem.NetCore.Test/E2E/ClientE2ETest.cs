@@ -30,7 +30,7 @@ namespace SecsGem.NetCore.Test.E2E
             _equipment = await Peer.Start("equipment", _target.Port);
             await _equipment.Call("connect");
 
-            _client = new(new SecsGemOption { Target = _target, ActiveConnect = true, T3 = 3000 });
+            _client = new(new SecsGemOption { Target = _target, T3 = 3000 });
             _client.Host = new FakeHost
             {
                 OnEvent = x => _received.Enqueue($"event {x.Id} {string.Join(",", x.CollectionReports.SelectMany(y => y.Variables).Select(y => y.Value))}"),

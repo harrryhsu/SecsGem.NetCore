@@ -73,6 +73,8 @@ namespace SecsGem.NetCore.Test.Helper
 
         public Action<GemClientStateModel, GemClientStateModel> OnState { get; set; } = (_, _) => { };
 
+        public Action<SecsGemException> OnError { get; set; } = _ => { };
+
         public async Task AlarmReceived(Alarm alarm) => OnAlarm(alarm);
 
         public async Task EventReceived(CollectionEvent collectionEvent) => OnEvent(collectionEvent);
@@ -82,5 +84,7 @@ namespace SecsGem.NetCore.Test.Helper
         public async Task<SECS_RESPONSE.ACKC10> DisplayText(TerminalText text) => OnText(text);
 
         public async Task StateChanged(GemClientStateModel from, GemClientStateModel to) => OnState(from, to);
+
+        public async Task Error(SecsGemException error) => OnError(error);
     }
 }

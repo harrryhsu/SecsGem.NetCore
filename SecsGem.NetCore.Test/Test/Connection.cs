@@ -11,13 +11,12 @@ namespace SecsGem.NetCore.Test.Test
         {
         }
 
-        private async Task Init(bool clientActive, bool serverActive)
+        private async Task Init()
         {
             var target = Target;
             _client = new(new SecsGemOption
             {
                 Debug = true,
-                ActiveConnect = clientActive,
                 Target = target,
                 Logger = (msg) => Console.WriteLine(DateTime.Now.ToString("ss:fff") + " Client " + msg),
             });
@@ -25,7 +24,6 @@ namespace SecsGem.NetCore.Test.Test
             _server = new(new SecsGemOption
             {
                 Debug = true,
-                ActiveConnect = serverActive,
                 Target = target,
                 Logger = (msg) => Console.WriteLine(DateTime.Now.ToString("ss:fff") + " Server " + msg)
             });
@@ -35,21 +33,9 @@ namespace SecsGem.NetCore.Test.Test
         }
 
         [Test]
-        public async Task Test_Connection()
+        public async Task Communication_Online()
         {
-            await Init(false, false);
-
-            await AssertEx.DoesNotThrowAsync(async () =>
-            {
-                await _client.State.WaitForState(GemClientStateModel.Selected);
-                await _server.State.WaitForState(GemServerStateModel.Selected);
-            });
-        }
-
-        [Test]
-        public async Task Client_Communication_Online()
-        {
-            await Init(true, false);
+            await Init();
             await AssertEx.DoesNotThrowAsync(async () =>
             {
                 await _client.State.WaitForState(GemClientStateModel.ControlOffLine);
@@ -58,34 +44,49 @@ namespace SecsGem.NetCore.Test.Test
         }
 
         [Test]
-        public async Task Server_Communication_Online()
+        public async Task Both_Sides_Establish_At_The_Same_Time()
         {
-            await Init(false, true);
-            await AssertEx.DoesNotThrowAsync(async () =>
+            await Init();
+            var errors = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            _client.Host = new FakeHost { OnError = x => errors.Enqueue("client " + x.Message) };
+            _server.Equipment = new FakeEquipment { OnError = x => errors.Enqueue("server " + x.Message) };
+
+            for (var i = 0; i < 20; i++)
             {
                 await _client.State.WaitForState(GemClientStateModel.ControlOffLine);
                 await _server.State.WaitForState(GemServerStateModel.ControlOffLine);
-            });
+                // Answered by both, so nothing is pending when the connection is closed
+                Assert.That(await _client.Function.S1F13EstablishCommunicationsRequest(), Is.True);
+                Assert.That(await _server.Function.S1F13EstablishCommunicationRequest(), Is.True);
+                Assert.That(errors, Is.Empty);
+
+                await _client.DisposeAsync();
+                await _server.State.WaitForState(GemServerStateModel.Disconnected);
+                await Task.Delay(100);
+                errors.Clear();
+                await _client.ConnectAsync();
+            }
         }
 
         [Test]
-        public async Task Communication_Timeout()
+        public async Task Establishing_Twice_Is_Not_An_Error()
         {
-            await Init(false, false);
-            await AssertEx.ThrowAsync(async () =>
-            {
-                await _client.State.WaitForState(GemClientStateModel.ControlOffLine);
-                await _server.State.WaitForState(GemServerStateModel.ControlOffLine);
-            });
+            await Init();
+            await _client.State.WaitForState(GemClientStateModel.ControlOffLine);
+            await _server.State.WaitForState(GemServerStateModel.ControlOffLine);
 
-            await _client.Function.S1F13EstablishCommunicationsRequest();
-            Assert.That(_client.State.Current, Is.EqualTo(GemClientStateModel.ControlOffLine));
+            var errors = 0;
+            _client.Host = new FakeHost { OnError = _ => errors++ };
+            _server.Equipment = new FakeEquipment { OnError = _ => errors++ };
+            Assert.That(await _client.State.TriggerAsync(GemClientStateTrigger.EstablishCommunication), Is.False);
+            Assert.That(await _server.State.TriggerAsync(GemServerStateTrigger.EstablishCommunication), Is.False);
+            Assert.That(errors, Is.Zero);
         }
 
         [Test]
         public async Task Connection_Dispose()
         {
-            await Init(true, false);
+            await Init();
             await AssertEx.DoesNotThrowAsync(async () =>
             {
                 await _client.State.WaitForState(GemClientStateModel.ControlOffLine);
@@ -101,7 +102,7 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Control_Online()
         {
-            await Init(true, false);
+            await Init();
             await AssertEx.DoesNotThrowAsync(async () =>
             {
                 await _client.State.WaitForState(GemClientStateModel.ControlOffLine);
@@ -119,7 +120,7 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Reconnect()
         {
-            await Init(true, false);
+            await Init();
             await AssertEx.DoesNotThrowAsync(async () =>
             {
                 await _client.State.WaitForState(GemClientStateModel.ControlOffLine);

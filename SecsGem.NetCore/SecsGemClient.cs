@@ -70,10 +70,7 @@ namespace SecsGem.NetCore
 
                 case HsmsLinkState.Selected:
                     await State.TriggerAsync(GemClientStateTrigger.Select);
-                    if (_option.ActiveConnect)
-                    {
-                        _ = link.RetryAsync(() => State.IsExact(GemClientStateModel.Selected), Function.S1F13EstablishCommunicationsRequest);
-                    }
+                    _ = link.RetryAsync(() => State.IsExact(GemClientStateModel.Selected), Function.S1F13EstablishCommunicationsRequest);
                     break;
 
                 case HsmsLinkState.Closed:

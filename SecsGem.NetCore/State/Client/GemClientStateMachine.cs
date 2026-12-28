@@ -30,6 +30,12 @@ namespace SecsGem.NetCore.State.Client
                 .Permit(GemClientStateTrigger.Disconnect, GemClientStateModel.Disconnected);
         }
 
+        /// <summary>
+        /// Both sides send S1F13 at the same time, whichever is answered first establishes communication
+        /// </summary>
+        private protected override bool IsDone(GemClientStateTrigger trigger)
+            => trigger == GemClientStateTrigger.EstablishCommunication && IsMoreThan(GemClientStateModel.ControlOffLine);
+
         private protected override Task OnChanged(GemClientStateModel from, GemClientStateModel to) => _kernel.NotifyAsync(x => x.StateChanged(from, to));
 
         private protected override Task ReportAsync(SecsGemException error) => _kernel.ReportAsync(error);

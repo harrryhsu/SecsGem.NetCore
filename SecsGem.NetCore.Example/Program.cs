@@ -43,7 +43,6 @@ var equipment = app.Services.GetService<Equipment>();
 var client = new SecsGemClient(new SecsGemOption
 {
     Target = new IPEndPoint(IPAddress.Loopback, 5000),
-    ActiveConnect = true,
 });
 await client.ConnectAsync();
 await client.State.WaitForState(GemClientStateModel.ControlOffLine);

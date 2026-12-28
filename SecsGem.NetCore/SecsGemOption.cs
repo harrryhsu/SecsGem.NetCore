@@ -28,12 +28,6 @@ namespace SecsGem.NetCore
         public int TcpBufferSize { get; set; } = 65536;
 
         /// <summary>
-        /// If client should initiate S1F13,
-        /// Can also be initialted by calling SecsGemClient.Function.CommunicationEstablish
-        /// </summary>
-        public bool ActiveConnect { get; set; } = false;
-
-        /// <summary>
         /// Enable debug log through Logger
         /// </summary>
         public bool Debug { get; set; } = false;

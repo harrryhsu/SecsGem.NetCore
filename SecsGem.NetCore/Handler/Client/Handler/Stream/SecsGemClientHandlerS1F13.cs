@@ -12,9 +12,8 @@ namespace SecsGem.NetCore.Handler.Client
         public override async Task Execute()
         {
             // Allowed at any time, already communicating is a success
-            var success = Context.Kernel.State.IsMoreThan(GemClientStateModel.ControlOffLine)
-                || await Context.Kernel.State.TriggerAsync(GemClientStateTrigger.EstablishCommunication);
-            var res = (byte)(success ? 0 : 1);
+            await Context.Kernel.State.TriggerAsync(GemClientStateTrigger.EstablishCommunication);
+            var res = (byte)(Context.Kernel.State.IsMoreThan(GemClientStateModel.ControlOffLine) ? 0 : 1);
 
             await Context.ReplyAsync(L(
                 B(res),

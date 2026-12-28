@@ -12,6 +12,7 @@ Requires .NET 8.
 - Handlers reply with `Context.ReplyAsync(item)`, stream and function are filled in, and nothing is sent if the sender did not ask for a reply
 - `SecsGemTransactionException.HsmsMessage` is now `SecsMessage`, `HsmsErrorCode` moved to `SecsGem.NetCore.Enum`
 - `SecsGemOption.T8` is removed, secs4net does not enforce it
+- `SecsGemOption.ActiveConnect` is removed, both sides always send S1F13 once selected and repeat it until communication is established
 - `S6F11EventReportSend` does nothing for a disabled collection event, set `Enabled = true` or let the host enable it with S2F37
 - Times (S2F18, S2F31, S5F9) are sent as `yyyy-MM-ddTHH:mm:ss.fffzzz`, the old format was longer than the 32 characters allowed
 - S1F3 is refused while offline like the other read functions
@@ -312,9 +313,6 @@ Client interface is developed for testing purpose, but the actual usage is also 
         TcpBufferSize = 65536,
         // Enable debug log through Logger 
         Debug = false,
-        // If client should initiate S1F13
-        // Can also be initialted by calling SecsGemClient.Function.CommunicationEstablish 
-        ActiveConnect = true, 
         // Debug logger
         Logger = (msg) => Console.WriteLine(msg),
         // Default message timeout

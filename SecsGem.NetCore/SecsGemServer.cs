@@ -175,7 +175,7 @@ namespace SecsGem.NetCore
                         // Not expected, start over with a new connection
                         await link.DisposeAsync();
                     }
-                    else if (_option.ActiveConnect)
+                    else
                     {
                         _ = link.RetryAsync(() => State.IsExact(GemServerStateModel.Selected), Function.S1F13EstablishCommunicationRequest);
                     }
