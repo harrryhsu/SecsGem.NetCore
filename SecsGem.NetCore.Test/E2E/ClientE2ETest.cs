@@ -1,79 +1,15 @@
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Feature.Server;
-using SecsGem.NetCore.State;
 using SecsGem.NetCore.Test.Helper;
-using System.Collections.Concurrent;
-using System.Net;
 
 namespace SecsGem.NetCore.Test.E2E
 {
     /// <summary>
-    /// Our host against a Python equipment
+    /// One message at a time, our host against a Python equipment
     /// </summary>
-    [Category("E2E")]
-    public class ClientE2ETest
+    public class ClientE2ETest : ClientJourney
     {
-        private IPEndPoint _target;
-
-        private SecsGemClient _client;
-
-        private Peer _equipment;
-
-        private readonly ConcurrentQueue<string> _received = new();
-
-        [SetUp]
-        public async Task Setup()
-        {
-            _received.Clear();
-            _target = Peer.GetFreeEndPoint();
-            _equipment = await Peer.Start("equipment", _target.Port);
-            await _equipment.Call("connect");
-
-            _client = new(new SecsGemOption { Target = _target, T3 = 3000 });
-            _client.Host = new FakeHost
-            {
-                OnEvent = x => _received.Enqueue($"event {x.Id} {string.Join(",", x.Reports.SelectMany(y => y.Variables).Select(y => y.Value))}"),
-                OnAlarm = x => _received.Enqueue($"alarm {x.Id} {x.Active} {x.Code} {x.Description}"),
-            };
-            await Connect();
-        }
-
-        [TearDown]
-        public async Task TearDown()
-        {
-            if (_client != null) await _client.DisposeAsync();
-            _equipment?.Dispose();
-        }
-
-        private async Task Connect()
-        {
-            for (var i = 0; ; i++)
-            {
-                try
-                {
-                    await _client.ConnectAsync();
-                    break;
-                }
-                catch (Exception) when (i < 10)
-                {
-                    await Task.Delay(200);
-                }
-            }
-            await _client.State.WaitForConnection(GemConnectionState.Communicating, 5000);
-            Assert.That(await _client.Function.S1F17RequestOnline(), Is.True);
-        }
-
-        private async Task<string> Received()
-        {
-            for (var i = 0; i < 30; i++)
-            {
-                if (_received.TryDequeue(out var res)) return res;
-                await Task.Delay(100);
-            }
-            return null;
-        }
-
         [Test]
         public async Task Identity()
         {
@@ -139,14 +75,6 @@ namespace SecsGem.NetCore.Test.E2E
             Assert.That((await _client.Function.S2F41HostCommandSend("NOPE", new())).Code, Is.EqualTo(SECS_RESPONSE.HCACK.InvalidCommand));
         }
 
-        private async Task Subscribe()
-        {
-            var report = new CollectionReport { Id = 1000, Variables = new() { new() { Id = "LOT" }, new() { Id = "COUNT" } } };
-            Assert.That(await _client.Function.S2F33DefineReport(1, new[] { report }), Is.EqualTo(SECS_RESPONSE.DRACK.Ok));
-            Assert.That(await _client.Function.S2F35LinkEventReport(1, new[] { new CollectionEvent { Id = 100, CollectionReports = new() { report.Id } } }), Is.EqualTo(SECS_RESPONSE.LRACK.Ok));
-            Assert.That(await _client.Function.S2F37EnableDisableEventReport(true, new SecsId[] { 100 }), Is.True);
-        }
-
         [Test]
         public async Task Status_Variable_In_Report_Of_Text_Ids()
         {
@@ -156,46 +84,6 @@ namespace SecsGem.NetCore.Test.E2E
             Assert.That(await _client.Function.S2F37EnableDisableEventReport(true, new SecsId[] { "DONE" }), Is.True);
             await _equipment.Call("trigger", "DONE");
             Assert.That(await Received(), Is.EqualTo("event DONE 250,LOT-1"));
-        }
-
-        [Test]
-        public async Task Journey_Production_Run()
-        {
-            await Subscribe();
-            await _client.Function.S5F3EnableDisableAlarmSend(7, true);
-
-            // Acknowledged first, finished later with the event
-            var ack = await _client.Function.S2F41HostCommandSend("START", new() { ["LOT"] = "LOT-42" });
-            Assert.That((int)ack.Code, Is.EqualTo(4));
-            Assert.That(await Received(), Is.EqualTo("event 100 LOT-42,25"));
-            Assert.That((await _client.Function.S1F3SelectedEquipmentStatusRequest(new SecsId[] { 1 }))[1], Is.EqualTo("RUNNING"));
-
-            await _equipment.Call("set_alarm", 7);
-            Assert.That(await Received(), Is.EqualTo("alarm 7 True 4 Chamber too hot"));
-            await _equipment.Call("clear_alarm", 7);
-            Assert.That(await Received(), Is.EqualTo("alarm 7 False 4 Chamber too hot"));
-
-            await _client.Function.S1F15RequestOffLine();
-            Assert.That(_client.State.EquipmentOnline, Is.False);
-            Assert.That(await _equipment.Call("control_state"), Does.Contain("OFFLINE"));
-        }
-
-        [Test]
-        public async Task Journey_Equipment_Restart()
-        {
-            await Subscribe();
-
-            _equipment.Dispose();
-            await _client.State.WaitForConnection(GemConnectionState.Disconnected, 3000);
-
-            _equipment = await Peer.Start("equipment", _target.Port);
-            await _equipment.Call("connect");
-            await Connect();
-
-            // The new process forgot everything, so the host has to subscribe again
-            await Subscribe();
-            await _equipment.Call("trigger", 100);
-            Assert.That(await Received(), Is.EqualTo("event 100 LOT-1,25"));
         }
     }
 }

@@ -74,8 +74,15 @@ class Host(Peer):
         events.alarm_received += lambda d: self.record("alarm", d["alid"].get(), d["code"].get(), d["text"].get())
         events.terminal_received += lambda d: self.record("terminal", d["terminal"].get(), d["text"].get())
         self.handler.register_stream_function(6, 1, self._on_trace)
+        self.handler.register_stream_function(5, 9, self._on_exception)
         for function in (3, 5):
             self.handler.register_stream_function(9, function, lambda _, message: self.record("error", message.header.function))
+
+    def _on_exception(self, handler, message):
+        """The package knows the message but has no handler for it."""
+        data = self.handler.settings.streams_functions.decode(message)
+        self.record("exception", data.EXID.get(), data.EXTYPE.get(), data.EXMESSAGE.get())
+        handler.send_response(self.handler.stream_function(5, 10)(), message.header.system)
 
     def _on_trace(self, handler, message):
         """The package knows the message but has no handler for it."""
@@ -128,6 +135,18 @@ class Equipment(Peer):
 
     def control_state(self):
         return str(self.handler.control_state.current)
+
+    def go_local(self):
+        self.handler.control_switch_online_local()
+
+    def go_remote(self):
+        self.handler.control_switch_online_remote()
+
+    def go_offline(self):
+        self.handler.control_switch_offline()
+
+    def go_online(self):
+        self.handler.control_switch_online()
 
 
 def main():
