@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Extension;
 using SecsGem.NetCore.Feature.Server;
@@ -17,6 +18,8 @@ namespace SecsGem.NetCore.Test.Test
         {
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
             builder.Services.AddScoped<ScopedEquipment>();
+            var logger = new TestLogger<SecsGemServer>();
+            builder.Services.AddSingleton<ILogger<SecsGemServer>>(logger);
             builder.Services.AddSecsGem();
             await using var app = builder.Build();
             app.UseSecsGem<ScopedEquipment>(feature => feature.Alarms.Add(new Alarm { Id = 1 }));
@@ -28,6 +31,8 @@ namespace SecsGem.NetCore.Test.Test
             await AssertEx.ThrowAsync<SecsGemConnectionException>(() => server.Function.Send(new Secs4Net.SecsMessage(1, 1)));
             await AssertEx.ThrowAsync<SecsGemConnectionException>(() => server.Function.Send(new Secs4Net.SecsMessage(1, 1)));
             Assert.That(ScopedEquipment.Calls, Is.EqualTo(new[] { "Error", "Dispose", "Error", "Dispose" }));
+            // Also logged with the logger of the host
+            Assert.That(logger.Errors, Has.Count.EqualTo(2));
 
             // A mistake in the setup is not something to start with
             Assert.Throws<ArgumentException>(() => app.UseSecsGem<ScopedEquipment>(feature => feature.Alarms.Add(new Alarm { Id = 1 })));

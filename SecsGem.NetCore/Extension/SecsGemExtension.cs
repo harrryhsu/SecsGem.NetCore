@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using SecsGem.NetCore.Feature.Server;
 
 namespace SecsGem.NetCore.Extension
@@ -10,7 +11,11 @@ namespace SecsGem.NetCore.Extension
         {
             var option = new SecsGemOption();
             configure?.Invoke(option);
-            collection.AddSingleton<SecsGemServer>(p => new(option));
+            collection.AddSingleton<SecsGemServer>(p =>
+            {
+                option.Logger ??= p.GetService<ILogger<SecsGemServer>>();
+                return new(option);
+            });
             collection.AddHostedService(p => p.GetRequiredService<SecsGemServer>());
         }
 

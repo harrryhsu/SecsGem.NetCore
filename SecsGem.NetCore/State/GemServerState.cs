@@ -17,6 +17,16 @@ namespace SecsGem.NetCore.State
         private bool _wantOnline;
 
         /// <summary>
+        /// The operator or the host took it offline, not just not online yet after the start
+        /// </summary>
+        private volatile bool _tookOffline;
+
+        /// <summary>
+        /// The host is not supposed to get anything, also not later
+        /// </summary>
+        internal bool TookOffline => _tookOffline;
+
+        /// <summary>
         /// Stays the same when the connection is lost
         /// </summary>
         public GemControlState Control => _control;
@@ -50,7 +60,9 @@ namespace SecsGem.NetCore.State
             var initial = kernel._option.InitialControlState;
             _local = initial == GemControlState.OnlineLocal;
             _wantOnline = initial >= GemControlState.OnlineLocal;
-            if (initial == GemControlState.EquipmentOffline) _control = initial;
+            if (initial != GemControlState.EquipmentOffline) return;
+            _control = initial;
+            _tookOffline = true;
         }
 
         /// <exception cref="TimeoutException"></exception>
@@ -68,12 +80,14 @@ namespace SecsGem.NetCore.State
         {
             _local = local;
             _wantOnline = true;
+            _tookOffline = false;
             return from >= GemControlState.OnlineLocal ? Online : GemControlState.HostOffline;
         });
 
         internal Task OperatorOffline() => ChangeAsync(_ =>
         {
             _wantOnline = false;
+            _tookOffline = true;
             return GemControlState.EquipmentOffline;
         });
 
@@ -93,6 +107,7 @@ namespace SecsGem.NetCore.State
         {
             if (Connection != GemConnectionState.Communicating) return from;
             _wantOnline = false;
+            _tookOffline = true;
             return from >= GemControlState.OnlineLocal ? GemControlState.HostOffline : from;
         });
 
@@ -105,6 +120,7 @@ namespace SecsGem.NetCore.State
             {
                 from = _control;
                 _control = to = next(from);
+                if (to >= GemControlState.OnlineLocal) _tookOffline = false;
             }
             if (from == to) return false;
 

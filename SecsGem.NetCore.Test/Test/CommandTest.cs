@@ -21,7 +21,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Command_Send()
         {
             var ack = await _client.Function.S2F41HostCommandSend("TEST1", new Dictionary<string, object> { });
-            Assert.That(ack, Is.EqualTo(SECS_RESPONSE.HCACK.InvalidCommand));
+            Assert.That(ack.Code, Is.EqualTo(SECS_RESPONSE.HCACK.InvalidCommand));
 
             var testVal = "1";
             _server.Equipment = new FakeEquipment
@@ -34,8 +34,17 @@ namespace SecsGem.NetCore.Test.Test
             };
 
             ack = await _client.Function.S2F41HostCommandSend("TEST", new Dictionary<string, object> { { "Key", "2" } });
-            Assert.That(ack, Is.EqualTo(SECS_RESPONSE.HCACK.Ok));
+            Assert.That(ack.Code, Is.EqualTo(SECS_RESPONSE.HCACK.Ok));
             Assert.That(testVal, Is.EqualTo("2"));
+        }
+
+        [Test]
+        public async Task Client_Gets_The_Wrong_Parameter()
+        {
+            _server.Equipment = new FakeEquipment { OnCommand = _ => new CommandResult(SECS_RESPONSE.HCACK.ParameterError, ("LOT", SECS_RESPONSE.CPACK.InvalidValue)) };
+            var result = await _client.Function.S2F41HostCommandSend("TEST", new() { ["LOT"] = "" });
+            Assert.That(result.Code, Is.EqualTo(SECS_RESPONSE.HCACK.ParameterError));
+            Assert.That(result.Parameters, Is.EqualTo(new[] { ("LOT", SECS_RESPONSE.CPACK.InvalidValue) }));
         }
 
         [TestCase(41)]

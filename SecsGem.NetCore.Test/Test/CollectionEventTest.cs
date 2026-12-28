@@ -414,6 +414,15 @@ namespace SecsGem.NetCore.Test.Test
             var got = received.CollectionReports.Single();
             Assert.That(got.Id, Is.EqualTo((SecsId)"MIX"));
             Assert.That(got.Variables.Select(x => x.Value), Is.EqualTo(new object[] { 50, "101", 1.5 }));
+            Assert.That(got.Variables.Select(x => x.Id), Is.EqualTo(new SecsId[] { 20, "Test1", 10 }));
+
+            // Defined by someone else, known again after asking
+            _client.Reports.Clear();
+            await _server.Function.S6F11EventReportSend(1);
+            Assert.That(received.CollectionReports.Single().Variables.All(x => x.Id.IsEmpty));
+            await _client.Function.S2F53RequestReportDefinitions();
+            await _server.Function.S6F11EventReportSend(1);
+            Assert.That(received.CollectionReports.Single().Variables.Select(x => x.Id), Is.EqualTo(new SecsId[] { 20, "Test1", 10 }));
 
             // S1F23 only lists the data variables
             var names = (await _client.Function.S1F23CollectionEventNamelistRequest()).Single();

@@ -2,6 +2,7 @@ using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
+using SecsGem.NetCore.Feature.Client;
 using SecsGem.NetCore.Feature.Server;
 using static Secs4Net.Item;
 
@@ -219,12 +220,16 @@ namespace SecsGem.NetCore.Function
             return dvs;
         }
 
+        /// <summary>
+        /// S2F33 Define reports. They are remembered, so ISecsGemHost.EventReceived gets the ids of the variables.
+        /// </summary>
         public async Task<SECS_RESPONSE.DRACK> S2F33DefineReport(uint dataId, IEnumerable<CollectionReport> report, CancellationToken ct = default)
         {
+            var reports = report.ToList();
             var msg = await _kernel.SendAsync(2, 33, L(
                 U4(dataId),
                 L(
-                    report
+                    reports
                         .Select(
                             x => L(
                                 x.Id.ToItem(),
@@ -238,6 +243,12 @@ namespace SecsGem.NetCore.Function
             ), ct);
 
             var ack = (SECS_RESPONSE.DRACK)msg.SecsItem.FirstValue<byte>();
+            if (ack == SECS_RESPONSE.DRACK.Ok)
+            {
+                // None means that all of them are deleted
+                if (reports.Count == 0) _kernel.Reports.Clear();
+                Remember(reports);
+            }
             return ack;
         }
 
@@ -314,6 +325,19 @@ namespace SecsGem.NetCore.Function
             return res;
         }
 
+        private void Remember(List<CollectionReport> reports)
+        {
+            foreach (var x in reports)
+            {
+                if (x.Variables.Count == 0) _kernel.Reports.TryRemove(x.Id, out _);
+                else _kernel.Reports[x.Id] = x.Variables.Select(y => y.Id).ToArray();
+            }
+        }
+
+        /// <summary>
+        /// S2F53 Ask for the definitions of reports, all of them without ids. They are remembered as with S2F33DefineReport,
+        /// use it if the equipment already has reports that this client did not define.
+        /// </summary>
         public async Task<IEnumerable<CollectionReport>> S2F53RequestReportDefinitions(IEnumerable<SecsId> ids = null, CancellationToken ct = default)
         {
             if (ids == null) ids = Array.Empty<SecsId>();
@@ -330,6 +354,7 @@ namespace SecsGem.NetCore.Function
                     .Select(dv => new Variable { Id = dv.ToId() })
                     .ToList()
             }).ToList();
+            Remember(res);
 
             return res;
         }
@@ -340,7 +365,8 @@ namespace SecsGem.NetCore.Function
             return value is float or double ? A(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)) : value.ToItem();
         }
 
-        public async Task<SECS_RESPONSE.HCACK> S2F41HostCommandSend(string name, Dictionary<string, object> param, CancellationToken ct = default)
+        /// <returns>Code, and the parameters that are wrong if the equipment names them</returns>
+        public async Task<CommandResult> S2F41HostCommandSend(string name, Dictionary<string, object> param, CancellationToken ct = default)
         {
             var msg = await _kernel.SendAsync(2, 41, L(
                 A(name),
@@ -352,8 +378,13 @@ namespace SecsGem.NetCore.Function
                 )
             ), ct);
 
-            var ack = (SECS_RESPONSE.HCACK)msg.SecsItem[0].FirstValue<byte>();
-            return ack;
+            return new CommandResult(
+                (SECS_RESPONSE.HCACK)msg.SecsItem[0].FirstValue<byte>(),
+                // Some equipment leaves the list out
+                msg.SecsItem.Count < 2 ? Array.Empty<(string, SECS_RESPONSE.CPACK)>() : msg.SecsItem[1].Items
+                    .Select(x => (x[0].ToText(), (SECS_RESPONSE.CPACK)x[1].FirstValue<byte>()))
+                    .ToArray()
+            );
         }
 
         public async Task<string> S2F17DateAndTimeRequest(CancellationToken ct = default)
@@ -376,12 +407,15 @@ namespace SecsGem.NetCore.Function
             return ack;
         }
 
-        public async Task S5F3EnableDisableAlarmSend(SecsId id, bool active, CancellationToken ct = default)
+        /// <returns>If accepted</returns>
+        public async Task<bool> S5F3EnableDisableAlarmSend(SecsId id, bool active, CancellationToken ct = default)
         {
-            await _kernel.SendAsync(5, 3, L(
+            var msg = await _kernel.SendAsync(5, 3, L(
                 B((byte)(active ? 128 : 0)),
                 id.ToItem()
             ), ct);
+
+            return msg.SecsItem.FirstValue<byte>() == 0;
         }
 
         /// <summary>
@@ -470,10 +504,9 @@ namespace SecsGem.NetCore.Function
         }
 
         /// <summary>
-        /// S2F23 Sample status variables periodically, they arrive as SecsGemTraceDataEvent. samples = 0 stops the trace.
+        /// S2F23 Sample status variables periodically, they arrive in ISecsGemHost.TraceReceived. samples = 0 stops the trace.
         /// </summary>
-        /// <returns>0 if accepted, 1 too many variables, 2 too many traces, 3 invalid period, 4 unknown variable, 5 invalid group size</returns>
-        public async Task<byte> S2F23TraceInitializeSend(SecsId traceId, TimeSpan period, uint samples, uint groupSize, IEnumerable<SecsId> ids, CancellationToken ct = default)
+        public async Task<SECS_RESPONSE.TIAACK> S2F23TraceInitializeSend(SecsId traceId, TimeSpan period, uint samples, uint groupSize, IEnumerable<SecsId> ids, CancellationToken ct = default)
         {
             var reply = await _kernel.SendAsync(2, 23, L(
                 traceId.ToItem(),
@@ -482,27 +515,31 @@ namespace SecsGem.NetCore.Function
                 U4(groupSize),
                 L(ids.Select(x => x.ToItem()).ToArray())
             ), ct);
-            return reply.SecsItem.FirstValue<byte>();
+            return (SECS_RESPONSE.TIAACK)reply.SecsItem.FirstValue<byte>();
         }
 
         /// <summary>
         /// S2F43 Select the streams (5 and 6) the equipment keeps while there is no connection, every function of a stream if it has none. Empty turns it off.
         /// </summary>
-        /// <returns>If accepted</returns>
-        public async Task<bool> S2F43ResetSpooling(Dictionary<byte, byte[]> streams, CancellationToken ct = default)
+        public async Task<SpoolingResult> S2F43ResetSpooling(Dictionary<byte, byte[]> streams, CancellationToken ct = default)
         {
             var reply = await _kernel.SendAsync(2, 43, L(streams.Select(x => L(U1(x.Key), L(x.Value.Select(y => U1(y)).ToArray()))).ToArray()), ct);
-            return reply.SecsItem[0].FirstValue<byte>() == 0;
+            return new SpoolingResult
+            {
+                Accepted = reply.SecsItem[0].FirstValue<byte>() == 0,
+                Rejected = reply.SecsItem[1].Items
+                    .Select(x => ((byte)x[0].ToULongs().Single(), (SECS_RESPONSE.STRACK)x[1].FirstValue<byte>(), x[2].Items.Select(y => (byte)y.ToULongs().Single()).ToArray()))
+                    .ToList()
+            };
         }
 
         /// <summary>
         /// S6F23 Ask for the messages the equipment kept, or drop them
         /// </summary>
-        /// <returns>0 if accepted, 1 busy, 2 there are none</returns>
-        public async Task<byte> S6F23RequestSpooledData(bool purge = false, CancellationToken ct = default)
+        public async Task<SECS_RESPONSE.RSDA> S6F23RequestSpooledData(bool purge = false, CancellationToken ct = default)
         {
             var reply = await _kernel.SendAsync(6, 23, U1((byte)(purge ? 1 : 0)), ct);
-            return reply.SecsItem.FirstValue<byte>();
+            return (SECS_RESPONSE.RSDA)reply.SecsItem.FirstValue<byte>();
         }
 
         public async Task<SECS_RESPONSE.ACKC10> S10F3TerminalDisplaySingle(byte id, string text, CancellationToken ct = default)

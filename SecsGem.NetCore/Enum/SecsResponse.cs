@@ -114,5 +114,49 @@ namespace SecsGem.NetCore.Enum
 
             NotAvailable
         }
+
+        /// <summary>
+        /// Answer to a trace, S2F24
+        /// </summary>
+        public enum TIAACK
+        {
+            Ok = 0,
+
+            TooManyVariables,
+
+            TooManyTraces,
+
+            InvalidPeriod,
+
+            UnknownVariable,
+
+            InvalidGroupSize
+        }
+
+        /// <summary>
+        /// Why a stream can not be spooled, S2F44
+        /// </summary>
+        public enum STRACK
+        {
+            NotAllowed = 1,
+
+            UnknownStream,
+
+            UnknownFunction,
+
+            SecondaryFunction
+        }
+
+        /// <summary>
+        /// Answer to the request for spooled messages, S6F24
+        /// </summary>
+        public enum RSDA
+        {
+            Ok = 0,
+
+            Busy,
+
+            NoSpooledData
+        }
     }
 }

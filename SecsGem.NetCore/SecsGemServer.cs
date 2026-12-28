@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Secs4Net;
 using SecsGem.NetCore.Connection;
 using SecsGem.NetCore.Enum;
@@ -139,7 +140,7 @@ namespace SecsGem.NetCore
         private void Listen()
         {
             var link = Open(false);
-            _option.DebugLog($"SecsGem Listening At {_option.Target}");
+            _option.Log(LogLevel.Information, $"SecsGem Listening At {_option.Target}");
 
             // DisposeAsync may have run before the link was there
             if (Stopping.IsCancellationRequested) _ = link.DisposeAsync();

@@ -2,6 +2,7 @@ using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Helper;
+using SecsGem.NetCore.State;
 using static Secs4Net.Item;
 
 namespace SecsGem.NetCore.Storage
@@ -90,33 +91,53 @@ namespace SecsGem.NetCore.Storage
         }
 
         /// <summary>
+        /// If a message can be sent or kept right now, not if someone took the equipment offline
+        /// </summary>
+        /// <param name="force">Also while offline</param>
+        public bool IsReady(bool force = false)
+        {
+            var state = _kernel.State;
+            if (state.TookOffline && !force) return false;
+
+            var communicating = state.Connection == GemConnectionState.Communicating;
+            // Nothing may get lost between the change of the state and OnConnectionChanged
+            if (!communicating && state.Control >= GemControlState.OnlineLocal && !_kernel.Stopping.IsCancellationRequested) Activate();
+            return Active || state.IsOnline || (force && communicating);
+        }
+
+        /// <summary>
         /// Send a message the equipment does not need the answer of, or keep it for later if the host wants that
         /// </summary>
-        /// <param name="force">Send it while offline too</param>
-        public async Task SendAsync(SecsMessage message, bool force = false, CancellationToken ct = default)
+        /// <param name="force">Also while offline</param>
+        /// <returns>If the host has it or can get it later</returns>
+        public async Task<bool> SendAsync(SecsMessage message, bool force = false, CancellationToken ct = default)
         {
-            if (TryAdd(message)) return;
+            if (!IsReady(force)) return false;
+            if (TryKeep(message) is bool kept) return kept;
+
             var online = _kernel.State.IsOnline;
-            if (!online && !force) throw new SecsGemInvalidOperationException();
+            // Only this stream is not kept
+            if (!online && !(force && _kernel.State.Connection == GemConnectionState.Communicating)) return false;
 
             try
             {
                 await _kernel.SendAsync(message, ct);
+                return true;
             }
-            catch (SecsGemConnectionException ex) when (online && ex.Code is "not_connected" or "disposed")
+            catch (SecsGemConnectionException ex) when (ex.Code is "not_connected" or "disposed")
             {
                 // The connection broke before the state changed
-                if (!_kernel.Stopping.IsCancellationRequested) Activate();
-                if (!TryAdd(message)) throw;
+                if (online && !_kernel.Stopping.IsCancellationRequested) Activate();
+                return TryKeep(message) ?? false;
             }
         }
 
-        /// <returns>False if the message has to be sent</returns>
-        private bool TryAdd(SecsMessage message)
+        /// <returns>If it is kept, null if it has to be sent</returns>
+        private bool? TryKeep(SecsMessage message)
         {
             lock (_lock)
             {
-                if (!Active || !_selected.TryGetValue(message.S, out var functions) || (functions.Length > 0 && !functions.Contains(message.F))) return false;
+                if (!Active || !_selected.TryGetValue(message.S, out var functions) || (functions.Length > 0 && !functions.Contains(message.F))) return null;
 
                 Total++;
                 var body = message.SecsItem?.Encode();
@@ -124,8 +145,8 @@ namespace SecsGem.NetCore.Storage
                 while (Count >= _kernel._option.SpoolMax || _bytes + size > _kernel._option.SpoolMaxBytes)
                 {
                     if (FullTime == "") FullTime = DateTime.Now.ToSecsTime(_kernel._option.TimeFormat);
-                    if (!_kernel._option.SpoolOverwrite || size > _kernel._option.SpoolMaxBytes) return true;
-                    if (_storage.PeekSpool() is not SpooledMessage oldest) return true;
+                    if (!_kernel._option.SpoolOverwrite || size > _kernel._option.SpoolMaxBytes) return false;
+                    if (_storage.PeekSpool() is not SpooledMessage oldest) return false;
                     Remove(oldest);
                 }
                 _storage.AddSpool(DateTime.Now.ToSecsTime(_kernel._option.TimeFormat), message.S, message.F, message.ReplyExpected, body);

@@ -17,7 +17,9 @@ Requires .NET 10.
 - ASP.NET Core is not needed anymore, `UseSecsGem` works on every `IHost`. A project that used ASP.NET Core only through this package has to reference it itself
 - `SecsGemOption.T8` is removed, secs4net does not enforce it
 - `SecsGemOption.ActiveConnect` is removed, both sides always send S1F13 once selected and repeat it until communication is established
-- `S6F11EventReportSend` does nothing for a disabled collection event, set `Enabled = true` or let the host enable it with S2F37
+- `S6F11EventReportSend`, `S5F1AlarmReportSend` and `S5F9ExceptionPostNotify` do not throw anymore if there is no host, they return if the host gets it, see [If the host is not there](#if-the-host-is-not-there). A disabled collection event is not sent either, set `Enabled = true` or let the host enable it with S2F37
+- `SecsGemOption.Logger` is an `ILogger` and `Debug` is removed, messages are logged at the `Debug` level. Errors are always logged, before they were lost without `Debug` or `Error`
+- `S2F41HostCommandSend` returns a `CommandResult` with the wrong parameters, the old value is its `Code`. `S2F43ResetSpooling` returns a `SpoolingResult`, `S5F3EnableDisableAlarmSend` if it was accepted, `S2F23TraceInitializeSend` a `TIAACK` and `S6F23RequestSpooledData` a `RSDA`
 - Times (S2F18, S2F31, S5F9) are sent as `yyyy-MM-ddTHH:mm:ss.fffzzz`, the old format was longer than the 32 characters allowed. Set `SecsGemOption.TimeFormat` if the host needs 16 or 12 characters
 - S1F3 is refused while offline like the other read functions
 - Values of status variables, data variables, equipment constants and command parameters are `object` and sent in the format of their type, e.g. `Value = 250` is I4, `250u` is U4, `25.5` is F8, `"250"` is text as before. The client returns them the same way
@@ -245,6 +247,23 @@ What the host gets if a method is not implemented or throws, a throwing one is a
 
 Functions you call, such as `S6F11EventReportSend`, throw a `SecsGemException` if they fail, connection problems are passed to `Error` too.
 
+Every error is also logged. `AddSecsGem` uses the logging of the host, set the level of `SecsGem.NetCore` to `Debug` to see every message. Without a host set `SecsGemOption.Logger`, otherwise warnings and errors go to `Console.Error`.
+
+### If the host is not there
+
+Events (S6F11), alarms (S5F1) and exceptions (S5F9) can be sent at any time, no need to check the state first. They return if the host gets it:
+
+| | |
+| --- | --- |
+| Online | Sent, true |
+| Connection lost while online, the host turned on spooling | Kept until the host asks for it, true |
+| Connection lost while online, no spooling | Dropped, false |
+| The operator (`GoOffline`) or the host (S1F15) took it offline | Dropped, false. What was kept before stays |
+
+An alarm is set or cleared in any case, so the host sees it with S5F5 later. An unknown id, or a host that is there but refuses or does not answer, is still an exception.
+
+A host that just disconnects still wants the data. If it does not, it sends S1F15 first, or drops what was kept with S6F23.
+
 ### Standard variables and events
 
 GEM requires some variables and collection events, the library adds them on start and keeps their values, the equipment is never asked for them. See `GemVariable` and `GemEvent` for the list. Their ids start at `SecsGemOption.StandardIdStart` (900000), e.g. `ControlState` is 900002. To use your own id define it yourself, set `StandardIdStart = null` to not have the others:
@@ -270,9 +289,9 @@ With `SecsGemOption.StoragePath` reports, links, enabled events and alarms, equi
 
 ### Spooling
 
-If the host turned it on with S2F43, `S5F1`, `S5F9`, `S6F1` and `S6F11` are kept while the connection is lost instead of throwing, until the host asks for them with S6F23. `SpoolMax`, `SpoolMaxBytes` and `SpoolOverwrite` set the limit.
+If the host turned it on with S2F43, `S5F1`, `S5F9`, `S6F1` and `S6F11` are kept while the connection is lost, until the host asks for them with S6F23. `SpoolMax`, `SpoolMaxBytes` and `SpoolOverwrite` set the limit.
 
-SecsGem.Function provides active methods that you can use to send event to host, the method will throw if there is a tcp error or invalid state.
+SecsGem.Function provides active methods that you can use to send event to host, see [If the host is not there](#if-the-host-is-not-there) for what they do without a connection.
 
 All function's spec and naming are from [Hume software](http://www.hume.com/secs/)
 
@@ -285,8 +304,8 @@ All function's spec and naming are from [Hume software](http://www.hume.com/secs
     /// <summary>
     /// S5F1 Trigger alarm, message is only sent if the equipment is online and the alarm is enabled
     /// </summary>
-    Task S5F1AlarmReportSend(SecsId id, CancellationToken ct = default);
-    Task S5F1AlarmReportSend(SecsId id, bool active, CancellationToken ct = default);
+    Task<bool> S5F1AlarmReportSend(SecsId id, CancellationToken ct = default);
+    Task<bool> S5F1AlarmReportSend(SecsId id, bool active, CancellationToken ct = default);
 
     /// <summary>
     /// S10F1 Send single line terminal display
@@ -297,7 +316,7 @@ All function's spec and naming are from [Hume software](http://www.hume.com/secs
     /// <summary>
     /// S6F11 Send collection event, message is only sent if the event is enabled, ReadVariables is called for the variables of the linked reports
     /// </summary>
-    public async Task S6F11EventReportSend(SecsId id, CancellationToken ct = default);
+    public async Task<bool> S6F11EventReportSend(SecsId id, CancellationToken ct = default);
 
     /// <summary>
     /// S5F9 Notify host of an equipment exception
@@ -345,10 +364,8 @@ Client interface is developed for testing purpose, but the actual usage is also 
         TimeFormat = SecsTimeFormat.Extended,
         // Tcp receive buffer size, does not limit the message size
         TcpBufferSize = 65536,
-        // Enable debug log through Logger 
-        Debug = false,
-        // Debug logger
-        Logger = (msg) => Console.WriteLine(msg),
+        // Any ILogger, messages are logged at the Debug level. Warnings and errors go to Console.Error without one
+        Logger = loggerFactory.CreateLogger("SecsGem"),
         // Message reply timeout
         T3 = 45000,
         // Control message (select, link test) reply timeout
@@ -365,6 +382,8 @@ Client interface is developed for testing purpose, but the actual usage is also 
     await client.Function.S1F17RequestOnline();
 
     var ecs = await client.Function.S2F29EquipmentConstantNamelistRequest();
+
+`EventReceived` gets the values of the reports, S6F11 does not say which variables they are. The client fills in `Variable.Id` for reports it defined with `S2F33DefineReport`. If the equipment already had them call `S2F53RequestReportDefinitions` once.
 
 ## Message handler override
 

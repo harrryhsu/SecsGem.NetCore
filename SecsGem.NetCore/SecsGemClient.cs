@@ -6,6 +6,7 @@ using SecsGem.NetCore.Function;
 using SecsGem.NetCore.Handler.Client;
 using SecsGem.NetCore.Handler.Common;
 using SecsGem.NetCore.State;
+using System.Collections.Concurrent;
 
 namespace SecsGem.NetCore
 {
@@ -29,6 +30,11 @@ namespace SecsGem.NetCore
         public GemClientState State { get; }
 
         public SecsGemClientRequestHandler Handler { get; } = new();
+
+        /// <summary>
+        /// Variables of the reports, S6F11 only has their values
+        /// </summary>
+        internal ConcurrentDictionary<SecsId, SecsId[]> Reports { get; } = new();
 
         public SecsGemClient(SecsGemOption option) : base(option, new NoHost())
         {

@@ -19,23 +19,26 @@ namespace SecsGem.NetCore.Handler.Client
                 Id = ceid,
                 CollectionReports = Context.Message.SecsItem[2]
                     .Items
-                    .Select(report => new CollectionReport
-                    {
-                        Id = report[0].ToId(),
-                        Variables = report[1]
-                            .Items
-                            .Select(dv => new Variable
-                            {
-                                Value = dv.ToValue(),
-                            })
-                            .ToList()
-                    })
+                    .Select(ToReport)
                     .ToList()
             };
 
             await Context.Kernel.NotifyAsync(x => x.EventReceived(ce));
 
             await Context.ReplyAsync(B(0));
+        }
+
+        private CollectionReport ToReport(Item report)
+        {
+            var id = report[0].ToId();
+            var values = report[1].Items;
+            // Someone else may have defined it, or changed it meanwhile
+            var known = Context.Kernel.Reports.TryGetValue(id, out var ids) && ids.Length == values.Length;
+            return new CollectionReport
+            {
+                Id = id,
+                Variables = values.Select((x, i) => new Variable { Id = known ? ids[i] : default, Value = x.ToValue() }).ToList()
+            };
         }
     }
 }

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.State;
 using System.Net;
@@ -34,14 +35,10 @@ namespace SecsGem.NetCore
         public int TcpBufferSize { get; set; } = 65536;
 
         /// <summary>
-        /// Enable debug log through Logger
+        /// Errors, and every message at the Debug level. AddSecsGem uses the one of the host.
+        /// Without one, warnings and errors go to Console.Error, set NullLogger.Instance to turn that off.
         /// </summary>
-        public bool Debug { get; set; } = false;
-
-        /// <summary>
-        /// Debug logger
-        /// </summary>
-        public Action<string> Logger { get; set; } = Console.WriteLine;
+        public ILogger Logger { get; set; }
 
         /// <summary>
         /// Message reply timeout, 45 seconds in the standard
@@ -106,9 +103,12 @@ namespace SecsGem.NetCore
         /// </summary>
         public int ConversationTimeout { get; set; } = 45000;
 
-        internal void DebugLog(string message)
+        internal bool LogsMessages => Logger?.IsEnabled(LogLevel.Debug) == true;
+
+        internal void Log(LogLevel level, string message, Exception ex = null)
         {
-            if (Debug) Logger(message);
+            if (Logger != null) Logger.Log(level, ex, "{Message}", message);
+            else if (level >= LogLevel.Warning) Console.Error.WriteLine($"SecsGem {level}: {message}{(ex == null ? "" : Environment.NewLine + ex)}");
         }
     }
 }

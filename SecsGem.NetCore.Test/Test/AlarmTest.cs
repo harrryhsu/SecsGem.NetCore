@@ -104,7 +104,8 @@ namespace SecsGem.NetCore.Test.Test
             var received = new List<SecsId>();
             _client.Host = new FakeHost { OnAlarm = x => received.Add(x.Id) };
 
-            await _client.Function.S5F3EnableDisableAlarmSend("HOT", true);
+            Assert.That(await _client.Function.S5F3EnableDisableAlarmSend("HOT", true));
+            Assert.That(await _client.Function.S5F3EnableDisableAlarmSend("NOPE", true), Is.False);
             await _server.Function.S5F1AlarmReportSend("HOT");
             Assert.That(received, Is.EqualTo(new SecsId[] { "HOT" }));
 

@@ -7,6 +7,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <OutputType>Library</OutputType>
     <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
+    <GenerateDocumentationFile>True</GenerateDocumentationFile>
+    <!-- Not everything has a comment -->
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+    <PackageTags>secs gem hsms secs-ii semi e5 e30 e37 semiconductor equipment</PackageTags>
     <Authors>Harry Hsu</Authors>
     <Description>SecsGem .NetCore implementation</Description>
     <Copyright>Copyright 2024 Harry Hsu</Copyright>

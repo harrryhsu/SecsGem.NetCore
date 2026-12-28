@@ -35,7 +35,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task What_Is_Not_Implemented_Is_Refused(bool set)
         {
             if (set) _server.Equipment = new Empty();
-            Assert.That(await _client.Function.S2F41HostCommandSend("START", new()), Is.EqualTo(SECS_RESPONSE.HCACK.CannotDoNow));
+            Assert.That((await _client.Function.S2F41HostCommandSend("START", new())).Code, Is.EqualTo(SECS_RESPONSE.HCACK.CannotDoNow));
             Assert.That(await _client.Function.S10F3TerminalDisplaySingle(1, "x"), Is.EqualTo(SECS_RESPONSE.ACKC10.WillNotBeDisplayed));
             Assert.That(await _client.Function.S2F31DateAndTimeSetRequest(DateTime.Now), Is.False);
             // The library can do these by itself
@@ -131,8 +131,8 @@ namespace SecsGem.NetCore.Test.Test
             var start = _client.Function.S2F41HostCommandSend("START", new());
             Assert.That((await _client.Function.S1F3SelectedEquipmentStatusRequest(new SecsId[] { 1 }))[1], Is.EqualTo("old"));
             Assert.That(start.IsCompleted, Is.False);
-            Assert.That(await _client.Function.S2F41HostCommandSend("STOP", new()), Is.EqualTo(SECS_RESPONSE.HCACK.Ok));
-            Assert.That(await start, Is.EqualTo(SECS_RESPONSE.HCACK.Ok));
+            Assert.That((await _client.Function.S2F41HostCommandSend("STOP", new())).Code, Is.EqualTo(SECS_RESPONSE.HCACK.Ok));
+            Assert.That((await start).Code, Is.EqualTo(SECS_RESPONSE.HCACK.Ok));
         }
 
         [TestCase(SECS_RESPONSE.HCACK.Ok, 0)]
@@ -155,7 +155,7 @@ namespace SecsGem.NetCore.Test.Test
                 OnError = errors.Add
             };
 
-            Assert.That(await _client.Function.S2F41HostCommandSend("START", new()), Is.EqualTo(SECS_RESPONSE.HCACK.AsyncCompletion));
+            Assert.That((await _client.Function.S2F41HostCommandSend("START", new())).Code, Is.EqualTo(SECS_RESPONSE.HCACK.AsyncCompletion));
             Assert.That(finished, Is.False);
             finish.Set();
             await Task.Delay(300);
@@ -388,7 +388,7 @@ namespace SecsGem.NetCore.Test.Test
                     return SECS_RESPONSE.HCACK.Ok;
                 }
             };
-            Task<SECS_RESPONSE.HCACK> Send(string name) => _client.Function.S2F41HostCommandSend(name, new());
+            async Task<SECS_RESPONSE.HCACK> Send(string name) => (await _client.Function.S2F41HostCommandSend(name, new())).Code;
 
             for (var i = 0; i < 20; i++) Assert.That(await Send("START"), Is.EqualTo(SECS_RESPONSE.HCACK.AsyncCompletion));
             Assert.That(await Send("STOP"), Is.EqualTo(SECS_RESPONSE.HCACK.CannotDoNow));

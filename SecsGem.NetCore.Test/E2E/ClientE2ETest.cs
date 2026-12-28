@@ -136,7 +136,7 @@ namespace SecsGem.NetCore.Test.E2E
         public async Task Rejections()
         {
             Assert.That(await _client.Function.S2F37EnableDisableEventReport(true, new SecsId[] { 9 }), Is.False);
-            Assert.That(await _client.Function.S2F41HostCommandSend("NOPE", new()), Is.EqualTo(SECS_RESPONSE.HCACK.InvalidCommand));
+            Assert.That((await _client.Function.S2F41HostCommandSend("NOPE", new())).Code, Is.EqualTo(SECS_RESPONSE.HCACK.InvalidCommand));
         }
 
         private async Task Subscribe()
@@ -166,7 +166,7 @@ namespace SecsGem.NetCore.Test.E2E
 
             // Acknowledged first, finished later with the event
             var ack = await _client.Function.S2F41HostCommandSend("START", new() { ["LOT"] = "LOT-42" });
-            Assert.That((int)ack, Is.EqualTo(4));
+            Assert.That((int)ack.Code, Is.EqualTo(4));
             Assert.That(await Received(), Is.EqualTo("event 100 LOT-42,25"));
             Assert.That((await _client.Function.S1F3SelectedEquipmentStatusRequest(new SecsId[] { 1 }))[1], Is.EqualTo("RUNNING"));
 

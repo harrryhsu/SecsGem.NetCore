@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Secs4Net;
 using SecsGem.NetCore.Connection;
 using SecsGem.NetCore.Error;
@@ -193,7 +194,7 @@ namespace SecsGem.NetCore
         {
             try
             {
-                _option.DebugLog($"Error: {error}");
+                _option.Log(LogLevel.Error, error.Message, error);
                 await CallAsync(async x =>
                 {
                     await x.Error(error);
@@ -204,7 +205,7 @@ namespace SecsGem.NetCore
             {
                 try
                 {
-                    _option.DebugLog($"{typeof(THandler).Name}.Error failed: {ex}");
+                    _option.Log(LogLevel.Error, $"{typeof(THandler).Name}.Error failed", ex);
                 }
                 catch { } // The logger itself is broken
             }

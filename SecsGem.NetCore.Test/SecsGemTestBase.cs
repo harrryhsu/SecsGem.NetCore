@@ -36,17 +36,15 @@ namespace SecsGem.NetCore.Test
             var target = Target;
             _client = new(new SecsGemOption
             {
-                Debug = true,
                 Target = target,
-                Logger = (msg) => Console.WriteLine(DateTime.Now.ToString("ss:fff") + " Client " + msg),
+                Logger = new TestLogger("Client"),
             });
 
             _server = new(new SecsGemOption
             {
-                Debug = true,
                 StandardIdStart = null,
                 Target = target,
-                Logger = (msg) => Console.WriteLine(DateTime.Now.ToString("ss:fff") + " Server " + msg)
+                Logger = new TestLogger("Server")
             });
 
             await _server.StartAsync();

@@ -91,7 +91,7 @@ namespace SecsGem.NetCore.Function
                 while (sample < total && await timer.WaitForNextTickAsync(trace.Cts.Token))
                 {
                     // Nobody to tell
-                    if (!_kernel.State.IsOnline && !_kernel.Spool.Active) continue;
+                    if (!_kernel.Spool.IsReady()) continue;
 
                     // Every time again, the values change. Empty if it was removed.
                     var feature = _kernel.Feature.Current;

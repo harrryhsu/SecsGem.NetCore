@@ -225,11 +225,15 @@ namespace SecsGem.NetCore.Test.Test
         {
             await Connect();
             _server.Feature.Edit(f => f.Alarms.Add(new Alarm { Id = 1, Enabled = true }));
-            var send = _server.Function.S5F1AlarmReportSend(1);
+            var alarm = _server.Function.S5F1AlarmReportSend(1);
+            await Read();
+            var send = _server.Function.Send(new Secs4Net.SecsMessage(99, 1));
             await Read();
             _host.Dispose();
             var ex = await AssertEx.ThrowAsync<SecsGemConnectionException>(() => send);
             Assert.That(ex.Code, Is.EqualTo("disposed"));
+            // Without spooling a lost connection only means that the host did not get it
+            Assert.That(await alarm, Is.False);
         }
 
         [Test]

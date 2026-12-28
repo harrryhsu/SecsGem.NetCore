@@ -16,7 +16,8 @@ namespace SecsGem.NetCore
         Task AlarmReceived(Alarm alarm) => Task.CompletedTask;
 
         /// <summary>
-        /// A collection event with its reports, S6F11
+        /// A collection event with its reports, S6F11. The message has no variable ids, they are set if the report was defined with
+        /// S2F33DefineReport or read with S2F53RequestReportDefinitions of this client, otherwise Id.IsEmpty is true.
         /// </summary>
         Task EventReceived(CollectionEvent collectionEvent) => Task.CompletedTask;
 

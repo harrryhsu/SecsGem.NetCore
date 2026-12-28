@@ -23,7 +23,7 @@ namespace SecsGem.NetCore
         Task<SecsMessage> UnknownMessage(SecsMessage message) => Task.FromResult<SecsMessage>(null);
 
         /// <summary>
-        /// Something failed: the connection, a message, or another method of this handler. If this one throws it is only written to the debug log.
+        /// Something failed: the connection, a message, or another method of this handler. It is already logged, see SecsGemOption.Logger.
         /// </summary>
         Task Error(SecsGemException error) => Task.CompletedTask;
     }

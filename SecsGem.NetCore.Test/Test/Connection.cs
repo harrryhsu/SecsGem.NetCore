@@ -15,16 +15,14 @@ namespace SecsGem.NetCore.Test.Test
             var target = Target;
             _client = new(new SecsGemOption
             {
-                Debug = true,
                 Target = target,
-                Logger = (msg) => Console.WriteLine(DateTime.Now.ToString("ss:fff") + " Client " + msg),
+                Logger = new TestLogger("Client"),
             });
 
             _server = new(new SecsGemOption
             {
-                Debug = true,
                 Target = target,
-                Logger = (msg) => Console.WriteLine(DateTime.Now.ToString("ss:fff") + " Server " + msg)
+                Logger = new TestLogger("Server")
             });
 
             _server.Feature.Edit(f => f.Device.Model = "M");

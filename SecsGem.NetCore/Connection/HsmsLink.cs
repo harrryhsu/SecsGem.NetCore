@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Secs4Net;
 using SecsGem.NetCore.Error;
@@ -233,7 +234,7 @@ namespace SecsGem.NetCore.Connection
             }
             catch (Exception ex)
             {
-                _option.DebugLog($"S9F9 not sent: {ex.Message}");
+                _option.Log(LogLevel.Debug, "S9F9 not sent", ex);
             }
         }
 
@@ -269,7 +270,7 @@ namespace SecsGem.NetCore.Connection
             }
             catch (Exception ex)
             {
-                _option.DebugLog($"Error while closing connection: {ex}");
+                _option.Log(LogLevel.Warning, "Error while closing connection", ex);
             }
 
             _connected.TrySetException(new SecsGemConnectionException("Connection Closed") { Code = "disposed" });
@@ -279,19 +280,22 @@ namespace SecsGem.NetCore.Connection
             _onState(this, HsmsLinkState.Closed);
         }
 
-        void ISecsGemLogger.MessageIn(SecsMessage msg, int id) => _option.DebugLog($"RECV [{id:X8}] {msg}");
+        void ISecsGemLogger.MessageIn(SecsMessage msg, int id)
+        {
+            if (_option.LogsMessages) _option.Log(LogLevel.Debug, $"RECV [{id:X8}] {msg}");
+        }
 
         void ISecsGemLogger.MessageOut(SecsMessage msg, int id)
         {
             if (msg.ReplyExpected) _pending[msg] = id;
-            _option.DebugLog($"SEND [{id:X8}] {msg}");
+            if (_option.LogsMessages) _option.Log(LogLevel.Debug, $"SEND [{id:X8}] {msg}");
         }
 
-        void ISecsGemLogger.Debug(string msg) => _option.DebugLog(msg);
+        void ISecsGemLogger.Debug(string msg) => _option.Log(LogLevel.Debug, msg);
 
-        void ISecsGemLogger.Info(string msg) => _option.DebugLog(msg);
+        void ISecsGemLogger.Info(string msg) => _option.Log(LogLevel.Debug, msg);
 
-        void ISecsGemLogger.Warning(string msg) => _option.DebugLog(msg);
+        void ISecsGemLogger.Warning(string msg) => _option.Log(LogLevel.Warning, msg);
 
         void ISecsGemLogger.Error(string msg, SecsMessage message, Exception ex)
         {

@@ -179,7 +179,7 @@ namespace SecsGem.NetCore.Test.Test
             await _server.Function.GoOnlineLocal();
             await Subscribe(10, 1);
             await _client.Function.S5F3EnableDisableAlarmSend(7, true);
-            Assert.That(await _client.Function.S2F43ResetSpooling(new() { [6] = Array.Empty<byte>() }));
+            Assert.That((await _client.Function.S2F43ResetSpooling(new() { [6] = Array.Empty<byte>() })).Accepted);
             Assert.That(await _client.Function.S10F3TerminalDisplaySingle(1, "x"), Is.EqualTo(SECS_RESPONSE.ACKC10.NotAvailable));
 
             await Restart();
@@ -478,7 +478,7 @@ namespace SecsGem.NetCore.Test.Test
                 target = x.Target;
                 return x.Params.Count == 0 ? throw new Exception("Door open") : SECS_RESPONSE.HCACK.Ok;
             };
-            Assert.That(await _client.Function.S2F41HostCommandSend("START", new()), Is.EqualTo(SECS_RESPONSE.HCACK.CannotDoNow));
+            Assert.That((await _client.Function.S2F41HostCommandSend("START", new())).Code, Is.EqualTo(SECS_RESPONSE.HCACK.CannotDoNow));
 
             var reply = await _client.Function.Send(new SecsMessage(2, 49) { SecsItem = Item.L(Item.U4(0), Item.A("chamber3"), Item.A("START"), Item.L(Item.L(Item.A("LOT"), Item.A("1")))) });
             Assert.That(reply.SecsItem[0].FirstValue<byte>(), Is.EqualTo(0));
@@ -663,13 +663,15 @@ namespace SecsGem.NetCore.Test.Test
             await _server.State.WaitForConnection(GemConnectionState.Disconnected, 3000);
         }
 
-        private async Task SendLots(params string[] lots)
+        private async Task<bool> SendLots(params string[] lots)
         {
+            var sent = true;
             foreach (var x in lots)
             {
                 _server.Feature.Edit(f => f.DataVariables[0].Value = x);
-                await _server.Function.S6F11EventReportSend(10);
+                sent &= await _server.Function.S6F11EventReportSend(10);
             }
+            return sent;
         }
 
         [Test]
@@ -677,14 +679,63 @@ namespace SecsGem.NetCore.Test.Test
         {
             await Subscribe(10, 3);
             await Disconnect();
-            await AssertEx.ThrowAsync<SecsGemInvalidOperationException>(() => SendLots("A"));
+            Assert.That(await SendLots("A"), Is.False);
+            await StartClient(false);
+            Assert.That(await _client.Function.S6F23RequestSpooledData(), Is.EqualTo(SECS_RESPONSE.RSDA.NoSpooledData));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task Nothing_Is_Spooled_Once_Someone_Goes_Offline(bool byHost)
+        {
+            await Subscribe(10, 3);
+            await _client.Function.S2F43ResetSpooling(new() { [6] = Array.Empty<byte>() });
+            await Disconnect();
+            Assert.That(await SendLots("A"));
+            if (byHost)
+            {
+                await StartClient(false);
+                await _client.Function.S1F15RequestOffLine();
+            }
+            else
+            {
+                await _server.Function.GoOffline();
+            }
+
+            var errors = 0;
+            _equipment.OnError = _ => errors++;
+            Assert.That(await SendLots("B"), Is.False);
+            Assert.That(await _server.Function.S5F1AlarmReportSend(7), Is.False);
+            Assert.That(_server.Feature.Alarms.Single(x => x.Id == 7).Active);
+            Assert.That(await _server.Function.S5F9ExceptionPostNotify("1", "T", "M", "R"), Is.False);
+            Assert.That(errors, Is.Zero);
+            Assert.That(_server.Spool.Count, Is.EqualTo(1));
+
+            // An unknown id is still a mistake
+            await AssertEx.ThrowAsync<SecsGemException>(() => _server.Function.S6F11EventReportSend(12345));
+
+            if (!byHost) await StartClient(false);
+            await _server.Function.GoOnlineRemote();
+            Assert.That(await SendLots("C"));
+            Assert.That(await _client.Function.S6F23RequestSpooledData(), Is.EqualTo(SECS_RESPONSE.RSDA.Ok));
+            await AssertReceived("event 10 A", "event 10 C");
+        }
+
+        [Test]
+        public async Task Client_Is_Told_What_Can_Not_Be_Spooled()
+        {
+            var result = await _client.Function.S2F43ResetSpooling(new() { [1] = new byte[] { 1 }, [6] = new byte[] { 11 } });
+            Assert.That(result.Accepted, Is.False);
+            var (stream, error, functions) = result.Rejected.Single();
+            Assert.That((stream, error), Is.EqualTo(((byte)1, SECS_RESPONSE.STRACK.NotAllowed)));
+            Assert.That(functions, Is.EqualTo(new byte[] { 1 }));
         }
 
         [Test]
         public async Task Spool_Survives_A_Restart()
         {
             await Subscribe(10, 3);
-            Assert.That(await _client.Function.S2F43ResetSpooling(new() { [6] = new byte[] { 11 } }));
+            Assert.That((await _client.Function.S2F43ResetSpooling(new() { [6] = new byte[] { 11 } })).Accepted);
             await Disconnect();
             await SendLots("A", "B");
             await _server.DisposeAsync();
@@ -695,12 +746,12 @@ namespace SecsGem.NetCore.Test.Test
             // Kept in order behind the others even though there is a connection
             await SendLots("C");
             Assert.That(_received, Is.Empty);
-            Assert.That(await _client.Function.S6F23RequestSpooledData(), Is.EqualTo(0));
+            Assert.That(await _client.Function.S6F23RequestSpooledData(), Is.EqualTo(SECS_RESPONSE.RSDA.Ok));
             await AssertReceived("event 10 A", "event 10 B", "event 10 C");
             await TaskHelperWait(() => !_server.Spool.Active);
             await SendLots("D");
             await AssertReceived("event 10 D");
-            Assert.That(await _client.Function.S6F23RequestSpooledData(), Is.EqualTo(2));
+            Assert.That(await _client.Function.S6F23RequestSpooledData(), Is.EqualTo(SECS_RESPONSE.RSDA.NoSpooledData));
         }
 
         private static async Task TaskHelperWait(Func<bool> condition)
@@ -761,7 +812,7 @@ namespace SecsGem.NetCore.Test.Test
             await Disconnect();
             await SendLots("A");
             await StartClient();
-            Assert.That(await _client.Function.S6F23RequestSpooledData(purge: true), Is.EqualTo(0));
+            Assert.That(await _client.Function.S6F23RequestSpooledData(purge: true), Is.EqualTo(SECS_RESPONSE.RSDA.Ok));
             Assert.That(_server.Spool.Active, Is.False);
             await SendLots("B");
             await AssertReceived("event 10 B");
@@ -774,7 +825,7 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Trace_In_Groups()
         {
-            Assert.That(await _client.Function.S2F23TraceInitializeSend("T", TimeSpan.FromMilliseconds(50), 5, 2, new SecsId[] { 1, Id(GemVariable.ControlState) }), Is.EqualTo(0));
+            Assert.That(await _client.Function.S2F23TraceInitializeSend("T", TimeSpan.FromMilliseconds(50), 5, 2, new SecsId[] { 1, Id(GemVariable.ControlState) }), Is.EqualTo(SECS_RESPONSE.TIAACK.Ok));
             await AssertReceived("trace T 2 20,5,20,5", "trace T 4 20,5,20,5", "trace T 5 20,5");
             await TaskHelperWait(() => _server.Traces.ToItem().Count == 0);
         }

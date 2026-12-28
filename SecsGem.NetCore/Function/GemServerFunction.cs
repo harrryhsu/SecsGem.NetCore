@@ -46,10 +46,10 @@ namespace SecsGem.NetCore.Function
         /// <summary>
         /// S5F1 Set alarm, the message is sent if the alarm is enabled, then its collection event if that is enabled
         /// </summary>
-        /// <exception cref="SecsGemInvalidOperationException"></exception>
+        /// <returns>True if the host has the alarm or it is spooled, false if the host does not get it: offline, the alarm is disabled, or the connection is lost and the host did not ask for spooling</returns>
         /// <exception cref="SecsGemConnectionException"></exception>
         /// <exception cref="SecsGemTransactionException"></exception>
-        public Task S5F1AlarmReportSend(SecsId id, CancellationToken ct = default)
+        public Task<bool> S5F1AlarmReportSend(SecsId id, CancellationToken ct = default)
         {
             return S5F1AlarmReportSend(id, true, ct);
         }
@@ -57,10 +57,10 @@ namespace SecsGem.NetCore.Function
         /// <summary>
         /// S5F1 Set or clear alarm, the message is sent if the alarm is enabled, then its collection event if that is enabled
         /// </summary>
-        /// <exception cref="SecsGemInvalidOperationException"></exception>
+        /// <returns>True if the host has the alarm or it is spooled, false if the host does not get it: offline, the alarm is disabled, or the connection is lost and the host did not ask for spooling</returns>
         /// <exception cref="SecsGemConnectionException"></exception>
         /// <exception cref="SecsGemTransactionException"></exception>
-        public async Task S5F1AlarmReportSend(SecsId id, bool active, CancellationToken ct = default)
+        public async Task<bool> S5F1AlarmReportSend(SecsId id, bool active, CancellationToken ct = default)
         {
             var alarm = _kernel.Feature.Edit(f =>
             {
@@ -68,11 +68,11 @@ namespace SecsGem.NetCore.Function
                 x.Active = active;
                 return x;
             });
-            CheckReportable();
 
+            var sent = false;
             if (alarm.Enabled)
             {
-                await _kernel.Spool.SendAsync(new SecsMessage(5, 1)
+                sent = await _kernel.Spool.SendAsync(new SecsMessage(5, 1)
                 {
                     SecsItem = L(
                         B(alarm.Alcd),
@@ -85,6 +85,7 @@ namespace SecsGem.NetCore.Function
             var eventId = active ? alarm.SetEventId : alarm.ClearEventId;
             var ce = eventId.IsEmpty ? FindStandard(active ? GemEvent.AlarmSet : GemEvent.AlarmClear) : Find(eventId);
             await SendEvent(ce, new() { [GemVariable.AlarmId] = alarm.Id }, ct: ct);
+            return sent;
         }
 
         /// <summary>
@@ -110,30 +111,26 @@ namespace SecsGem.NetCore.Function
         /// <summary>
         /// S6F11 Send collection event, message is only sent if the event is enabled, ReadVariables is called for the variables of the linked reports
         /// </summary>
-        /// <exception cref="SecsGemInvalidOperationException"></exception>
+        /// <returns>True if the host has it or it is spooled, false if the host does not get it: offline, disabled, or the connection is lost and the host did not ask for spooling</returns>
         /// <exception cref="SecsGemConnectionException"></exception>
         /// <exception cref="SecsGemTransactionException"></exception>
-        public async Task S6F11EventReportSend(SecsId id, CancellationToken ct = default)
+        public async Task<bool> S6F11EventReportSend(SecsId id, CancellationToken ct = default)
         {
-            CheckReportable();
-            await SendEvent(Find(id), ct: ct);
-        }
-
-        private void CheckReportable()
-        {
-            if (!_kernel.State.IsOnline && !_kernel.Spool.Active) throw new SecsGemInvalidOperationException();
+            return await SendEvent(Find(id), ct: ct);
         }
 
         private ICollectionEvent Find(SecsId id) => _kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Id == id) ?? throw new SecsGemException("Id not found");
 
         private ICollectionEvent FindStandard(GemEvent id) => _kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Standard == id);
 
-        private async Task SendEvent(ICollectionEvent ce, Dictionary<GemVariable, object> values = null, bool force = false, CancellationToken ct = default)
+        private async Task<bool> SendEvent(ICollectionEvent ce, Dictionary<GemVariable, object> values = null, bool force = false, CancellationToken ct = default)
         {
-            if (ce == null || !ce.Enabled) return;
+            if (ce == null || !ce.Enabled) return false;
             if (values != null) KeepValues(values);
+            // Do not bother the equipment with ReadVariables for nothing
+            if (!_kernel.Spool.IsReady(force)) return false;
 
-            await _kernel.Spool.SendAsync(new SecsMessage(6, 11)
+            return await _kernel.Spool.SendAsync(new SecsMessage(6, 11)
             {
                 SecsItem = L(
                     U4(0),
@@ -153,8 +150,7 @@ namespace SecsGem.NetCore.Function
                 try
                 {
                     // This one is about being offline, so it is sent anyway
-                    var force = id == GemEvent.ControlOffline && _kernel.State.Connection == GemConnectionState.Communicating;
-                    await SendEvent(FindStandard(id), values, force);
+                    await SendEvent(FindStandard(id), values, force: id == GemEvent.ControlOffline);
                 }
                 catch (SecsGemException) { } // Already reported
             });
@@ -240,26 +236,25 @@ namespace SecsGem.NetCore.Function
         /// <summary>
         /// S5F9 Notify host of an equipment exception
         /// </summary>
-        /// <exception cref="SecsGemInvalidOperationException"></exception>
+        /// <returns>True if the host has it or it is spooled, false if the host does not get it: offline, or the connection is lost and the host did not ask for spooling</returns>
         /// <exception cref="SecsGemConnectionException"></exception>
         /// <exception cref="SecsGemTransactionException"></exception>
-        public async Task S5F9ExceptionPostNotify(string id, Exception ex, string recoveryMessage, DateTime timestamp = default, CancellationToken ct = default)
+        public async Task<bool> S5F9ExceptionPostNotify(string id, Exception ex, string recoveryMessage, DateTime timestamp = default, CancellationToken ct = default)
         {
-            await S5F9ExceptionPostNotify(id, ex.GetType().Name, ex.Message, recoveryMessage, timestamp, ct);
+            return await S5F9ExceptionPostNotify(id, ex.GetType().Name, ex.Message, recoveryMessage, timestamp, ct);
         }
 
         /// <summary>
         /// S5F9 Notify host of an equipment exception
         /// </summary>
-        /// <exception cref="SecsGemInvalidOperationException"></exception>
+        /// <returns>True if the host has it or it is spooled, false if the host does not get it: offline, or the connection is lost and the host did not ask for spooling</returns>
         /// <exception cref="SecsGemConnectionException"></exception>
         /// <exception cref="SecsGemTransactionException"></exception>
-        public async Task S5F9ExceptionPostNotify(string id, string type, string message, string recoveryMessage, DateTime timestamp = default, CancellationToken ct = default)
+        public async Task<bool> S5F9ExceptionPostNotify(string id, string type, string message, string recoveryMessage, DateTime timestamp = default, CancellationToken ct = default)
         {
-            CheckReportable();
             if (timestamp == default) timestamp = DateTime.Now;
 
-            await _kernel.Spool.SendAsync(new SecsMessage(5, 9) { SecsItem = L(
+            return await _kernel.Spool.SendAsync(new SecsMessage(5, 9) { SecsItem = L(
                 A(timestamp.ToSecsTime(_kernel._option.TimeFormat)),
                 A(id),
                 A(type),

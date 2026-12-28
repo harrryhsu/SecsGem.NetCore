@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
@@ -59,6 +60,38 @@ namespace SecsGem.NetCore.Test.Helper
             await Task.Yield();
             return action();
         }
+    }
+
+    /// <summary>
+    /// Shows everything in the output of the test, and keeps the errors
+    /// </summary>
+    public class TestLogger : ILogger
+    {
+        private readonly string _name;
+
+        public List<string> Errors { get; } = new();
+
+        public TestLogger(string name)
+        {
+            _name = name;
+        }
+
+        public IDisposable BeginScope<TState>(TState state) => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception exception, Func<TState, Exception, string> formatter)
+        {
+            var text = formatter(state, exception);
+            Console.WriteLine($"{DateTime.Now:ss:fff} {_name} {logLevel} {text} {exception}");
+            if (logLevel >= LogLevel.Error) lock (Errors) Errors.Add(text);
+        }
+    }
+
+    public class TestLogger<T> : TestLogger, ILogger<T>
+    {
+        public TestLogger() : base(typeof(T).Name)
+        { }
     }
 
     /// <summary>
