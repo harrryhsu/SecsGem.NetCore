@@ -236,6 +236,40 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(await _client.Function.S1F17RequestOnline(), Is.False);
         }
 
+        [TestCase("host", GemServerStateModel.ControlOnlineLocal)]
+        [TestCase("remote", GemServerStateModel.ControlOnlineLocal)]
+        [TestCase("local", GemServerStateModel.ControlOnlineRemote)]
+        [TestCase("offline", GemServerStateModel.ControlOnlineLocal)]
+        [TestCase("offline", GemServerStateModel.ControlOnlineRemote)]
+        public async Task Last_Choice_Of_The_Operator_Wins(string first, GemServerStateModel last)
+        {
+            await _client.Function.S1F15RequestOffLine();
+            var pressed = false;
+            _server.OnEvent += async (_, evt) =>
+            {
+                if (evt is not SecsGemServerStateChangeEvent || pressed) return;
+                pressed = true;
+                Assert.That(last == GemServerStateModel.ControlOnlineLocal ? await _server.Function.GoOnlineLocal() : await _server.Function.GoOnlineRemote());
+            };
+
+            var res = first switch
+            {
+                "host" => await _client.Function.S1F17RequestOnline(),
+                "remote" => await _server.Function.GoOnlineRemote(),
+                "local" => await _server.Function.GoOnlineLocal(),
+                _ => await _server.Function.GoOffline()
+            };
+            Assert.That(pressed);
+            Assert.That(_server.State.Current, Is.EqualTo(last));
+            // The host only asked to be online and it is
+            Assert.That(res, Is.EqualTo(first == "host"));
+
+            // Also the next time
+            await Disconnect();
+            await StartClient();
+            Assert.That(_server.State.Current, Is.EqualTo(last));
+        }
+
         [Test]
         public async Task Process_State_And_Terminal()
         {

@@ -1,7 +1,7 @@
 ﻿using SecsGem.NetCore.Event.Common;
-using SecsGem.NetCore.Mutex;
 using SecsGem.NetCore.Event.Server;
 using SecsGem.NetCore.Helper;
+using SecsGem.NetCore.Mutex;
 using Stateless;
 
 namespace SecsGem.NetCore.State.Server
@@ -22,22 +22,22 @@ namespace SecsGem.NetCore.State.Server
         public GemServerStateModel Current => _state.State;
 
         /// <summary>
-        /// Local or remote control when going online, the last choice of the operator
+        /// What the operator selected last: ControlEquipmentOffLine, ControlOnlineLocal or ControlOnlineRemote. Holds across
+        /// connections, the host can only move between ControlOffLine and this one.
         /// </summary>
-        internal bool OnlineLocal { get; set; }
+        internal GemServerStateModel Choice { get; private set; }
 
-        /// <summary>
-        /// The operator took the equipment offline, holds across connections until the operator goes online.
-        /// Nothing can go online while it is set, see SetOperatorOffline
-        /// </summary>
-        internal bool OperatorOffline { get; private set; }
+        internal bool OnlineLocal => Choice == GemServerStateModel.ControlOnlineLocal;
+
+        internal bool OperatorOffline => Choice == GemServerStateModel.ControlEquipmentOffLine;
 
         public GemServerStateMachine(SecsGemServer kernel)
         {
             _kernel = kernel;
             _state = new(GemServerStateModel.Disconnected);
-            OnlineLocal = kernel._option.InitialControlState == GemServerStateModel.ControlOnlineLocal;
-            OperatorOffline = kernel._option.InitialControlState == GemServerStateModel.ControlEquipmentOffLine;
+            Choice = kernel._option.InitialControlState is GemServerStateModel.ControlOnlineLocal or GemServerStateModel.ControlEquipmentOffLine
+                ? kernel._option.InitialControlState
+                : GemServerStateModel.ControlOnlineRemote;
 
             _state.Configure(GemServerStateModel.Disconnected)
                 .Permit(GemServerStateTrigger.Connect, GemServerStateModel.Connected)
@@ -107,13 +107,18 @@ namespace SecsGem.NetCore.State.Server
             await TaskHelper.WaitFor(() => isIncremental ? IsMoreThan(state) : IsExact(state), timeoutMs / 100, 100, ct);
         }
 
-        internal Task SetOperatorOffline(bool offline)
+        /// <param name="expected">Only change it if it still is this one</param>
+        /// <returns>The choice before</returns>
+        internal async Task<GemServerStateModel> Choose(GemServerStateModel choice, GemServerStateModel? expected = null)
         {
-            return _change.ExecuteAsync(() =>
+            var before = choice;
+            await _change.ExecuteAsync(() =>
             {
-                OperatorOffline = offline;
+                before = Choice;
+                if (expected == null || expected == before) Choice = choice;
                 return Task.CompletedTask;
             });
+            return before;
         }
 
         public async Task<bool> TriggerAsync(GemServerStateTrigger trigger, bool force)
@@ -146,7 +151,8 @@ namespace SecsGem.NetCore.State.Server
                 await _change.ExecuteAsync(async () =>
                 {
                     // The operator or the connection may have been faster while the event was handled
-                    if (OperatorOffline && destination >= GemServerStateModel.ControlOnlineLocal) return;
+                    var needsChoice = destination >= GemServerStateModel.ControlOnlineLocal || destination == GemServerStateModel.ControlEquipmentOffLine;
+                    if (needsChoice && destination != Choice) return;
                     stale = Current != old;
                     if (stale) return;
                     await _state.FireAsync(trigger);
