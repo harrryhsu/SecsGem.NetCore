@@ -30,7 +30,7 @@ namespace SecsGem.NetCore.Test.Test
             f.EquipmentConstants.Add(new EquipmentConstant { Id = 4, Name = "Power", Value = 5 });
             f.CollectionReports.Add(new CollectionReport { Id = 10, Variables = new() { f.StatusVariables[0] } });
             f.CollectionReports.Add(new CollectionReport { Id = 11, Variables = new() { f.DataVariables[0] } });
-            f.CollectionEvents.Add(new CollectionEvent { Id = 20, Name = "Started", CollectionReports = new() { f.CollectionReports[0] } });
+            f.CollectionEvents.Add(new CollectionEvent { Id = 20, Name = "Started", CollectionReports = new() { 10 } });
             f.CollectionEvents.Add(new CollectionEvent { Id = 21, Name = "Stopped" });
             f.Alarms.Add(new Alarm { Id = 30, Description = "Hot" });
             f.Commands.Add(new Command { Name = "START" });
@@ -45,10 +45,10 @@ namespace SecsGem.NetCore.Test.Test
         private static string[] Dump(FeatureStore store)
         {
             var f = store.Current;
-            return new[] { $"device {f.Device.Model} {f.Device.Revision}", $"process {f.ProcessState} {f.PreviousProcessState}" }
+            return new[] { $"device {f.Device.Model} {f.Device.Revision}", $"process {f.Device.ProcessState} {f.Device.PreviousProcessState}" }
                 .Concat(f.StatusVariables.Concat<Variable>(f.DataVariables).Concat(f.EquipmentConstants).Select(x => $"variable {x.Id} {x.Name} {x.Value}"))
                 .Concat(f.CollectionReports.Select(x => $"report {x.Id} [{string.Join(",", x.Variables.Select(y => $"{y.Id}={y.Value}"))}]"))
-                .Concat(f.CollectionEvents.Select(x => $"event {x.Id} {x.Name} {x.Enabled} [{string.Join(",", x.CollectionReports.Select(y => y.Id))}]"))
+                .Concat(f.CollectionEvents.Select(x => $"event {x.Id} {x.Name} {x.Enabled} [{string.Join(",", x.CollectionReports)}]"))
                 .Concat(f.Alarms.Select(x => $"alarm {x.Id} {x.Description} {x.Enabled} {x.Active}"))
                 .Concat(f.Commands.Select(x => $"command {x.Name} {x.Description}"))
                 .Concat(f.Terminals.Select(x => $"terminal {x.Id} {x.Name}"))
@@ -71,7 +71,7 @@ namespace SecsGem.NetCore.Test.Test
         private static readonly TestCaseData[] _changes =
         {
             Change("Device", f => f.Device.Model = "New", "-device Tool 1", "+device New 1"),
-            Change("Process state", f => f.ProcessState = 7, "-process 0 0", "+process 7 0"),
+            Change("Process state", f => f.Device.ProcessState = 7, "-process 0 0", "+process 7 0"),
             Change("Value of a variable and its report", f => f.StatusVariables[0].Value = 25, "-variable 1 Temp 20", "+variable 1 Temp 25", "-report 10 [1=20]", "+report 10 [1=25]"),
             Change("Add status variable", f => f.StatusVariables.Add(new StatusVariable { Id = 5, Name = "X" }), "+variable 5 X "),
             Change("Replace status variable", f => f.StatusVariables[0] = new StatusVariable { Id = 1, Name = "T", Value = 1 }, "-variable 1 Temp 20", "+variable 1 T 1", "-report 10 [1=20]", "+report 10 [1=1]"),
@@ -81,7 +81,7 @@ namespace SecsGem.NetCore.Test.Test
             Change("Change report", f => f.CollectionReports[1].Variables.Add(f.StatusVariables[0]), "-report 11 [2=A]", "+report 11 [2=A,1=20]"),
             Change("Remove report", f => f.CollectionReports.RemoveAt(1), "-report 11 [2=A]"),
             Change("Enable event", f => f.CollectionEvents[0].Enabled = true, "-event 20 Started False [10]", "+event 20 Started True [10]"),
-            Change("Link report", f => f.CollectionEvents[1].CollectionReports.Add(f.CollectionReports[1]), "-event 21 Stopped False []", "+event 21 Stopped False [11]"),
+            Change("Link report", f => f.CollectionEvents[1].CollectionReports.Add(11), "-event 21 Stopped False []", "+event 21 Stopped False [11]"),
             Change("Unlink reports", f => f.CollectionEvents[0].CollectionReports.Clear(), "-event 20 Started False [10]", "+event 20 Started False []"),
             Change("Change alarm", f => f.Alarms[0].Enabled = true, "-alarm 30 Hot False False", "+alarm 30 Hot True False"),
             Change("Remove alarm", f => f.Alarms.Clear(), "-alarm 30 Hot False False"),
@@ -134,7 +134,7 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(() => _server.Feature.Edit(f =>
             {
                 change(f);
-                f.CollectionEvents[0].CollectionReports.Add(null);
+                f.CollectionReports[0].Variables.Add(null);
             }), Throws.Exception);
             AssertChanged(before);
         }
@@ -165,6 +165,8 @@ namespace SecsGem.NetCore.Test.Test
             Message("S2F35 unlink, then unknown event", 2, 35, Item.L(Item.U4(0), Item.L(Report(20), Report(99, 10))), (byte)SECS_RESPONSE.LRACK.OneOrMoreCeidInvalid),
             Message("S2F35 link, then unknown report", 2, 35, Item.L(Item.U4(0), Item.L(Report(21, 10), Report(20, 99))), (byte)SECS_RESPONSE.LRACK.OneOrMoreRptidInvalid),
             Message("S2F35 link, then already linked", 2, 35, Item.L(Item.U4(0), Item.L(Report(21, 10), Report(20, 10))), (byte)SECS_RESPONSE.LRACK.OneOrMoreCeidAlreadyDefined),
+            Message("S2F35 same report twice in one link", 2, 35, Item.L(Item.U4(0), Item.L(Report(21, 10, 10))), (byte)SECS_RESPONSE.LRACK.OneOrMoreCeidAlreadyDefined),
+            Message("S2F35 link, then same link again", 2, 35, Item.L(Item.U4(0), Item.L(Report(21, 10), Report(21, 10))), (byte)SECS_RESPONSE.LRACK.OneOrMoreCeidAlreadyDefined),
 
             Message("S2F37 enable", 2, 37, Item.L(Item.Boolean(true), Item.L(Item.U4(20))), 0, "-event 20 Started False [10]", "+event 20 Started True [10]"),
             Message("S2F37 enable all", 2, 37, Item.L(Item.Boolean(true), Item.L()), 0, "-event 20 Started False [10]", "+event 20 Started True [10]", "-event 21 Stopped False []", "+event 21 Stopped True []"),

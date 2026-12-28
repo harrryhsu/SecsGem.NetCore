@@ -31,15 +31,17 @@ namespace SecsGem.NetCore.Handler.Server
                 return SECS_RESPONSE.LRACK.Ok;
             }
 
-            List<(CollectionEvent Event, List<CollectionReport> Reports)> changes = new();
+            List<(CollectionEvent Event, List<SecsId> Reports)> changes = new();
             foreach (var (id, rpids) in links)
             {
                 var ce = f.CollectionEvents.FirstOrDefault(x => x.Id == id);
                 if (ce == null) return SECS_RESPONSE.LRACK.OneOrMoreCeidInvalid;
-                var reports = rpids.Select(x => f.CollectionReports.FirstOrDefault(y => y.Id == x)).ToList();
-                if (reports.Contains(null)) return SECS_RESPONSE.LRACK.OneOrMoreRptidInvalid;
-                if (ce.CollectionReports.Any(x => rpids.Contains(x.Id))) return SECS_RESPONSE.LRACK.OneOrMoreCeidAlreadyDefined;
-                changes.Add((ce, reports));
+                if (rpids.Any(x => f.CollectionReports.All(y => y.Id != x))) return SECS_RESPONSE.LRACK.OneOrMoreRptidInvalid;
+                // Already linked, twice in this link, or in an earlier link of this message
+                if (ce.CollectionReports.Any(rpids.Contains)
+                    || rpids.Distinct().Count() != rpids.Count
+                    || changes.Any(x => x.Event == ce && x.Reports.Any(rpids.Contains))) return SECS_RESPONSE.LRACK.OneOrMoreCeidAlreadyDefined;
+                changes.Add((ce, rpids));
             }
 
             foreach (var (ce, reports) in changes)

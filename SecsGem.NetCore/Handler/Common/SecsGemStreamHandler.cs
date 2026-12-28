@@ -31,6 +31,8 @@ namespace SecsGem.NetCore.Handler.Common
 
         internal bool IsClosed => _link.IsClosed;
 
+        internal CancellationToken Closed => _link.Closed;
+
         internal Func<Task> Later { get; private set; }
 
         /// <summary>

@@ -1,3 +1,4 @@
+using SecsGem.NetCore.Feature.Client;
 using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Feature.Server;
@@ -14,16 +15,16 @@ namespace SecsGem.NetCore.Handler.Client
         {
             var ceid = Context.Message.SecsItem[1].ToId();
 
-            var ce = new CollectionEvent
+            var report = new EventReport
             {
                 Id = ceid,
-                CollectionReports = Context.Message.SecsItem[2]
+                Reports = Context.Message.SecsItem[2]
                     .Items
                     .Select(ToReport)
                     .ToList()
             };
 
-            await Context.Kernel.NotifyAsync(x => x.EventReceived(ce));
+            await Context.Kernel.NotifyAsync(x => x.EventReceived(report));
 
             await Context.ReplyAsync(B(0));
         }

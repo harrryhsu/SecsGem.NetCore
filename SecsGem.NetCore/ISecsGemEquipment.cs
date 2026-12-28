@@ -19,8 +19,9 @@ namespace SecsGem.NetCore
         Task<CommandResult> ExecuteCommand(CommandRequest request) => Task.FromResult<CommandResult>(SECS_RESPONSE.HCACK.CannotDoNow);
 
         /// <summary>
-        /// Set the Value of these status and data variables, they are about to be sent. They are copies for this one message,
-        /// those not touched are sent with the value they have in Feature.
+        /// Set the Value of these status variables, they are about to be sent. One call for all of them in a message.
+        /// They are copies for this one message, those not touched are sent with the value they have in Feature.
+        /// Data variables are not read here, their values are given with S6F11EventReportSend.
         /// If this throws all of them are sent empty.
         /// </summary>
         Task ReadVariables(IReadOnlyList<Variable> variables) => Task.CompletedTask;

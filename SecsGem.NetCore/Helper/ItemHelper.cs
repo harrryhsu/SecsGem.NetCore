@@ -111,6 +111,8 @@ namespace SecsGem.NetCore.Helper
             try
             {
                 result = Convert.ChangeType(value, current.GetType(), CultureInfo.InvariantCulture);
+                // Too large for a float, it would become infinity
+                if (result is float x && float.IsInfinity(x) && !double.IsInfinity(Convert.ToDouble(value, CultureInfo.InvariantCulture))) return false;
                 // 1.5 to int would be rounded
                 return value is string || current is string or bool or float or double
                     || Convert.ToDecimal(result) == Convert.ToDecimal(value);

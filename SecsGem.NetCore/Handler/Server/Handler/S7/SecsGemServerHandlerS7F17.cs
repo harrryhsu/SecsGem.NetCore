@@ -21,7 +21,7 @@ namespace SecsGem.NetCore.Handler.Server
             var feature = Context.Kernel.Feature;
             var all = feature.Current.ProcessPrograms;
             // No id means all of them
-            var remove = ids.Count == 0 ? all : ids.Select(x => all.FirstOrDefault(y => y.Id == x)).ToList();
+            var remove = ids.Count == 0 ? all : ids.Distinct().Select(x => all.FirstOrDefault(y => y.Id == x)).ToList();
             if (remove.Contains(null)) return SECS_RESPONSE.ACKC7.PPIDNotFound;
 
             foreach (var x in remove)

@@ -101,7 +101,7 @@ namespace SecsGem.NetCore.Test.Helper
     {
         public Action<Alarm> OnAlarm { get; set; } = _ => { };
 
-        public Action<CollectionEvent> OnEvent { get; set; } = _ => { };
+        public Action<EventReport> OnEvent { get; set; } = _ => { };
 
         public Action<TraceData> OnTrace { get; set; } = _ => { };
 
@@ -115,7 +115,7 @@ namespace SecsGem.NetCore.Test.Helper
 
         public async Task AlarmReceived(Alarm alarm) => OnAlarm(alarm);
 
-        public async Task EventReceived(CollectionEvent collectionEvent) => OnEvent(collectionEvent);
+        public async Task EventReceived(EventReport report) => OnEvent(report);
 
         public async Task TraceReceived(TraceData trace) => OnTrace(trace);
 

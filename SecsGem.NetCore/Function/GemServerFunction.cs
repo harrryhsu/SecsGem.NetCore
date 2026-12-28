@@ -84,7 +84,7 @@ namespace SecsGem.NetCore.Function
 
             var eventId = active ? alarm.SetEventId : alarm.ClearEventId;
             var ce = eventId.IsEmpty ? FindStandard(active ? GemEvent.AlarmSet : GemEvent.AlarmClear) : Find(eventId);
-            await SendEvent(ce, new() { [GemVariable.AlarmId] = alarm.Id }, ct: ct);
+            await SendEvent(ce, ById(new() { [GemVariable.AlarmId] = alarm.Id }), ct: ct);
             return sent;
         }
 
@@ -109,24 +109,24 @@ namespace SecsGem.NetCore.Function
         }
 
         /// <summary>
-        /// S6F11 Send collection event, message is only sent if the event is enabled, ReadVariables is called for the variables of the linked reports
+        /// S6F11 Send collection event, message is only sent if the event is enabled, ReadVariables is called for the status variables of the linked reports
         /// </summary>
+        /// <param name="values">Values of this event's data variables, by id. They are only sent with this event and not kept, those left out are sent empty.</param>
         /// <returns>True if the host has it or it is spooled, false if the host does not get it: offline, disabled, or the connection is lost and the host did not ask for spooling</returns>
         /// <exception cref="SecsGemConnectionException"></exception>
         /// <exception cref="SecsGemTransactionException"></exception>
-        public async Task<bool> S6F11EventReportSend(SecsId id, CancellationToken ct = default)
+        public async Task<bool> S6F11EventReportSend(SecsId id, IReadOnlyDictionary<SecsId, object> values = null, CancellationToken ct = default)
         {
-            return await SendEvent(Find(id), ct: ct);
+            return await SendEvent(Find(id), values, ct: ct);
         }
 
         private ICollectionEvent Find(SecsId id) => _kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Id == id) ?? throw new SecsGemException("Id not found");
 
         private ICollectionEvent FindStandard(GemEvent id) => _kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Standard == id);
 
-        private async Task<bool> SendEvent(ICollectionEvent ce, Dictionary<GemVariable, object> values = null, bool force = false, CancellationToken ct = default)
+        private async Task<bool> SendEvent(ICollectionEvent ce, IReadOnlyDictionary<SecsId, object> values = null, bool force = false, CancellationToken ct = default)
         {
             if (ce == null || !ce.Enabled) return false;
-            if (values != null) KeepValues(values);
             // Do not bother the equipment with ReadVariables for nothing
             if (!_kernel.Spool.IsReady(force)) return false;
 
@@ -150,33 +150,33 @@ namespace SecsGem.NetCore.Function
                 try
                 {
                     // This one is about being offline, so it is sent anyway
-                    await SendEvent(FindStandard(id), values, force: id == GemEvent.ControlOffline);
+                    await SendEvent(FindStandard(id), ById(values), force: id == GemEvent.ControlOffline);
                 }
                 catch (SecsGemException) { } // Already reported
             });
         }
 
         /// <summary>
-        /// The host may ask for the report of the last event later
+        /// Values of standard variables by the id they have
         /// </summary>
-        private void KeepValues(Dictionary<GemVariable, object> values)
+        private Dictionary<SecsId, object> ById(Dictionary<GemVariable, object> values)
         {
-            _kernel.Feature.Edit(f =>
-            {
-                foreach (var x in f.DataVariables)
-                {
-                    if (x.Standard is GemVariable standard && values.TryGetValue(standard, out var value)) x.Value = value;
-                }
-            });
+            if (values == null) return null;
+            return _kernel.Feature.StatusVariables.Concat<IVariable>(_kernel.Feature.DataVariables)
+                .Where(x => x.Standard is GemVariable standard && values.ContainsKey(standard))
+                .ToDictionary(x => x.Id, x => values[x.Standard.Value]);
         }
 
         /// <summary>
         /// Read the variables of the linked reports and build the report list of S6F11 and S6F16
         /// </summary>
-        /// <param name="values">Values of the standard variables that belong to this event</param>
-        internal async Task<Item> GetReports(ICollectionEvent ce, Dictionary<GemVariable, object> values = null)
+        /// <param name="values">Values that belong to this event, by variable id</param>
+        internal async Task<Item> GetReports(ICollectionEvent ce, IReadOnlyDictionary<SecsId, object> values = null)
         {
-            var reports = ce.CollectionReports;
+            // The event and its reports from the same edit
+            var f = _kernel.Feature.Current;
+            var linked = f.CollectionEvents.FirstOrDefault(x => x.Id == ce.Id)?.CollectionReports ?? new();
+            var reports = linked.Select(x => f.CollectionReports.FirstOrDefault(y => y.Id == x)).Where(x => x != null).ToList();
             // All of them at once, so they belong together
             var items = await _kernel.Variables.Read(reports.SelectMany(x => x.Variables).ToList(), values);
 
@@ -198,7 +198,7 @@ namespace SecsGem.NetCore.Function
             var ec = _kernel.Feature.Edit(f =>
             {
                 var x = f.EquipmentConstants.FirstOrDefault(x => x.Id == id) ?? throw new SecsGemException("Id not found");
-                if (!x.TryConvert(value, out var converted)) throw new ArgumentException($"{value} is not valid for equipment constant {id}", nameof(value));
+                if (!x.IsValid(value, out var converted)) throw new ArgumentException($"{value} is not valid for equipment constant {id}", nameof(value));
                 x.Value = converted;
                 return x;
             });
@@ -213,8 +213,8 @@ namespace SecsGem.NetCore.Function
         {
             var previous = _kernel.Feature.Edit(f =>
             {
-                var old = f.ProcessState;
-                if (old != state) (f.PreviousProcessState, f.ProcessState) = (old, state);
+                var old = f.Device.ProcessState;
+                if (old != state) (f.Device.PreviousProcessState, f.Device.ProcessState) = (old, state);
                 return old;
             });
             if (previous != state) Raise(GemEvent.ProcessStateChange, new() { [GemVariable.ProcessState] = state, [GemVariable.PreviousProcessState] = previous });
@@ -260,7 +260,7 @@ namespace SecsGem.NetCore.Function
                 A(type),
                 A(message),
                 L(
-                    recoveryMessage
+                    (recoveryMessage ?? "")
                         .Chunk(40)
                         .Select(x => A(new string(x)))
                         .ToArray()

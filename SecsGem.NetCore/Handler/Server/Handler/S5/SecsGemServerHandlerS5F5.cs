@@ -13,14 +13,14 @@ namespace SecsGem.NetCore.Handler.Server
         public override async Task Execute()
         {
             var ids = SecsId.FromMany(Context.Message.SecsItem);
-            IEnumerable<Alarm> items;
+            IEnumerable<IAlarm> items;
             if (ids.Count == 0)
             {
-                items = Context.Kernel.Feature.Current.Alarms;
+                items = Context.Kernel.Feature.Alarms;
             }
             else
             {
-                items = ids.Select(x => Context.Kernel.Feature.Current.Alarms.FirstOrDefault(y => y.Id == x) ?? new Alarm { Id = x }).ToList();
+                items = ids.Select(x => Context.Kernel.Feature.Alarms.FirstOrDefault(y => y.Id == x) ?? new Alarm { Id = x }).ToList();
             }
 
             await Context.ReplyAsync(L(

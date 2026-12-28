@@ -10,7 +10,7 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var alarms = Context.Kernel.Feature.Current.Alarms.Where(x => x.Enabled).ToList();
+            var alarms = Context.Kernel.Feature.Alarms.Where(x => x.Enabled).ToList();
 
             await Context.ReplyAsync(L(
                 alarms.Select(x => L(

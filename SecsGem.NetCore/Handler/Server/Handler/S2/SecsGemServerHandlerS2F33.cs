@@ -53,7 +53,7 @@ namespace SecsGem.NetCore.Handler.Server
             foreach (var x in remove)
             {
                 f.CollectionReports.Remove(x);
-                foreach (var ce in f.CollectionEvents) ce.CollectionReports.RemoveAll(y => y.Id == x.Id);
+                foreach (var ce in f.CollectionEvents) ce.CollectionReports.Remove(x.Id);
             }
             f.CollectionReports.AddRange(add);
             return SECS_RESPONSE.DRACK.Ok;

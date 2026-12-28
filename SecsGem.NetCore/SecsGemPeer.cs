@@ -134,19 +134,27 @@ namespace SecsGem.NetCore
         /// </summary>
         internal void AfterMessage(Func<Task> action)
         {
-            _ = Task.Run(async () =>
+            // One after another in the order asked, the host follows the state from the order of the events
+            lock (_afterLock)
             {
-                try
+                _after = _after.ContinueWith(async _ =>
                 {
-                    await InOrderAsync(() => Task.CompletedTask);
-                    await action();
-                }
-                catch (Exception ex)
-                {
-                    await ReportAsync(new SecsGemException("Error in the background", ex));
-                }
-            });
+                    try
+                    {
+                        await InOrderAsync(() => Task.CompletedTask);
+                        await action();
+                    }
+                    catch (Exception ex)
+                    {
+                        await ReportAsync(new SecsGemException("Error in the background", ex));
+                    }
+                }, TaskScheduler.Default).Unwrap();
+            }
         }
+
+        private readonly object _afterLock = new();
+
+        private Task _after = Task.CompletedTask;
 
         #region Handler
 

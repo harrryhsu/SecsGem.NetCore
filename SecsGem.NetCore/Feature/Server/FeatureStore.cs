@@ -40,6 +40,9 @@ namespace SecsGem.NetCore.Feature.Server
 
         public IGemServerDevice Device => _current.Device;
 
+        /// <inheritdoc cref="SecsGemServerFeature.FindVariable"/>
+        public IVariable FindVariable(SecsId id) => _current.FindVariable(id);
+
         /// <summary>
         /// Change something: Edit(f => f.StatusVariables[0].Value = 25). Works on a copy that replaces the current one when the callback returns,
         /// so everyone sees all of the changes at once, or none if it throws. The copy is of no use after that.

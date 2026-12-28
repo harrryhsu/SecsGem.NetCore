@@ -18,6 +18,11 @@ namespace SecsGem.NetCore.Feature.Server
         SecsId SetEventId { get; }
 
         SecsId ClearEventId { get; }
+
+        /// <summary>
+        /// ALCD as it is sent: bit 8 while the alarm is set, plus the Code
+        /// </summary>
+        byte Alcd { get; }
     }
 
     public interface ICollectionEvent
@@ -28,7 +33,9 @@ namespace SecsGem.NetCore.Feature.Server
 
         bool Enabled { get; }
 
-        IReadOnlyList<ICollectionReport> CollectionReports { get; }
+        IReadOnlyList<SecsId> CollectionReports { get; }
+
+        IReadOnlyList<SecsId> DataVariables { get; }
 
         GemEvent? Standard { get; }
     }
@@ -73,6 +80,13 @@ namespace SecsGem.NetCore.Feature.Server
         object Max { get; }
 
         object Default { get; }
+
+        /// <summary>
+        /// Check a new value the way S2F15 does, for example input of the operator before SetEquipmentConstant
+        /// </summary>
+        /// <param name="converted">The value converted to the type of the constant</param>
+        /// <returns>False if the value does not fit the type or the limits</returns>
+        bool IsValid(object value, out object converted);
     }
 
     public interface IProcessProgram
@@ -94,5 +108,9 @@ namespace SecsGem.NetCore.Feature.Server
         string Model { get; }
 
         string Revision { get; }
+
+        byte ProcessState { get; }
+
+        byte PreviousProcessState { get; }
     }
 }

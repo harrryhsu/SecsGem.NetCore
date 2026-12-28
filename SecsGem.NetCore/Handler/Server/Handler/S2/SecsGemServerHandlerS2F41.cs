@@ -28,13 +28,22 @@ namespace SecsGem.NetCore.Handler.Server
             ));
 
             var kernel = context.Kernel;
-            var values = param.Items.ToDictionary(x => x[0].ToText(), x => x[1].ToValue());
+            var pairs = param.Items.Select(x => (Name: x[0].ToText(), Value: x[1].ToValue())).ToList();
             var command = kernel.Feature.Commands.FirstOrDefault(x => x.Name == name);
             if (command == null)
             {
                 await Reply(SECS_RESPONSE.HCACK.InvalidCommand);
                 return;
             }
+
+            // A name the dictionary can not hold, the host gets to know which one
+            var invalid = pairs.Where((x, i) => x.Name == null || pairs.FindIndex(y => y.Name == x.Name) != i).Select(x => (x.Name ?? "", SECS_RESPONSE.CPACK.InvalidFormat)).ToArray();
+            if (invalid.Length > 0)
+            {
+                await Reply(new CommandResult(SECS_RESPONSE.HCACK.ParameterError, invalid));
+                return;
+            }
+            var values = pairs.ToDictionary(x => x.Name, x => x.Value);
 
             var request = new CommandRequest { Command = command, Params = values, Target = target };
             context.ReplyLater(async () =>

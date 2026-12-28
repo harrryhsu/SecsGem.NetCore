@@ -36,18 +36,16 @@ namespace SecsGem.NetCore.Feature.Server
 
         public GemServerDevice Device { get; } = new();
 
-        internal byte ProcessState { get; set; }
-
-        internal byte PreviousProcessState { get; set; }
-
         /// <summary>
         /// Shares nothing with this one except the values themselves
         /// </summary>
         internal SecsGemServerFeature Copy()
         {
-            var copy = new SecsGemServerFeature { ProcessState = ProcessState, PreviousProcessState = PreviousProcessState };
+            var copy = new SecsGemServerFeature();
             copy.Device.Model = Device.Model;
             copy.Device.Revision = Device.Revision;
+            copy.Device.ProcessState = Device.ProcessState;
+            copy.Device.PreviousProcessState = Device.PreviousProcessState;
             copy.Alarms.AddRange(Alarms.Select(x => x.Copy()));
             copy.Commands.AddRange(Commands.Select(x => x.Copy()));
             copy.ProcessPrograms.AddRange(ProcessPrograms.Select(x => x.Copy()));
@@ -59,8 +57,7 @@ namespace SecsGem.NetCore.Feature.Server
             // Links go to the copies, or to a copy of their own if the item is not in the lists
             Variable GetVariable(Variable x) => copy.FindVariable(x.Id) ?? x.Copy();
             copy.CollectionReports.AddRange(CollectionReports.Select(x => x.Copy(GetVariable)));
-            var reports = copy.CollectionReports.ToDictionary(x => x.Id);
-            copy.CollectionEvents.AddRange(CollectionEvents.Select(x => x.Copy(y => reports.GetValueOrDefault(y.Id) ?? y.Copy(GetVariable))));
+            copy.CollectionEvents.AddRange(CollectionEvents.Select(x => x.Copy()));
             return copy;
         }
 
@@ -89,10 +86,29 @@ namespace SecsGem.NetCore.Feature.Server
 
             foreach (var x in System.Enum.GetValues<GemEvent>())
             {
-                if (CollectionEvents.All(y => y.Standard != x)) CollectionEvents.Add(new CollectionEvent { Id = start + (uint)x, Name = x.ToString(), Standard = x });
+                var ce = CollectionEvents.FirstOrDefault(y => y.Standard == x);
+                if (ce == null) CollectionEvents.Add(ce = new CollectionEvent { Id = start + (uint)x, Name = x.ToString(), Standard = x });
+
+                // The data variables the library gives a value when it sends the event
+                foreach (var dv in _standardData.GetValueOrDefault(x, Array.Empty<GemVariable>()))
+                {
+                    var id = _variables.Values.Cast<Variable>().First(y => y.Standard == dv).Id;
+                    if (!ce.DataVariables.Contains(id)) ce.DataVariables.Add(id);
+                }
             }
         }
 
-        internal Variable FindVariable(SecsId id) => _variables.TryGetValue(id, out var variable) ? (Variable)variable : null;
+        private static readonly Dictionary<GemEvent, GemVariable[]> _standardData = new()
+        {
+            [GemEvent.AlarmSet] = new[] { GemVariable.AlarmId },
+            [GemEvent.AlarmClear] = new[] { GemVariable.AlarmId },
+            [GemEvent.ConstantChange] = new[] { GemVariable.ConstantId, GemVariable.ConstantValue },
+            [GemEvent.ProcessProgramChange] = new[] { GemVariable.ProcessProgramName, GemVariable.ProcessProgramStatus },
+        };
+
+        /// <summary>
+        /// The status variable, data variable or constant with this id, they share one id space
+        /// </summary>
+        public Variable FindVariable(SecsId id) => _variables.TryGetValue(id, out var variable) ? (Variable)variable : null;
     }
 }

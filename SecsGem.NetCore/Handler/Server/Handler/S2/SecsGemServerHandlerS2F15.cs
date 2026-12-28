@@ -26,7 +26,7 @@ namespace SecsGem.NetCore.Handler.Server
             {
                 var ec = current.EquipmentConstants.FirstOrDefault(x => x.Id == id);
                 if (ec == null) return SECS_RESPONSE.EAC.OneOrMoreConstantDoNotExist;
-                if (!ec.TryConvert(value, out var converted)) return SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange;
+                if (!ec.IsValid(value, out var converted)) return SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange;
                 constants.Add(ec.CopyWith(converted));
             }
 

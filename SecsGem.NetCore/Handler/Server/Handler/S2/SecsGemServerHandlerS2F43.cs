@@ -19,7 +19,9 @@ namespace SecsGem.NetCore.Handler.Server
                 .Select(x => L(x.Stream, B(x.Code), x.Functions))
                 .ToArray();
 
-            var accepted = errors.Length == 0 && Context.Kernel._option.SpoolMax > 0;
+            // A stream twice is refused as a whole, there is no STRACK for it
+            var unique = streams.Select(x => x[0].ToULongs().Single()).Distinct().Count() == streams.Length;
+            var accepted = errors.Length == 0 && unique && Context.Kernel._option.SpoolMax > 0;
             if (accepted) Context.Kernel.Spool.Select(streams);
             await Context.ReplyAsync(L(B((byte)(accepted ? 0 : 1)), L(errors)));
         }

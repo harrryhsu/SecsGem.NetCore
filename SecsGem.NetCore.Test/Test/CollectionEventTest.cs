@@ -1,6 +1,7 @@
 using SecsGem.NetCore.Test.Helper;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Feature.Server;
+using SecsGem.NetCore.Feature.Client;
 
 namespace SecsGem.NetCore.Test.Test
 {
@@ -12,42 +13,39 @@ namespace SecsGem.NetCore.Test.Test
         {
             await base.Setup();
 
-            var ce = new CollectionEvent
+            var reports = new List<CollectionReport>
             {
-                Id = 1,
-                Enabled = true,
-                Name = "Test",
-                CollectionReports = new List<CollectionReport>
-                {
-                    new() {
-                        Id = 2,
-                        Variables = new List<Variable>
-                        {
-                            new DataVariable {
-                                Id = "Test1",
-                                Name = "Test1",
-                                Unit = "/g",
-                                Value = "101"
-                            }
+                new() {
+                    Id = 2,
+                    Variables = new List<Variable>
+                    {
+                        new DataVariable {
+                            Id = "Test1",
+                            Name = "Test1",
+                            Unit = "/g",
+                            Value = "101"
                         }
-                    },
-                     new() {
-                        Id = 3,
-                        Variables = new List<Variable>
-                        {
-                            new DataVariable {
-                                Id = "Test2",
-                                Name = "Test2",
-                                Unit = "/t",
-                                Value = "102"
-                            }
+                    }
+                },
+                new() {
+                    Id = 3,
+                    Variables = new List<Variable>
+                    {
+                        new DataVariable {
+                            Id = "Test2",
+                            Name = "Test2",
+                            Unit = "/t",
+                            Value = "102"
                         }
                     }
                 }
             };
-            _server.Feature.Edit(f => f.CollectionEvents.Add(ce));
-            _server.Feature.Edit(f => f.CollectionReports.AddRange(ce.CollectionReports));
-            _server.Feature.Edit(f => f.DataVariables.AddRange(ce.CollectionReports.SelectMany(x => x.Variables).OfType<DataVariable>()));
+            _server.Feature.Edit(f =>
+            {
+                f.DataVariables.AddRange(reports.SelectMany(x => x.Variables).OfType<DataVariable>());
+                f.CollectionReports.AddRange(reports);
+                f.CollectionEvents.Add(new CollectionEvent { Id = 1, Enabled = true, Name = "Test", DataVariables = { "Test1", "Test2" }, CollectionReports = { 2, 3 } });
+            });
         }
 
         [Test]
@@ -59,21 +57,9 @@ namespace SecsGem.NetCore.Test.Test
                 Assert.That(ces.Count(), Is.EqualTo(1));
 
                 var fce = ces.First();
-                Assert.That(fce.CollectionReports, Has.Count.EqualTo(1));
                 Assert.That(fce.Id, Is.EqualTo(CE.Id));
                 Assert.That(fce.Name, Is.EqualTo(CE.Name));
-
-                var fcr = fce.CollectionReports.First();
-                Assert.That(fcr.Variables, Has.Count.EqualTo(2));
-
-                var sdvs = CE.CollectionReports.SelectMany(x => x.Variables).ToList();
-                for (var i = 0; i < 2; i++)
-                {
-                    var dv = fcr.Variables[i];
-                    var sdv = sdvs[i];
-
-                    Assert.That(dv.Id, Is.EqualTo(sdv.Id));
-                }
+                Assert.That(fce.DataVariables, Is.EqualTo(new SecsId[] { "Test1", "Test2" }));
             });
         }
 
@@ -86,7 +72,7 @@ namespace SecsGem.NetCore.Test.Test
                 Assert.That(ces.Count(), Is.EqualTo(1));
 
                 var fce = ces.First();
-                Assert.That(fce.CollectionReports.SelectMany(x => x.Variables).Count(), Is.EqualTo(0));
+                Assert.That(fce.DataVariables, Is.Empty);
                 Assert.That(fce.Id, Is.EqualTo((SecsId)2));
                 Assert.That(fce.Name, Is.EqualTo(string.Empty));
             });
@@ -106,10 +92,7 @@ namespace SecsGem.NetCore.Test.Test
                 Assert.That(fce.Id, Is.EqualTo(CE.Id));
                 Assert.That(fce.Name, Is.EqualTo(CE.Name));
 
-                for (var i = 0; i < 2; i++)
-                {
-                    Assert.That(fce.CollectionReports[i].Id, Is.EqualTo(CE.CollectionReports[i].Id));
-                }
+                Assert.That(fce.CollectionReports, Is.EqualTo(CE.CollectionReports));
             });
         }
 
@@ -133,7 +116,7 @@ namespace SecsGem.NetCore.Test.Test
             var crs = await _client.Function.S2F53RequestReportDefinitions();
             Assert.That(crs.Count(), Is.EqualTo(2));
 
-            var scrs = CE.CollectionReports.ToList();
+            var scrs = _server.Feature.CollectionReports.ToList();
             for (var i = 0; i < 2; i++)
             {
                 var cr = crs.ElementAt(i);
@@ -256,12 +239,7 @@ namespace SecsGem.NetCore.Test.Test
             var ack = await _client.Function.S2F35LinkEventReport(1, new List<CollectionEvent> {
                 new() {
                     Id = 2,
-                    CollectionReports = new List<CollectionReport>
-                    {
-                        new() {
-                            Id = 1,
-                        }
-                    }
+                    CollectionReports = { 1 }
                 }
             });
             Assert.That(ack, Is.EqualTo(SECS_RESPONSE.LRACK.OneOrMoreCeidInvalid));
@@ -269,12 +247,7 @@ namespace SecsGem.NetCore.Test.Test
             ack = await _client.Function.S2F35LinkEventReport(1, new List<CollectionEvent> {
                 new() {
                     Id = 1,
-                    CollectionReports = new List<CollectionReport>
-                    {
-                        new() {
-                            Id = 10,
-                        }
-                    }
+                    CollectionReports = { 10 }
                 }
             });
             Assert.That(ack, Is.EqualTo(SECS_RESPONSE.LRACK.OneOrMoreRptidInvalid));
@@ -282,12 +255,7 @@ namespace SecsGem.NetCore.Test.Test
             ack = await _client.Function.S2F35LinkEventReport(1, new List<CollectionEvent> {
                 new() {
                     Id = 1,
-                    CollectionReports = new List<CollectionReport>
-                    {
-                        new() {
-                            Id = 2,
-                        }
-                    }
+                    CollectionReports = { 2 }
                 }
             });
             Assert.That(ack, Is.EqualTo(SECS_RESPONSE.LRACK.OneOrMoreCeidAlreadyDefined));
@@ -295,19 +263,14 @@ namespace SecsGem.NetCore.Test.Test
             ack = await _client.Function.S2F35LinkEventReport(1, new List<CollectionEvent> {
                 new() {
                     Id = 1,
-                    CollectionReports = new List<CollectionReport>
-                    {
-                        new() {
-                            Id = 1,
-                        }
-                    }
+                    CollectionReports = { 1 }
                 }
             });
             Assert.That(ack, Is.EqualTo(SECS_RESPONSE.LRACK.Ok));
 
             var sce = _server.Feature.CollectionEvents.First();
-            Assert.That(sce.CollectionReports, Has.Count.EqualTo(3));
-            var srp = sce.CollectionReports.FirstOrDefault(x => x.Id == 1);
+            Assert.That(sce.CollectionReports, Is.EqualTo(new SecsId[] { 2, 3, 1 }));
+            var srp = _server.Feature.CollectionReports.FirstOrDefault(x => x.Id == 1);
             Assert.That(srp, Is.Not.Null);
             Assert.That(srp.Variables, Has.Count.EqualTo(1));
             var sdv = srp.Variables.First();
@@ -317,32 +280,30 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Collection_Event_Send()
         {
-            CollectionEvent ce = null;
+            EventReport ce = null;
             _client.Host = new FakeHost { OnEvent = x => ce = x };
 
             _server.Equipment = new FakeEquipment
             {
-                OnRead = variables =>
-                {
-                    foreach (var x in variables) x.Value = x.Name + " Value";
-                }
+                // Data variables are given with the event, the equipment is not asked for them
+                OnRead = variables => Assert.Fail("Asked for " + string.Join(",", variables.Select(x => x.Id)))
             };
 
-            await _server.Function.S6F11EventReportSend(1);
+            await _server.Function.S6F11EventReportSend(1, new Dictionary<SecsId, object> { ["Test1"] = "Test1 Value", ["Test2"] = "Test2 Value" });
 
             Assert.That(ce, Is.Not.Null);
-            Assert.That(ce.CollectionReports, Has.Count.EqualTo(2));
+            Assert.That(ce.Reports, Has.Count.EqualTo(2));
 
-            var sdvs = CE.CollectionReports.SelectMany(x => x.Variables).Cast<DataVariable>().ToList();
+            var sdvs = _server.Feature.CollectionReports.SelectMany(x => x.Variables).Cast<IDataVariable>().ToList();
 
-            ce.CollectionReports.ForEach(rp =>
+            foreach (var rp in ce.Reports)
             {
                 Assert.That(rp.Variables, Has.Count.EqualTo(1));
                 var dv = rp.Variables.First();
                 var sdv = sdvs[0];
                 sdvs.RemoveAt(0);
                 Assert.That(dv.Value, Is.EqualTo(sdv.Name + " Value"));
-            });
+            }
         }
 
         [Test]
@@ -384,7 +345,7 @@ namespace SecsGem.NetCore.Test.Test
 
             Assert.That(ack, Is.EqualTo(SECS_RESPONSE.DRACK.Ok));
             Assert.That(_server.Feature.CollectionReports.Select(x => x.Id), Is.EqualTo(new SecsId[] { 3 }));
-            Assert.That(CE.CollectionReports.Select(x => x.Id), Is.EqualTo(new SecsId[] { 3 }));
+            Assert.That(CE.CollectionReports, Is.EqualTo(new SecsId[] { 3 }));
         }
 
         [Test]
@@ -403,15 +364,15 @@ namespace SecsGem.NetCore.Test.Test
             var report = new CollectionReport { Id = "MIX", Variables = new() { new() { Id = 20 }, new() { Id = "Test1" }, new() { Id = 10 } } };
             Assert.That(await _client.Function.S2F33DefineReport(1, new[] { report }), Is.EqualTo(SECS_RESPONSE.DRACK.Ok));
             await _client.Function.S2F35LinkEventReport(1, Array.Empty<CollectionEvent>());
-            Assert.That(await _client.Function.S2F35LinkEventReport(1, new[] { new CollectionEvent { Id = 1, CollectionReports = new() { report } } }), Is.EqualTo(SECS_RESPONSE.LRACK.Ok));
+            Assert.That(await _client.Function.S2F35LinkEventReport(1, new[] { new CollectionEvent { Id = 1, CollectionReports = new() { report.Id } } }), Is.EqualTo(SECS_RESPONSE.LRACK.Ok));
 
             var definition = (await _client.Function.S2F53RequestReportDefinitions(new SecsId[] { "MIX" })).Single();
             Assert.That(definition.Variables.Select(x => x.Id), Is.EqualTo(new SecsId[] { 20, "Test1", 10 }));
 
-            CollectionEvent received = null;
+            EventReport received = null;
             _client.Host = new FakeHost { OnEvent = x => received = x };
-            await _server.Function.S6F11EventReportSend(1);
-            var got = received.CollectionReports.Single();
+            await _server.Function.S6F11EventReportSend(1, new Dictionary<SecsId, object> { ["Test1"] = "101" });
+            var got = received.Reports.Single();
             Assert.That(got.Id, Is.EqualTo((SecsId)"MIX"));
             Assert.That(got.Variables.Select(x => x.Value), Is.EqualTo(new object[] { 50, "101", 1.5 }));
             Assert.That(got.Variables.Select(x => x.Id), Is.EqualTo(new SecsId[] { 20, "Test1", 10 }));
@@ -419,14 +380,14 @@ namespace SecsGem.NetCore.Test.Test
             // Defined by someone else, known again after asking
             _client.Reports.Clear();
             await _server.Function.S6F11EventReportSend(1);
-            Assert.That(received.CollectionReports.Single().Variables.All(x => x.Id.IsEmpty));
+            Assert.That(received.Reports.Single().Variables.All(x => x.Id.IsEmpty));
             await _client.Function.S2F53RequestReportDefinitions();
             await _server.Function.S6F11EventReportSend(1);
-            Assert.That(received.CollectionReports.Single().Variables.Select(x => x.Id), Is.EqualTo(new SecsId[] { 20, "Test1", 10 }));
+            Assert.That(received.Reports.Single().Variables.Select(x => x.Id), Is.EqualTo(new SecsId[] { 20, "Test1", 10 }));
 
-            // S1F23 only lists the data variables
+            // S1F23 lists what the event provides, not what the host linked
             var names = (await _client.Function.S1F23CollectionEventNamelistRequest()).Single();
-            Assert.That(names.CollectionReports.SelectMany(x => x.Variables).Select(x => x.Id), Is.EqualTo(new SecsId[] { "Test1" }));
+            Assert.That(names.DataVariables, Is.EqualTo(new SecsId[] { "Test1", "Test2" }));
         }
 
         [Test]
@@ -450,7 +411,7 @@ namespace SecsGem.NetCore.Test.Test
                 OnEvent = x =>
                 {
                     // Either all of it or nothing
-                    var ids = string.Join(",", x.CollectionReports.Select(y => y.Id));
+                    var ids = string.Join(",", x.Reports.Select(y => y.Id));
                     if (ids is not ("" or "2,3" or "50,51,52")) errors.Enqueue("Reports " + ids);
                 }
             };
@@ -465,7 +426,7 @@ namespace SecsGem.NetCore.Test.Test
                 while (!Volatile.Read(ref done))
                 {
                     await _client.Function.S2F55RequestEventReportLinks();
-                    foreach (var x in _server.Feature.CollectionEvents.SelectMany(x => x.CollectionReports)) _ = x.Variables.Count;
+                    foreach (var x in _server.Feature.CollectionReports) _ = x.Variables.Count;
                 }
             })).ToList();
 
@@ -474,7 +435,7 @@ namespace SecsGem.NetCore.Test.Test
             {
                 await _client.Function.S2F33DefineReport(1, Array.Empty<CollectionReport>());
                 Assert.That(await _client.Function.S2F33DefineReport(1, reports), Is.EqualTo(SECS_RESPONSE.DRACK.Ok));
-                Assert.That(await _client.Function.S2F35LinkEventReport(1, new[] { new CollectionEvent { Id = 1, CollectionReports = reports } }), Is.EqualTo(SECS_RESPONSE.LRACK.Ok));
+                Assert.That(await _client.Function.S2F35LinkEventReport(1, new[] { new CollectionEvent { Id = 1, CollectionReports = reports.Select(x => x.Id).ToList() } }), Is.EqualTo(SECS_RESPONSE.LRACK.Ok));
             }
             Volatile.Write(ref done, true);
             await Task.WhenAll(senders.Concat(readers));

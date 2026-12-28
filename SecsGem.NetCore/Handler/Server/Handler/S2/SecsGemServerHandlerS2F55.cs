@@ -30,7 +30,7 @@ namespace SecsGem.NetCore.Handler.Server
                     x.Id.ToItem(),
                     A(x.Name),
                     L(
-                        x.CollectionReports.Select(x => x.Id.ToItem()).ToArray())
+                        x.CollectionReports.Select(x => x.ToItem()).ToArray())
                     )
                 ).ToArray()
             ));

@@ -12,5 +12,10 @@ namespace SecsGem.NetCore.Error
         {
             SecsMessage = message;
         }
+
+        public SecsGemTransactionException(SecsMessage message, string msg, Exception ex) : base(msg, ex)
+        {
+            SecsMessage = message;
+        }
     }
 }

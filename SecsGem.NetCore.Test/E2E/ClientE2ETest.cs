@@ -33,7 +33,7 @@ namespace SecsGem.NetCore.Test.E2E
             _client = new(new SecsGemOption { Target = _target, T3 = 3000 });
             _client.Host = new FakeHost
             {
-                OnEvent = x => _received.Enqueue($"event {x.Id} {string.Join(",", x.CollectionReports.SelectMany(y => y.Variables).Select(y => y.Value))}"),
+                OnEvent = x => _received.Enqueue($"event {x.Id} {string.Join(",", x.Reports.SelectMany(y => y.Variables).Select(y => y.Value))}"),
                 OnAlarm = x => _received.Enqueue($"alarm {x.Id} {x.Active} {x.Code} {x.Description}"),
             };
             await Connect();
@@ -143,7 +143,7 @@ namespace SecsGem.NetCore.Test.E2E
         {
             var report = new CollectionReport { Id = 1000, Variables = new() { new() { Id = "LOT" }, new() { Id = "COUNT" } } };
             Assert.That(await _client.Function.S2F33DefineReport(1, new[] { report }), Is.EqualTo(SECS_RESPONSE.DRACK.Ok));
-            Assert.That(await _client.Function.S2F35LinkEventReport(1, new[] { new CollectionEvent { Id = 100, CollectionReports = new() { report } } }), Is.EqualTo(SECS_RESPONSE.LRACK.Ok));
+            Assert.That(await _client.Function.S2F35LinkEventReport(1, new[] { new CollectionEvent { Id = 100, CollectionReports = new() { report.Id } } }), Is.EqualTo(SECS_RESPONSE.LRACK.Ok));
             Assert.That(await _client.Function.S2F37EnableDisableEventReport(true, new SecsId[] { 100 }), Is.True);
         }
 
@@ -152,7 +152,7 @@ namespace SecsGem.NetCore.Test.E2E
         {
             var report = new CollectionReport { Id = "RPT", Variables = new() { new() { Id = 300 }, new() { Id = "LOT" } } };
             Assert.That(await _client.Function.S2F33DefineReport(1, new[] { report }), Is.EqualTo(SECS_RESPONSE.DRACK.Ok));
-            Assert.That(await _client.Function.S2F35LinkEventReport(1, new[] { new CollectionEvent { Id = "DONE", CollectionReports = new() { report } } }), Is.EqualTo(SECS_RESPONSE.LRACK.Ok));
+            Assert.That(await _client.Function.S2F35LinkEventReport(1, new[] { new CollectionEvent { Id = "DONE", CollectionReports = new() { report.Id } } }), Is.EqualTo(SECS_RESPONSE.LRACK.Ok));
             Assert.That(await _client.Function.S2F37EnableDisableEventReport(true, new SecsId[] { "DONE" }), Is.True);
             await _equipment.Call("trigger", "DONE");
             Assert.That(await Received(), Is.EqualTo("event DONE 250,LOT-1"));

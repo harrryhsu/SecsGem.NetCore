@@ -61,5 +61,30 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(reply.SecsItem.FirstValue<byte>(), Is.EqualTo(2));
             Assert.That(await _client.Function.S1F17RequestOnline(), Is.True);
         }
+
+        /// <summary>
+        /// secs4net reports Selected while the server already communicates: start over with a new connection.
+        /// Not reachable from the wire, so the link state is injected.
+        /// </summary>
+        [Test]
+        public async Task Unexpected_Selected_Drops_The_Connection()
+        {
+            var errors = new List<string>();
+            _server.Equipment = new FakeEquipment { OnError = x => { lock (errors) errors.Add(x.Message); } };
+
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            var link = typeof(SecsGemPeer<ISecsGemEquipment>).GetField("_link", flags).GetValue(_server);
+            var handle = typeof(SecsGemServer).GetMethod("HandleLinkState", flags);
+            await (Task)handle.Invoke(_server, new[] { link, SecsGem.NetCore.Connection.HsmsLinkState.Selected });
+
+            await _client.State.WaitForConnection(GemConnectionState.Disconnected, 3000);
+            await _server.State.WaitForConnection(GemConnectionState.Disconnected, 3000);
+            lock (errors) Assert.That(errors, Has.Some.Contains("Selected while Communicating"));
+
+            // Listens again
+            await Task.Delay(200);
+            await _client.ConnectAsync();
+            await _server.State.WaitForConnection(GemConnectionState.Communicating, 3000);
+        }
     }
 }

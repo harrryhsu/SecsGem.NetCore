@@ -17,7 +17,7 @@ namespace SecsGem.NetCore.Test.Test
                 f.DataVariables.Add(new DataVariable { Id = 2 });
                 f.EquipmentConstants.Add(new EquipmentConstant { Id = 3, Min = 1, Max = 5, Value = 4 });
                 f.CollectionReports.Add(new CollectionReport { Id = 1, Variables = new() { f.StatusVariables[0], f.EquipmentConstants[0] } });
-                f.CollectionEvents.Add(new CollectionEvent { Id = 1, CollectionReports = new() { f.CollectionReports[0] } });
+                f.CollectionEvents.Add(new CollectionEvent { Id = 1, CollectionReports = new() { 1 } });
                 f.Alarms.Add(new Alarm { Id = 1, Description = "Hot" });
                 f.Commands.Add(new Command { Name = "START" });
                 f.Terminals.Add(new Terminal { Id = 1 });
@@ -67,8 +67,8 @@ namespace SecsGem.NetCore.Test.Test
                 f.EquipmentConstants[0] = new EquipmentConstant { Id = 3, Value = 5 };
             });
 
-            var report = _feature.CollectionEvents[0].CollectionReports[0];
-            Assert.That(report, Is.SameAs(_feature.CollectionReports[0]));
+            Assert.That(_feature.CollectionEvents[0].CollectionReports, Is.EqualTo(new SecsId[] { 1 }));
+            var report = _feature.CollectionReports[0];
             Assert.That(report.Variables[0], Is.SameAs(_feature.StatusVariables[0]));
             Assert.That(report.Variables[1], Is.SameAs(_feature.EquipmentConstants[0]));
             Assert.That(report.Variables.Select(x => x.Value), Is.EqualTo(new[] { 25, 5 }));
@@ -96,7 +96,7 @@ namespace SecsGem.NetCore.Test.Test
         {
             SecsGemServerFeature kept = null;
             var added = new StatusVariable { Id = 9, Value = 1 };
-            var reports = new List<CollectionReport>();
+            var reports = new List<SecsId>();
             _feature.Edit(f =>
             {
                 kept = f;
@@ -108,7 +108,7 @@ namespace SecsGem.NetCore.Test.Test
             kept.Alarms.Clear();
             kept.Device.Model = "Other";
             added.Value = 99;
-            reports.Add(new CollectionReport { Id = 5 });
+            reports.Add(5);
             var returned = _feature.Edit(f => f.StatusVariables[0]);
             returned.Value = 99;
 
@@ -141,14 +141,14 @@ namespace SecsGem.NetCore.Test.Test
                 f.Alarms.Add(alarm);
                 f.EquipmentConstants.Add(ec);
                 f.CollectionEvents.Add(ce);
-                (f.ProcessState, f.PreviousProcessState) = (2, 1);
+                (f.Device.ProcessState, f.Device.PreviousProcessState) = (2, 1);
             });
 
             static object[] Values(object x) => x.GetType().GetProperties().Where(y => y.PropertyType != typeof(List<CollectionReport>)).Select(y => y.GetValue(x)).ToArray();
             Assert.That(Values(_feature.Current.Alarms[1]), Is.EqualTo(Values(alarm)));
             Assert.That(Values(_feature.Current.EquipmentConstants[1]), Is.EqualTo(Values(ec)));
             Assert.That(Values(_feature.Current.CollectionEvents[1]), Is.EqualTo(Values(ce)));
-            Assert.That((_feature.Current.ProcessState, _feature.Current.PreviousProcessState), Is.EqualTo((2, 1)));
+            Assert.That((_feature.Device.ProcessState, _feature.Device.PreviousProcessState), Is.EqualTo((2, 1)));
         }
 
         [Test]

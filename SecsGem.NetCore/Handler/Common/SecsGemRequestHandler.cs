@@ -74,7 +74,15 @@ namespace SecsGem.NetCore.Handler.Common
             // Failed after ReplyLater, that is already answered
             if (context.Later == null || context.HasReplied) return;
 
-            await _later.WaitAsync();
+            try
+            {
+                // Waits under the lock of the messages, so the end of the connection could not be handled meanwhile
+                await _later.WaitAsync(context.Closed);
+            }
+            catch (OperationCanceledException)
+            {
+                return; // Nobody to answer anymore
+            }
             // Queued here to keep the order of the messages, but nobody waits for it here
             _ = context.Turn == null ? RunLater(context, handler) : context.Turn.ExecuteAsync(() => RunLater(context, handler));
         }

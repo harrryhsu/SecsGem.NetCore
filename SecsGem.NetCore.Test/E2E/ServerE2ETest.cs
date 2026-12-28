@@ -41,8 +41,8 @@ namespace SecsGem.NetCore.Test.E2E
                 f.EquipmentConstants.Add(new EquipmentConstant { Id = 20, Name = "Speed", Min = 0, Max = 500, Default = 50, Value = 50, Unit = "rpm" });
                 f.DataVariables.Add(new DataVariable { Id = "LOT", Name = "Lot id", Unit = "" });
                 f.DataVariables.Add(new DataVariable { Id = "COUNT", Name = "Wafer count", Unit = "pcs" });
-                f.DataVariables.Add(new DataVariable { Id = 1000, Name = "Pressure", Unit = "Pa", Value = 1.5 });
-                f.CollectionEvents.Add(new CollectionEvent { Id = 100, Name = "Started" });
+                f.DataVariables.Add(new DataVariable { Id = 1000, Name = "Pressure", Unit = "Pa" });
+                f.CollectionEvents.Add(new CollectionEvent { Id = 100, Name = "Started", DataVariables = { "LOT" } });
                 f.Alarms.Add(new Alarm { Id = 7, Description = "Chamber too hot" });
                 f.Commands.Add(new Command { Name = "START" });
                 f.Terminals.Add(new Terminal { Id = 1, Name = "Main" });
@@ -78,7 +78,7 @@ namespace SecsGem.NetCore.Test.E2E
         [TestCase(1, 17, null, "['S1F18',2]")]
         [TestCase(1, 21, "['LOT']", "['S1F22',[{'VID':'LOT','DVVALNAME':'Lot id','UNITS':''}]]")]
         [TestCase(1, 21, "[1000]", "['S1F22',[{'VID':1000,'DVVALNAME':'Pressure','UNITS':'Pa'}]]")]
-        [TestCase(1, 23, "[100]", "['S1F24',[{'CEID':100,'CENAME':'Started','VID':[]}]]")]
+        [TestCase(1, 23, "[100]", "['S1F24',[{'CEID':100,'CENAME':'Started','VID':['LOT']}]]")]
         [TestCase(2, 13, "[20]", "['S2F14',[50]]")]
         [TestCase(2, 15, "[{'ECID':20,'ECV':60}]", "['S2F16',0]")]
         [TestCase(2, 15, "[{'ECID':20,'ECV':'60'}]", "['S2F16',0]")]
@@ -146,10 +146,9 @@ namespace SecsGem.NetCore.Test.E2E
         [Test]
         public async Task Report_With_Every_Kind_Of_Variable()
         {
-            _server.Feature.Edit(f => f.DataVariables[0].Value = "LOT-1");
             await GoOnline();
             await _host.Call("subscribe", 100, new object[] { 300, 20, "LOT" }, "RPT");
-            await _server.Function.S6F11EventReportSend(100);
+            await _server.Function.S6F11EventReportSend(100, new Dictionary<SecsId, object> { ["LOT"] = "LOT-1" });
             Assert.That(await _host.Call("events"), Is.EqualTo("[[\"event\",100,\"RPT\",{\"300\":25.5,\"20\":50,\"LOT\":\"LOT-1\"}]]"));
         }
 
@@ -177,8 +176,7 @@ namespace SecsGem.NetCore.Test.E2E
             await _server.State.WaitForConnection(GemConnectionState.Disconnected, 3000);
             foreach (var lot in new[] { "A", "B", "C" })
             {
-                _server.Feature.Edit(f => f.DataVariables[0].Value = lot);
-                await _server.Function.S6F11EventReportSend(100);
+                await _server.Function.S6F11EventReportSend(100, new Dictionary<SecsId, object> { ["LOT"] = lot });
             }
 
             await _host.Call("connect");
@@ -191,7 +189,7 @@ namespace SecsGem.NetCore.Test.E2E
 
             // Direct again
             await AssertInactive();
-            await _server.Function.S6F11EventReportSend(100);
+            await _server.Function.S6F11EventReportSend(100, new Dictionary<SecsId, object> { ["LOT"] = "C" });
             Assert.That(await _host.Events(), Does.Contain("\"C\""));
         }
 
@@ -216,14 +214,11 @@ namespace SecsGem.NetCore.Test.E2E
         public async Task Journey_Production_Run()
         {
             var feature = _server.Feature;
+            object lot = null;
             _equipment.OnCommand = x =>
             {
-                feature.Edit(f =>
-                {
-                    f.StatusVariables[0].Value = "RUNNING " + x.Params["LOT"];
-                    f.DataVariables[0].Value = x.Params["LOT"];
-                    f.DataVariables[1].Value = 25;
-                });
+                lot = x.Params["LOT"];
+                feature.Edit(f => f.StatusVariables[0].Value = "RUNNING " + lot);
                 return SECS_RESPONSE.HCACK.Ok;
             };
 
@@ -246,7 +241,7 @@ namespace SecsGem.NetCore.Test.E2E
 
             // Start the lot, the tool reports it with the linked values
             Assert.That(await _host.Send(2, 41, "{\"RCMD\":\"START\",\"PARAMS\":[{\"CPNAME\":\"LOT\",\"CPVAL\":\"LOT-42\"}]}"), Does.Contain("\"HCACK\":0"));
-            await _server.Function.S6F11EventReportSend(100);
+            await _server.Function.S6F11EventReportSend(100, new Dictionary<SecsId, object> { ["LOT"] = lot, ["COUNT"] = 25, [1000] = 1.5 });
             Assert.That(await _host.Events(), Is.EqualTo("[[\"event\",100,1000,{\"LOT\":\"LOT-42\",\"COUNT\":25,\"1000\":1.5}]]"));
             Assert.That(await _host.Send(1, 3, "[1]"), Is.EqualTo("[\"S1F4\",[\"RUNNING LOT-42\"]]"));
 
@@ -282,7 +277,8 @@ namespace SecsGem.NetCore.Test.E2E
             }
 
             // Configuration made by the first host is still there
-            Assert.That(await _host.Send(1, 23, "[100]"), Is.EqualTo("[\"S1F24\",[{\"CEID\":100,\"CENAME\":\"Started\",\"VID\":[\"LOT\"]}]]"));
+            var linked = _server.Feature.CollectionEvents.Single(x => x.Id == 100).CollectionReports;
+            Assert.That(_server.Feature.CollectionReports.Where(x => linked.Contains(x.Id)).SelectMany(x => x.Variables).Select(x => x.Id), Is.EqualTo(new SecsId[] { "LOT" }));
         }
     }
 }

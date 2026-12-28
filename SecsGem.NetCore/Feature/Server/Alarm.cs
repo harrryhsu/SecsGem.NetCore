@@ -31,7 +31,10 @@ namespace SecsGem.NetCore.Feature.Server
         /// </summary>
         public SecsId ClearEventId { get; init; }
 
-        internal byte Alcd => (byte)((Active ? 0x80 : 0) | (Code & 0x7F));
+        /// <summary>
+        /// ALCD as it is sent: bit 8 while the alarm is set, plus the Code
+        /// </summary>
+        public byte Alcd => (byte)((Active ? 0x80 : 0) | (Code & 0x7F));
 
         internal Alarm Copy() => (Alarm)MemberwiseClone();
     }

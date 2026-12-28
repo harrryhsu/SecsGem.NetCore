@@ -137,7 +137,7 @@ static void Title(string text) => Console.WriteLine($"{Environment.NewLine}{text
 
 static CollectionReport Report(SecsId id, params uint[] variables) => new() { Id = id, Variables = variables.Select(x => new Variable { Id = x }).ToList() };
 
-static CollectionEvent Link(uint id, CollectionReport report) => new() { Id = id, CollectionReports = new() { report } };
+static CollectionEvent Link(uint id, CollectionReport report) => new() { Id = id, CollectionReports = new() { report.Id } };
 
 Task<CommandResult> Start(string lot, string recipe) => gem.S2F41HostCommandSend("START", new() { ["LOT"] = lot, ["RECIPE"] = recipe });
 

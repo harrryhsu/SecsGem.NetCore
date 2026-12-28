@@ -28,7 +28,7 @@ namespace SecsGem.NetCore.Storage
             _parts = new()
             {
                 ["reports"] = () => List(f.CollectionReports, x => L(x.Id.ToItem(), List(x.Variables, y => y.Id.ToItem()))),
-                ["links"] = () => List(f.CollectionEvents, x => L(x.Id.ToItem(), List(x.CollectionReports, y => y.Id.ToItem()))),
+                ["links"] = () => List(f.CollectionEvents, x => L(x.Id.ToItem(), List(x.CollectionReports, y => y.ToItem()))),
                 ["events"] = () => List(f.CollectionEvents, x => L(x.Id.ToItem(), Boolean(x.Enabled))),
                 ["alarms"] = () => List(f.Alarms, x => L(x.Id.ToItem(), Boolean(x.Enabled))),
                 ["constants"] = () => List(f.EquipmentConstants, x => L(x.Id.ToItem(), x.Value.ToItem())),
@@ -72,7 +72,7 @@ namespace SecsGem.NetCore.Storage
                 }
             }));
 
-            var links = f.CollectionEvents.ToDictionary(x => x.Id, x => x.CollectionReports.Select(y => y.Id).ToList());
+            var links = f.CollectionEvents.ToDictionary(x => x.Id, x => x.CollectionReports.ToList());
             await Restore("links", items =>
             {
                 foreach (var x in items) links[x[0].ToId()] = x[1].Items.Select(y => y.ToId()).ToList();
@@ -83,7 +83,7 @@ namespace SecsGem.NetCore.Storage
                 {
                     foreach (var ce in e.CollectionEvents)
                     {
-                        ce.CollectionReports = links[ce.Id].Select(x => e.CollectionReports.FirstOrDefault(y => y.Id == x)).Where(x => x != null).ToList();
+                        ce.CollectionReports = links[ce.Id].Where(x => e.CollectionReports.Any(y => y.Id == x)).ToList();
                     }
                 });
             }
@@ -108,7 +108,7 @@ namespace SecsGem.NetCore.Storage
             {
                 foreach (var x in items)
                 {
-                    var ec = f.Current.EquipmentConstants.FirstOrDefault(y => y.Id == x[0].ToId());
+                    var ec = f.EquipmentConstants.FirstOrDefault(y => y.Id == x[0].ToId());
                     var value = x[1].ToValue();
                     if (ec == null || value == null) continue;
 
@@ -120,8 +120,8 @@ namespace SecsGem.NetCore.Storage
                         value = wrapped;
                     }
                     // The type or the limits may be different in a new version of the equipment
-                    if (!ec.TryConvert(value, out value)) continue;
-                    constants.Add(ec.CopyWith(value));
+                    if (!ec.IsValid(value, out value)) continue;
+                    constants.Add(((EquipmentConstant)ec).CopyWith(value));
                 }
             });
             await Restore("spool", _kernel.Spool.Select);

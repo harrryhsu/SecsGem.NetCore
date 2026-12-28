@@ -67,18 +67,18 @@ namespace SecsGem.NetCore.Example
             // Measured when the host asks, see ReadVariables
             feature.StatusVariables.Add(new StatusVariable { Id = Ids.Temperature, Name = "Temperature", Unit = "C" });
             feature.StatusVariables.Add(new StatusVariable { Id = Ids.Pressure, Name = "Pressure", Unit = "mTorr" });
-            // Belong to an event, see Report
-            feature.DataVariables.Add(new DataVariable { Id = Ids.LotId, Name = "LotId", Value = "" });
-            feature.DataVariables.Add(new DataVariable { Id = Ids.RecipeName, Name = "RecipeName", Value = "" });
-            feature.DataVariables.Add(new DataVariable { Id = Ids.WaferNumber, Name = "WaferNumber", Value = 0 });
-            feature.DataVariables.Add(new DataVariable { Id = Ids.WaferTemperature, Name = "WaferTemperature", Unit = "C", Value = 0.0 });
+            // Only have a value with their event, see Report
+            feature.DataVariables.Add(new DataVariable { Id = Ids.LotId, Name = "LotId" });
+            feature.DataVariables.Add(new DataVariable { Id = Ids.RecipeName, Name = "RecipeName" });
+            feature.DataVariables.Add(new DataVariable { Id = Ids.WaferNumber, Name = "WaferNumber" });
+            feature.DataVariables.Add(new DataVariable { Id = Ids.WaferTemperature, Name = "WaferTemperature", Unit = "C" });
             // The library checks the limits, the host can not set anything else
             feature.EquipmentConstants.Add(new EquipmentConstant { Id = Ids.MaxTemperature, Name = "MaxTemperature", Unit = "C", Min = 50.0, Max = 120.0, Default = 90.0 });
             // The host enables what it is interested in
-            feature.CollectionEvents.Add(new CollectionEvent { Id = Ids.LotStarted, Name = "LotStarted" });
-            feature.CollectionEvents.Add(new CollectionEvent { Id = Ids.WaferDone, Name = "WaferDone" });
-            feature.CollectionEvents.Add(new CollectionEvent { Id = Ids.LotCompleted, Name = "LotCompleted" });
-            feature.CollectionEvents.Add(new CollectionEvent { Id = Ids.LotAborted, Name = "LotAborted" });
+            feature.CollectionEvents.Add(new CollectionEvent { Id = Ids.LotStarted, Name = "LotStarted", DataVariables = { Ids.LotId, Ids.RecipeName } });
+            feature.CollectionEvents.Add(new CollectionEvent { Id = Ids.WaferDone, Name = "WaferDone", DataVariables = { Ids.LotId, Ids.WaferNumber, Ids.WaferTemperature } });
+            feature.CollectionEvents.Add(new CollectionEvent { Id = Ids.LotCompleted, Name = "LotCompleted", DataVariables = { Ids.LotId } });
+            feature.CollectionEvents.Add(new CollectionEvent { Id = Ids.LotAborted, Name = "LotAborted", DataVariables = { Ids.LotId } });
             feature.Alarms.Add(new Alarm { Id = Ids.Overheat, Description = "Chamber too hot" });
             feature.Commands.Add(new Command { Name = "START", Description = "Process a lot, LOT and RECIPE" });
             feature.Commands.Add(new Command { Name = "STOP", Description = "Abort the running lot" });
@@ -156,12 +156,8 @@ namespace SecsGem.NetCore.Example
         {
             _reports.Writer.TryWrite(async () =>
             {
-                _gem.Feature.Edit(f =>
-                {
-                    foreach (var (id, value) in values) f.DataVariables.Single(x => x.Id == id).Value = value;
-                });
                 // No need to care about the connection: the library sends it, keeps it for later, or drops it if nobody wants it
-                await _gem.Function.S6F11EventReportSend(eventId);
+                await _gem.Function.S6F11EventReportSend(eventId, values.ToDictionary(x => (SecsId)x.Id, x => x.Value));
             });
         }
 

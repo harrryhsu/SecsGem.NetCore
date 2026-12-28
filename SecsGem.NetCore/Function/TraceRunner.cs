@@ -53,10 +53,9 @@ namespace SecsGem.NetCore.Function
                 return 0;
             }
 
-            var feature = _kernel.Feature.Current;
             var variables = request[4].Items.Select(x => x.ToId()).ToList();
             var size = Number(request[3]);
-            if (variables.Count == 0 || variables.Any(x => feature.FindVariable(x) is not StatusVariable)) return 4;
+            if (variables.Count == 0 || variables.Any(x => _kernel.Feature.FindVariable(x) is not IStatusVariable)) return 4;
             if (!TryParsePeriod(request[1].ToText(), out var period)) return 3;
             if (size == 0 || size > total || size > (ulong)(MaxValuesPerMessage / variables.Count)) return 5;
             if (_traces.Count >= MaxTraces && !_traces.ContainsKey(id)) return 2;
@@ -94,8 +93,7 @@ namespace SecsGem.NetCore.Function
                     if (!_kernel.Spool.IsReady()) continue;
 
                     // Every time again, the values change. Empty if it was removed.
-                    var feature = _kernel.Feature.Current;
-                    foreach (var value in await _kernel.Variables.Read(ids.Select(x => feature.FindVariable(x) ?? new Variable { Id = x }).ToList()))
+                    foreach (var value in await _kernel.Variables.Read(ids.Select(x => _kernel.Feature.FindVariable(x) ?? new Variable { Id = x }).ToList()))
                     {
                         var size = value.Encode().Length + (CountItems(value) * ItemOverhead);
                         buffered += size;

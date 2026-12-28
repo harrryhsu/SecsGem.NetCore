@@ -354,5 +354,194 @@ namespace SecsGem.NetCore.Test.Test
             await Write(Primary(1, 1, 5));
             Assert.That((await Read())[2..4], Is.EqualTo(new byte[] { 1, 2 }));
         }
+
+        /// <summary>
+        /// HSMS-SS has one session, a second connection must not take the place of the host that is selected
+        /// </summary>
+        [Test]
+        public async Task Second_Connection_Does_Not_Replace_The_Host()
+        {
+            await Connect();
+            using var intruder = new TcpClient { NoDelay = true };
+            try
+            {
+                await intruder.ConnectAsync(Target);
+                await intruder.GetStream().WriteAsync(SelectReq);
+            }
+            catch (SocketException) { } // Refused is fine
+            await Task.Delay(500);
+
+            Assert.That(_server.State.Connection, Is.EqualTo(GemConnectionState.Communicating));
+            await Write(Primary(2, 17, 4));
+            Assert.That((await Read())[2..4], Is.EqualTo(new byte[] { 2, 18 }));
+        }
+
+        /// <summary>
+        /// A host that stops in the middle of a message must not hold the only session forever
+        /// </summary>
+        [Test]
+        public async Task Half_Sent_Message_Does_Not_Hold_The_Session()
+        {
+            await _server.DisposeAsync();
+            _server = new(new SecsGemOption { Target = Target, StandardIdStart = null, T3 = 1000, T6 = 500, T7 = 1000, TLinkTest = 500 });
+            await _server.StartAsync();
+            await Connect();
+
+            // Announces 1000 bytes, sends the header only
+            var length = new byte[4];
+            BinaryPrimitives.WriteInt32BigEndian(length, 1000);
+            await Write(length.Concat(new byte[] { 0, 0, 0x81, 1, 0, 0, 0, 0, 0, 4 }).ToArray());
+
+            await _server.State.WaitForConnection(GemConnectionState.Disconnected, 5000);
+        }
+
+        #region SEMI E37 HSMS
+
+        /// <summary>
+        /// Control message: session 0xFFFF, byte 2 and 3, PType 0, SType, system bytes
+        /// </summary>
+        private static byte[] Control(byte stype, byte id, byte b2 = 0, byte b3 = 0, byte ptype = 0)
+            => Frame(new byte[] { 0xFF, 0xFF, b2, b3, ptype, stype, 0, 0, 0, id });
+
+        private async Task Open()
+        {
+            _host = new TcpClient { NoDelay = true };
+            await _host.ConnectAsync(Target);
+        }
+
+        private async Task AssertAlive()
+        {
+            await Write(Primary(1, 1, 99));
+            Assert.That((await Read())[2..4], Is.EqualTo(new byte[] { 1, 2 }));
+        }
+
+        [Test]
+        public async Task Linktest_Is_Answered_With_The_Same_System_Bytes()
+        {
+            await Connect();
+            await Write(Control(5, 9));
+            Assert.That(await Read(), Is.EqualTo(new byte[] { 0xFF, 0xFF, 0, 0, 0, 6, 0, 0, 0, 9 }));
+            await AssertAlive();
+        }
+
+        [Test]
+        public async Task Linktest_Before_Select_Is_Answered()
+        {
+            await Open();
+            await Write(Control(5, 9));
+            Assert.That(await Read(), Is.EqualTo(new byte[] { 0xFF, 0xFF, 0, 0, 0, 6, 0, 0, 0, 9 }));
+        }
+
+        /// <summary>
+        /// SelectStatus 1: communication already active
+        /// </summary>
+        [Test]
+        [Ignore("secs4net: its HSMS layer handles this before the library sees it")]
+        public async Task Select_Again_Is_Already_Active()
+        {
+            await Connect();
+            await Write(Control(1, 9));
+            var reply = await Read();
+            Assert.That(reply[5], Is.EqualTo(2));
+            Assert.That(reply[3], Is.EqualTo(1));
+            Assert.That(reply[6..], Is.EqualTo(new byte[] { 0, 0, 0, 9 }));
+            await AssertAlive();
+        }
+
+        /// <summary>
+        /// Reject.req: byte 2 the SType (or PType) of the rejected message, byte 3 the reason, system bytes of the rejected message
+        /// </summary>
+        [TestCase(11, 0, 1, 11, TestName = "Unknown SType is rejected with reason 1")]
+        [TestCase(1, 5, 2, 5, TestName = "Unknown PType is rejected with reason 2")]
+        [Ignore("secs4net: its HSMS layer handles this before the library sees it")]
+        public async Task Unsupported_Control_Message_Is_Rejected(byte stype, byte ptype, byte reason, byte rejected)
+        {
+            await Connect();
+            await Write(Control(stype, 9, ptype: ptype));
+            var reply = await Read();
+            Assert.That(reply[4..6], Is.EqualTo(new byte[] { 0, 7 }));
+            Assert.That((reply[2], reply[3]), Is.EqualTo((rejected, reason)));
+            Assert.That(reply[6..], Is.EqualTo(new byte[] { 0, 0, 0, 9 }));
+            await AssertAlive();
+        }
+
+        /// <summary>
+        /// Reason 4: entity not selected
+        /// </summary>
+        [Test]
+        [Ignore("secs4net: its HSMS layer handles this before the library sees it")]
+        public async Task Data_Message_Before_Select_Is_Rejected()
+        {
+            await Open();
+            await Write(Primary(1, 1, 9));
+            var reply = await Read();
+            Assert.That(reply[4..6], Is.EqualTo(new byte[] { 0, 7 }));
+            Assert.That(reply[3], Is.EqualTo(4));
+            Assert.That(reply[6..], Is.EqualTo(new byte[] { 0, 0, 0, 9 }));
+        }
+
+        /// <summary>
+        /// The equipment checks the connection with Linktest.req, a host that answers stays connected
+        /// </summary>
+        [Test]
+        public async Task Equipment_Sends_Linktest()
+        {
+            await _server.DisposeAsync();
+            _server = new(new SecsGemOption { Target = Target, StandardIdStart = null, T3 = 1000, T6 = 1000, T7 = 1000, TLinkTest = 1500 });
+            await _server.StartAsync();
+            await Connect();
+
+            for (var i = 0; i < 2; i++)
+            {
+                var request = await Read();
+                Assert.That(request[..6], Is.EqualTo(new byte[] { 0xFF, 0xFF, 0, 0, 0, 5 }));
+                await Write(Frame(new byte[] { 0xFF, 0xFF, 0, 0, 0, 6 }.Concat(request[6..10]).ToArray()));
+            }
+            Assert.That(_server.State.Connection, Is.EqualTo(GemConnectionState.Communicating));
+            await AssertAlive();
+        }
+
+        #endregion
+
+        #region SEMI E5 SECS-II encoding
+
+        /// <summary>
+        /// Bodies of S1F3 that do not decode: the message is refused with S9F7, the connection stays
+        /// </summary>
+        [TestCase(new byte[] { 0x01, 0x01, 0xB1, 0x03, 0, 0, 1 }, Ignore = "secs4net: a body it can not decode drops the connection before the library sees it", TestName = "U4 of 3 bytes")]
+        [TestCase(new byte[] { 0x01, 0x01, 0xA9, 0x01, 0 }, Ignore = "secs4net: a body it can not decode drops the connection before the library sees it", TestName = "U2 of 1 byte")]
+        [TestCase(new byte[] { 0x01, 0x01, 0x1D, 0x01, 0 }, Ignore = "secs4net: a body it can not decode drops the connection before the library sees it", TestName = "Unknown format code")]
+        [TestCase(new byte[] { 0x01, 0x01, 0xB0 }, TestName = "No length bytes")]
+        [TestCase(new byte[] { 0x01, 0x02, 0xB1, 0x04, 0, 0, 0, 1 }, Ignore = "secs4net: a body it can not decode drops the connection before the library sees it", TestName = "List longer than the message")]
+        [TestCase(new byte[] { 0x01, 0x01, 0xB1, 0x08, 0, 0, 0, 1 }, Ignore = "secs4net: a body it can not decode drops the connection before the library sees it", TestName = "Item longer than the message")]
+        public async Task Undecodable_Body_Is_Illegal_Data(byte[] body)
+        {
+            await Connect();
+            await Write(Primary(1, 3, 4, body));
+            Assert.That((await Read())[2..4], Is.EqualTo(new byte[] { 9, 7 }));
+            await AssertAlive();
+        }
+
+        /// <summary>
+        /// E5 lets the host choose the format of an id, the variable is found in any of them. The reply has the id as the equipment has it.
+        /// </summary>
+        [TestCase(new byte[] { 0xA5, 0x01, 1 }, TestName = "U1 id")]
+        [TestCase(new byte[] { 0xA9, 0x02, 0, 1 }, TestName = "U2 id")]
+        [TestCase(new byte[] { 0xB1, 0x04, 0, 0, 0, 1 }, TestName = "U4 id")]
+        [TestCase(new byte[] { 0xA1, 0x08, 0, 0, 0, 0, 0, 0, 0, 1 }, TestName = "U8 id")]
+        [TestCase(new byte[] { 0x65, 0x01, 1 }, TestName = "I1 id")]
+        [TestCase(new byte[] { 0x71, 0x04, 0, 0, 0, 1 }, TestName = "I4 id")]
+        [TestCase(new byte[] { 0x41, 0x01, (byte)'1' }, TestName = "ASCII id")]
+        public async Task Id_In_Any_Integer_Format(byte[] id)
+        {
+            await Connect();
+            _server.Feature.Edit(f => f.StatusVariables.Add(new StatusVariable { Id = 1, Name = "Temp" }));
+            await Write(Primary(1, 11, 4, new byte[] { 0x01, 0x01 }.Concat(id).ToArray()));
+            var reply = await Read();
+            // L[1] L[3] U4 1, A "Temp", A ""
+            Assert.That(reply[10..], Is.EqualTo(new byte[] { 0x01, 0x01, 0x01, 0x03, 0xB1, 0x04, 0, 0, 0, 1, 0x41, 0x04 }.Concat("Temp"u8.ToArray()).Concat(new byte[] { 0x41, 0x00 })));
+        }
+
+        #endregion
     }
 }

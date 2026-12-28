@@ -62,7 +62,7 @@ namespace SecsGem.NetCore.Test.Test
             {
                 f.StatusVariables.Add(new StatusVariable { Id = 1, Name = "Temp", Value = 20 });
                 f.EquipmentConstants.Add(new EquipmentConstant { Id = 2, Name = "Speed", Value = 50, Min = 0, Max = 100 });
-                f.DataVariables.Add(new DataVariable { Id = 3, Value = "LOT" });
+                f.DataVariables.Add(new DataVariable { Id = 3 });
                 f.CollectionEvents.Add(new CollectionEvent { Id = 10, Name = "Started" });
                 f.Alarms.Add(new Alarm { Id = 7, Description = "Hot" });
                 init?.Invoke(f);
@@ -88,7 +88,7 @@ namespace SecsGem.NetCore.Test.Test
             }
             _client.Host = new FakeHost
             {
-                OnEvent = x => Add($"event {x.Id} {string.Join(",", x.CollectionReports.SelectMany(y => y.Variables).Select(y => y.Value))}"),
+                OnEvent = x => Add($"event {x.Id} {string.Join(",", x.Reports.SelectMany(y => y.Variables).Select(y => y.Value))}"),
                 OnAlarm = x => Add($"alarm {x.Id} {x.Active}"),
                 OnTrace = x => Add($"trace {x.Id} {x.Sample} {string.Join(",", x.Values)}"),
             };
@@ -130,7 +130,7 @@ namespace SecsGem.NetCore.Test.Test
             if (ids.Length > 0)
             {
                 Assert.That(await _client.Function.S2F33DefineReport(0, new[] { report }), Is.EqualTo(SECS_RESPONSE.DRACK.Ok));
-                Assert.That(await _client.Function.S2F35LinkEventReport(0, new[] { new CollectionEvent { Id = ceid, CollectionReports = new() { report } } }), Is.EqualTo(SECS_RESPONSE.LRACK.Ok));
+                Assert.That(await _client.Function.S2F35LinkEventReport(0, new[] { new CollectionEvent { Id = ceid, CollectionReports = new() { report.Id } } }), Is.EqualTo(SECS_RESPONSE.LRACK.Ok));
             }
             Assert.That(await _client.Function.S2F37EnableDisableEventReport(true, new[] { ceid }));
         }
@@ -358,6 +358,20 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(_server.State.Control, Is.EqualTo(last));
         }
 
+        /// <summary>
+        /// S1F23 tells the host which data variables a standard event provides
+        /// </summary>
+        [Test]
+        public async Task Standard_Events_List_Their_Data_Variables()
+        {
+            var events = (await _client.Function.S1F23CollectionEventNamelistRequest(new[] { Id(GemEvent.AlarmSet), Id(GemEvent.ConstantChange), Id(GemEvent.ProcessProgramChange), Id(GemEvent.ControlLocal) }))
+                .ToDictionary(x => x.Id, x => x.DataVariables);
+            Assert.That(events[Id(GemEvent.AlarmSet)], Is.EqualTo(new[] { Id(GemVariable.AlarmId) }));
+            Assert.That(events[Id(GemEvent.ConstantChange)], Is.EqualTo(new[] { Id(GemVariable.ConstantId), Id(GemVariable.ConstantValue) }));
+            Assert.That(events[Id(GemEvent.ProcessProgramChange)], Is.EqualTo(new[] { Id(GemVariable.ProcessProgramName), Id(GemVariable.ProcessProgramStatus) }));
+            Assert.That(events[Id(GemEvent.ControlLocal)], Is.Empty);
+        }
+
         [Test]
         public async Task Process_State_And_Terminal()
         {
@@ -370,6 +384,17 @@ namespace SecsGem.NetCore.Test.Test
             await AssertReceived($"event {Id(GemEvent.ProcessStateChange)} 1,4");
             _server.Function.MessageRecognized();
             await AssertReceived($"event {Id(GemEvent.MessageRecognition)}");
+        }
+
+        /// <summary>
+        /// The host follows the state from the events, they arrive in the order of the changes
+        /// </summary>
+        [Test]
+        public async Task Events_Arrive_In_The_Order_Of_The_Changes()
+        {
+            await Subscribe(Id(GemEvent.ProcessStateChange), Id(GemVariable.PreviousProcessState), Id(GemVariable.ProcessState));
+            for (byte i = 1; i <= 60; i++) _server.Function.SetProcessState(i);
+            await AssertReceived(Enumerable.Range(1, 60).Select(i => $"event {Id(GemEvent.ProcessStateChange)} {i - 1},{i}").ToArray());
         }
 
         #endregion
@@ -508,7 +533,7 @@ namespace SecsGem.NetCore.Test.Test
             await Restart();
             // The equipment is told to use the stored value
             Assert.That(_applied, Is.EqualTo(new[] { "2=60" }));
-            await _server.Function.S6F11EventReportSend(10);
+            await _server.Function.S6F11EventReportSend(10, new Dictionary<SecsId, object> { [3] = "LOT" });
             await _server.Function.S5F1AlarmReportSend(7);
             await AssertReceived("event 10 20,60,LOT", "alarm 7 True");
             Assert.That(_server.Spool.ToItem().Count, Is.EqualTo(1));
@@ -578,12 +603,14 @@ namespace SecsGem.NetCore.Test.Test
         }
 
         [Test]
-        public async Task Report_Of_The_Last_Alarm_Can_Be_Read_Later()
+        public async Task Data_Variables_Only_Go_With_Their_Event()
         {
             await Subscribe(Id(GemEvent.AlarmSet), Id(GemVariable.AlarmId));
             await _server.Function.S5F1AlarmReportSend(7);
+            await AssertReceived("event " + Id(GemEvent.AlarmSet) + " 7");
+            // Asked later, the value is not kept
             var reply = await _client.Function.Send(new SecsMessage(6, 15) { SecsItem = Item.U4(Ids + (uint)GemEvent.AlarmSet) });
-            Assert.That(reply.SecsItem[2][0][1][0].FirstValue<uint>(), Is.EqualTo(7));
+            Assert.That(reply.SecsItem[2][0][1][0].Count, Is.EqualTo(0));
         }
 
         [Test]
@@ -668,8 +695,7 @@ namespace SecsGem.NetCore.Test.Test
             var sent = true;
             foreach (var x in lots)
             {
-                _server.Feature.Edit(f => f.DataVariables[0].Value = x);
-                sent &= await _server.Function.S6F11EventReportSend(10);
+                sent &= await _server.Function.S6F11EventReportSend(10, new Dictionary<SecsId, object> { [3] = x });
             }
             return sent;
         }
@@ -816,6 +842,137 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(_server.Spool.Active, Is.False);
             await SendLots("B");
             await AssertReceived("event 10 B");
+        }
+
+        private string Event(GemEvent x) => $"event {Id(x)}";
+
+        [Test]
+        public async Task Spool_Activated_And_Deactivated_Are_Reported()
+        {
+            await Subscribe(10, 3);
+            await Subscribe(Id(GemEvent.SpoolingActivated));
+            await Subscribe(Id(GemEvent.SpoolingDeactivated));
+            await _client.Function.S2F43ResetSpooling(new() { [6] = Array.Empty<byte>() });
+            await Disconnect();
+            // The event itself is the first one kept
+            await TaskHelperWait(() => _server.Spool.Count == 1);
+            await SendLots("A");
+            await StartClient();
+
+            Assert.That(await _client.Function.S6F23RequestSpooledData(), Is.EqualTo(SECS_RESPONSE.RSDA.Ok));
+            await AssertReceived(Event(GemEvent.SpoolingActivated), "event 10 A", Event(GemEvent.SpoolingDeactivated));
+        }
+
+        /// <summary>
+        /// The host takes its time with the first spooled message: a second S6F23 is busy, then the connection is lost.
+        /// Nothing may be lost or sent twice, and the failure is reported with the next connection.
+        /// </summary>
+        [Test]
+        public async Task Spool_Busy_And_Connection_Lost_While_Sending()
+        {
+            await Subscribe(10, 3);
+            await Subscribe(Id(GemEvent.SpoolTransmitFailure));
+            await _client.Function.S2F43ResetSpooling(new() { [6] = Array.Empty<byte>() });
+            await Disconnect();
+            await SendLots("A", "B");
+            await StartClient();
+
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var gate = new ManualResetEventSlim();
+            _client.Host = new FakeHost
+            {
+                OnEvent = _ =>
+                {
+                    entered.TrySetResult();
+                    gate.Wait(5000);
+                }
+            };
+            Assert.That(await _client.Function.S6F23RequestSpooledData(), Is.EqualTo(SECS_RESPONSE.RSDA.Ok));
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            Assert.That(await _client.Function.S6F23RequestSpooledData(), Is.EqualTo(SECS_RESPONSE.RSDA.Busy));
+
+            await _server.Function.Separate();
+            await _server.State.WaitForConnection(GemConnectionState.Disconnected, 3000);
+            gate.Set();
+            // A was not answered, so it is still there, and the failure is kept behind B
+            await TaskHelperWait(() => _server.Spool.Count == 3);
+
+            await _client.DisposeAsync();
+            await Task.Delay(200);
+            await StartClient();
+            Assert.That(await _client.Function.S6F23RequestSpooledData(), Is.EqualTo(SECS_RESPONSE.RSDA.Ok));
+            await AssertReceived("event 10 A", "event 10 B", Event(GemEvent.SpoolTransmitFailure));
+        }
+
+        /// <summary>
+        /// Aborts the first S6F11 it gets, handles the others as usual
+        /// </summary>
+        [Handler.Common.SecsGemStream(6, 11)]
+        [Handler.Common.SecsGemFunctionType(Handler.Common.SecsGemFunctionType.ReadOnly)]
+        public class AbortFirstEvent : Handler.Client.SecsGemClientStreamHandler
+        {
+            public static int Count;
+
+            public override Task Execute()
+            {
+                if (Interlocked.Increment(ref Count) == 1) return Context.AbortAsync();
+                return new Handler.Client.SecsGemClientHandlerS6F11 { Context = Context }.Execute();
+            }
+        }
+
+        [Test]
+        public async Task Spooled_Message_Refused_By_The_Host_Does_Not_Block_The_Others()
+        {
+            await Subscribe(10, 3);
+            await _client.Function.S2F43ResetSpooling(new() { [6] = Array.Empty<byte>() });
+            await Disconnect();
+            await SendLots("A", "B", "C");
+            await StartClient();
+
+            AbortFirstEvent.Count = 0;
+            _client.Handler.Register<AbortFirstEvent>();
+            Assert.That(await _client.Function.S6F23RequestSpooledData(), Is.EqualTo(SECS_RESPONSE.RSDA.Ok));
+            await AssertReceived("event 10 B", "event 10 C");
+            await TaskHelperWait(() => !_server.Spool.Active);
+        }
+
+        [Test]
+        public async Task Alarms_Are_Spooled()
+        {
+            Assert.That(await _client.Function.S5F3EnableDisableAlarmSend(7, true));
+            Assert.That((await _client.Function.S2F43ResetSpooling(new() { [5] = new byte[] { 1 } })).Accepted);
+            await Disconnect();
+            Assert.That(await _server.Function.S5F1AlarmReportSend(7));
+            Assert.That(await _server.Function.S5F1AlarmReportSend(7, false));
+            await StartClient();
+
+            Assert.That(await _client.Function.S6F23RequestSpooledData(), Is.EqualTo(SECS_RESPONSE.RSDA.Ok));
+            await AssertReceived("alarm 7 True", "alarm 7 False");
+        }
+
+        /// <summary>
+        /// S2F43 replaces the selection, an empty one turns spooling off
+        /// </summary>
+        [Test]
+        public async Task Spool_Selection_Is_Replaced()
+        {
+            await Subscribe(10, 3);
+            Assert.That(await _client.Function.S5F3EnableDisableAlarmSend(7, true));
+            await _client.Function.S2F43ResetSpooling(new() { [6] = Array.Empty<byte>() });
+            Assert.That((await _client.Function.S2F43ResetSpooling(new() { [5] = Array.Empty<byte>() })).Accepted);
+            await Disconnect();
+            Assert.That(await SendLots("A"), Is.False);
+            Assert.That(await _server.Function.S5F1AlarmReportSend(7));
+            await StartClient();
+            Assert.That(await _client.Function.S6F23RequestSpooledData(), Is.EqualTo(SECS_RESPONSE.RSDA.Ok));
+            await AssertReceived("alarm 7 True");
+            await TaskHelperWait(() => !_server.Spool.Active);
+
+            Assert.That((await _client.Function.S2F43ResetSpooling(new())).Accepted);
+            await Disconnect();
+            Assert.That(await _server.Function.S5F1AlarmReportSend(7, false), Is.False);
+            await StartClient();
+            Assert.That(await _client.Function.S6F23RequestSpooledData(), Is.EqualTo(SECS_RESPONSE.RSDA.NoSpooledData));
         }
 
         #endregion

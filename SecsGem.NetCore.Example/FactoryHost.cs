@@ -52,11 +52,11 @@ namespace SecsGem.NetCore.Example
             return source.Task.WaitAsync(TimeSpan.FromSeconds(30));
         }
 
-        public async Task EventReceived(CollectionEvent collectionEvent)
+        public async Task EventReceived(EventReport report)
         {
-            var values = collectionEvent.CollectionReports.SelectMany(x => x.Variables).Select(x => $"{_variables.GetValueOrDefault(x.Id)}={x.Value}");
-            Console.WriteLine($"  [host] Event {_events.GetValueOrDefault(collectionEvent.Id)} {string.Join(", ", values)}");
-            if (_waiting.TryRemove(collectionEvent.Id, out var source)) source.SetResult();
+            var values = report.Reports.SelectMany(x => x.Variables).Select(x => $"{_variables.GetValueOrDefault(x.Id)}={x.Value}");
+            Console.WriteLine($"  [host] Event {_events.GetValueOrDefault(report.Id)} {string.Join(", ", values)}");
+            if (_waiting.TryRemove(report.Id, out var source)) source.SetResult();
         }
 
         public async Task AlarmReceived(Alarm alarm) => Console.WriteLine($"  [host] Alarm {(alarm.Active ? "set" : "cleared")}: {alarm.Description}");

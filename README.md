@@ -40,9 +40,9 @@ app.UseSecsGem<MyEquipment>(feature =>
     feature.Device.Model = "ETCH-1";
     feature.Device.Revision = "1.0";
     feature.StatusVariables.Add(new StatusVariable { Id = 1, Name = "Temperature", Unit = "C" });
-    feature.DataVariables.Add(new DataVariable { Id = 2, Name = "LotId", Value = "" });
+    feature.DataVariables.Add(new DataVariable { Id = 2, Name = "LotId" });
     feature.EquipmentConstants.Add(new EquipmentConstant { Id = 3, Name = "MaxTemperature", Min = 50.0, Max = 120.0, Default = 90.0 });
-    feature.CollectionEvents.Add(new CollectionEvent { Id = 1, Name = "LotCompleted" });
+    feature.CollectionEvents.Add(new CollectionEvent { Id = 1, Name = "LotCompleted", DataVariables = { 2 } }); // LotId has a value when it happens
     feature.Alarms.Add(new Alarm { Id = 1, Description = "Chamber too hot" });
     feature.Commands.Add(new Command { Name = "START" });
 });
@@ -89,7 +89,7 @@ Every method is optional:
 | Method | When | If you leave it out | If it throws |
 | --- | --- | --- | --- |
 | `ExecuteCommand` | S2F41, S2F49 | Refused | Refused |
-| `ReadVariables` | Status or data variables are sent | The `Value` in `Feature` is sent | Empty values are sent |
+| `ReadVariables` | Status variables are sent, one call for all of them in a message | The `Value` in `Feature` is sent | Empty values are sent |
 | `ApplyConstants` | S2F15, and on start with the stored values | Accepted | Refused, the old values stay. On start the start fails |
 | `ChangeProcessProgram` | S7F3, S7F17 | Accepted | Refused |
 | `DisplayText` | S10F3, S10F5, S10F9 | Refused | Refused |
@@ -112,9 +112,8 @@ The library checks what it knows: the message is readable, the id or command exi
 ### Telling the host
 
 ```csharp
-// An event, with the value that belongs to it
-gem.Feature.Edit(f => f.DataVariables.Single(x => x.Name == "LotId").Value = "LOT-1");
-bool delivered = await gem.Function.S6F11EventReportSend(1);
+// An event, with the data variable values that belong to it. They are not kept, so they only go out with this event
+bool delivered = await gem.Function.S6F11EventReportSend(1, new Dictionary<SecsId, object> { [2] = "LOT-1" });
 
 // An alarm, set and cleared
 await gem.Function.S5F1AlarmReportSend(1, true);
@@ -145,7 +144,7 @@ For an alarm the result is about S5F1, not about the event that goes with it. Th
 
 Events and alarms are off until the host enables them, or you set `Enabled = true`.
 
-A status variable is read when the event is sent. If the value could have changed by then, use a data variable and set it like `LotId` above.
+A status variable is read when the event is sent. If the value could have changed by then, use a data variable and give it with the event like `LotId` above.
 
 ### Feature
 
@@ -205,7 +204,7 @@ await client.Function.S1F17RequestOnline();
 // Report 1 has the lot and the temperature, send it with event 1
 var report = new CollectionReport { Id = 1, Variables = new() { new() { Id = 2 }, new() { Id = 1 } } };
 await client.Function.S2F33DefineReport(0, new[] { report });
-await client.Function.S2F35LinkEventReport(0, new[] { new CollectionEvent { Id = 1, CollectionReports = new() { report } } });
+await client.Function.S2F35LinkEventReport(0, new[] { new CollectionEvent { Id = 1, CollectionReports = new() { report.Id } } });
 await client.Function.S2F37EnableDisableEventReport(true, new SecsId[] { 1 });
 
 var result = await client.Function.S2F41HostCommandSend("START", new() { ["LOT"] = "LOT-1" });
@@ -215,9 +214,9 @@ Console.WriteLine($"{result.Code} {string.Join(", ", result.Parameters)}");
 ```csharp
 public class MyHost : ISecsGemHost
 {
-    public async Task EventReceived(CollectionEvent collectionEvent)
+    public async Task EventReceived(EventReport report)
     {
-        foreach (var x in collectionEvent.CollectionReports.SelectMany(x => x.Variables)) Console.WriteLine($"{x.Id} = {x.Value}");
+        foreach (var x in report.Reports.SelectMany(x => x.Variables)) Console.WriteLine($"{x.Id} = {x.Value}");
     }
 
     public async Task AlarmReceived(Alarm alarm) => Console.WriteLine($"{alarm.Description}: {alarm.Active}");

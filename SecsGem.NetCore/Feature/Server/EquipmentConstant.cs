@@ -23,10 +23,10 @@ namespace SecsGem.NetCore.Feature.Server
             return copy;
         }
 
-        /// <returns>False if the value does not fit the type or the limits</returns>
-        internal bool TryConvert(object value, out object result)
+        /// <inheritdoc/>
+        public bool IsValid(object value, out object converted)
         {
-            return ItemHelper.TryConvert(value, Value ?? Default ?? Min ?? Max, out result) && ItemHelper.IsInRange(result, Min, Max);
+            return ItemHelper.TryConvert(value, Value ?? Default ?? Min ?? Max, out converted) && ItemHelper.IsInRange(converted, Min, Max);
         }
     }
 }

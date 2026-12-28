@@ -29,13 +29,8 @@ namespace SecsGem.NetCore.Handler.Server
                 items.Select(x => L(
                     x.Id.ToItem(),
                     A(x.Name),
-                    L(
-                        x.CollectionReports
-                            .SelectMany(x => x.Variables)
-                            .OfType<IDataVariable>()
-                            .Select(x => x.Id.ToItem())
-                            .ToArray()
-                    )
+                    // What the equipment says it provides, not what the host linked
+                    L(x.DataVariables.Select(x => x.ToItem()).ToArray())
                 )).ToArray()
             ));
         }
