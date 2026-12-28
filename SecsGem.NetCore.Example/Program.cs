@@ -1,71 +1,141 @@
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using SecsGem.NetCore;
+using SecsGem.NetCore.Enum;
+using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Example;
 using SecsGem.NetCore.Extension;
 using SecsGem.NetCore.Feature.Server;
 using System.Net;
+using System.Text;
 
-var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddSingleton<Equipment>();
-builder.Services.AddSingleton<CustomSecsGemHandler>();
+var onlyEquipment = args.Contains("equipment");
+var address = new IPEndPoint(onlyEquipment ? IPAddress.Any : IPAddress.Loopback, 5000);
+
+// The equipment, this is all it takes besides EtchToolGem
+var builder = Host.CreateApplicationBuilder(args);
+builder.Logging.SetMinimumLevel(LogLevel.Warning);
+// Debug shows every message
+if (onlyEquipment) builder.Logging.AddFilter("SecsGem.NetCore", LogLevel.Debug);
+builder.Services.AddSingleton<EtchTool>();
+builder.Services.AddSingleton<EtchToolGem>();
 builder.Services.AddSecsGem(option =>
 {
-    option.Target = new IPEndPoint(IPAddress.Loopback, 5000);
-    // Keeps what the host configured
-    option.StoragePath = Path.Combine(AppContext.BaseDirectory, "secsgem.db");
+    option.Target = address;
+    // Keeps what the host set up, run the example twice and the constant is still there
+    option.StoragePath = Path.Combine(AppContext.BaseDirectory, "etch-tool.db");
 });
-builder.WebHost.ConfigureKestrel(serverOptions =>
+using var app = builder.Build();
+app.UseSecsGem<EtchToolGem>(EtchToolGem.Setup);
+
+if (onlyEquipment)
 {
-    serverOptions.ListenAnyIP(8000);
-});
-var app = builder.Build();
-app.UseSecsGem<CustomSecsGemHandler>(feature =>
-{
-    feature.Device.Model = "Test Model";
-    feature.Device.Revision = "Test Revision";
-    feature.StatusVariables.Add(new StatusVariable { Id = 1, Name = "Test SV 1", Unit = "Test Unit 1" });
-    feature.EquipmentConstants.Add(new EquipmentConstant { Id = 2, Name = "ARG", Unit = "Test Unit 1", Min = 0, Max = 1000, Default = 0, Value = 0 });
-    feature.DataVariables.Add(new DataVariable { Id = 3, Name = "Equipment running status", Unit = "boolean" });
-    feature.Alarms.Add(new Alarm { Id = 1, Description = "Test Alarm", Enabled = false });
-    feature.CollectionEvents.Add(new CollectionEvent { Id = 1, Name = "Test CE 1", Enabled = true });
-    feature.Terminals.Add(new Terminal { Id = 1, Name = "Main Display", });
-    feature.Commands.Add(new Command { Name = "START", Description = "Start Production", });
-    feature.Commands.Add(new Command { Name = "STOP", Description = "Stop Production", });
-});
+    Console.WriteLine($"Waiting for a host on port {address.Port}, Ctrl+C to stop");
+    await app.RunAsync();
+    return;
+}
+
 await app.StartAsync();
+var tool = app.Services.GetRequiredService<EtchTool>();
+var equipment = app.Services.GetRequiredService<SecsGemServer>();
 
-var kernal = app.Services.GetService<SecsGemServer>();
-var equipment = app.Services.GetService<Equipment>();
+await using var host = new FactoryHost(address);
+var gem = host.Client.Function;
 
-var client = new SecsGemClient(new SecsGemOption
+Title("1. The host connects and brings the equipment online");
+await host.Client.ConnectAsync();
+Console.WriteLine($"Online: {await gem.S1F17RequestOnline()}, {host.Client.Device.Model} {host.Client.Device.Revision}");
+await host.LoadNames();
+var status = await gem.S1F3SelectedEquipmentStatusRequest(new SecsId[] { Ids.Temperature, Ids.Pressure });
+Console.WriteLine($"Temperature {status[Ids.Temperature]} C, pressure {status[Ids.Pressure]} mTorr");
+
+Title("2. The host chooses what it wants to be told");
+// Start from scratch, the equipment kept the reports of the last time
+await gem.S2F33DefineReport(0, Array.Empty<CollectionReport>());
+var lotReport = Report("LOT", Ids.LotId, Ids.RecipeName);
+var waferReport = Report("WAFER", Ids.LotId, Ids.WaferNumber, Ids.WaferTemperature);
+Console.WriteLine($"Define reports: {await gem.S2F33DefineReport(0, new[] { lotReport, waferReport })}");
+Console.WriteLine($"Link to events: {await gem.S2F35LinkEventReport(0, new[]
 {
-    Target = new IPEndPoint(IPAddress.Loopback, 5000),
-});
-await client.ConnectAsync();
-await client.Function.S1F17RequestOnline();
+    Link(Ids.LotStarted, lotReport),
+    Link(Ids.WaferDone, waferReport),
+    Link(Ids.LotCompleted, lotReport),
+    Link(Ids.LotAborted, lotReport)
+})}");
+Console.WriteLine($"Enable events: {await gem.S2F37EnableDisableEventReport(true, new SecsId[] { Ids.LotStarted, Ids.WaferDone, Ids.LotCompleted, Ids.LotAborted })}");
+Console.WriteLine($"Enable alarm: {await gem.S5F3EnableDisableAlarmSend(Ids.Overheat, true)}");
+// Every event and alarm that happens while the connection is lost
+Console.WriteLine($"Enable spooling: {(await gem.S2F43ResetSpooling(new() { [5] = Array.Empty<byte>(), [6] = Array.Empty<byte>() })).Accepted}");
 
-await client.Function.S2F15NewEquipmentConstantSend(new List<EquipmentConstant>
+Title("3. The host sends a recipe");
+Console.WriteLine($"Broken recipe: {await gem.S7F3ProcessProgramSend("OXIDE", Encoding.UTF8.GetBytes("temperature=hot"))}");
+Console.WriteLine($"Good recipe: {await gem.S7F3ProcessProgramSend("OXIDE", Encoding.UTF8.GetBytes("temperature=60;pressure=20"))}");
+Console.WriteLine($"Recipes on the tool: {string.Join(", ", await gem.S7F19CurrentProcessProgramDirRequest())}");
+
+Title("4. The host changes a setting");
+Console.WriteLine($"MaxTemperature 500: {await SetMaxTemperature(500)}");
+Console.WriteLine($"MaxTemperature 80: {await SetMaxTemperature(80)}, the tool uses {tool.MaxTemperature}");
+
+Title("5. The host runs a lot and records the temperature");
+var wrong = await Start("LOT-1", "NITRIDE");
+Console.WriteLine($"Unknown recipe: {wrong.Code}, {string.Join(", ", wrong.Parameters)}");
+var completed = host.Next(Ids.LotCompleted);
+Console.WriteLine($"START: {(await Start("LOT-1", "OXIDE")).Code}");
+Console.WriteLine($"Trace: {await gem.S2F23TraceInitializeSend("T1", TimeSpan.FromMilliseconds(200), 6, 3, new SecsId[] { Ids.Temperature })}");
+await completed;
+
+Title("6. Something breaks, the tool pauses and recovers");
+completed = host.Next(Ids.LotCompleted);
+await Start("LOT-2", "OXIDE");
+tool.BreakChiller();
+await completed;
+
+Title("7. The host aborts a lot");
+var aborted = host.Next(Ids.LotAborted);
+var firstWafer = host.Next(Ids.WaferDone);
+await Start("LOT-3", "OXIDE");
+await firstWafer;
+Console.WriteLine($"STOP: {(await gem.S2F41HostCommandSend("STOP", new())).Code}");
+await aborted;
+
+Title("8. The operator takes over");
+await equipment.Function.GoOnlineLocal();
+Console.WriteLine($"Local, the host can still read: {(await gem.S1F3SelectedEquipmentStatusRequest(new SecsId[] { Ids.Temperature }))[Ids.Temperature]} C");
+try
 {
-    new() {
-        Id = 2,
-        Value = 20
-    }
-});
-Console.WriteLine($"Equipment.Arg: {equipment.Arg}");
-//Equipment.Arg: 20
+    await Start("LOT-4", "OXIDE");
+}
+catch (SecsGemTransactionException)
+{
+    Console.WriteLine("Local, but it can not start a lot");
+}
+Console.WriteLine($"Message to the operator: {await gem.S10F3TerminalDisplaySingle(1, "Please switch to remote")}");
+await equipment.Function.GoOnlineRemote();
+Console.WriteLine($"Equipment is {equipment.State.Control}");
 
-await client.Function.S2F41HostCommandSend("START", new());
-var sv = await client.Function.S1F3SelectedEquipmentStatusRequest(new SecsId[] { 1 });
-Console.WriteLine($"Equipment.Running: {sv.FirstOrDefault().Value}");
-//Equipment.Running: true
+Title("9. The connection is lost in the middle of a lot");
+firstWafer = host.Next(Ids.WaferDone);
+await Start("LOT-5", "OXIDE");
+await firstWafer;
+await gem.Separate();
+Console.WriteLine("Disconnected, the tool continues");
+while (tool.State != ToolState.Idle) await Task.Delay(100);
+await host.Client.ConnectAsync();
+Console.WriteLine($"Connected again, the equipment is still {equipment.State.Control}. Ask for what was missed:");
+completed = host.Next(Ids.LotCompleted);
+Console.WriteLine($"Spooled data: {await gem.S6F23RequestSpooledData()}");
+await completed;
 
-await client.Function.S2F41HostCommandSend("STOP", new());
-sv = await client.Function.S1F3SelectedEquipmentStatusRequest(new SecsId[] { 1 });
-Console.WriteLine($"Equipment.Running: {sv.FirstOrDefault().Value}");
-//Equipment.Running: false
+Title("Done");
+await app.StopAsync();
 
-await client.Function.S10F3TerminalDisplaySingle(1, "Terminal Display");
-Console.WriteLine($"Equipment.Terminal: {equipment.Display}");
-//Equipment.Terminal: Terminal Display
+static void Title(string text) => Console.WriteLine($"{Environment.NewLine}{text}");
+
+static CollectionReport Report(SecsId id, params uint[] variables) => new() { Id = id, Variables = variables.Select(x => new Variable { Id = x }).ToList() };
+
+static CollectionEvent Link(uint id, CollectionReport report) => new() { Id = id, CollectionReports = new() { report } };
+
+Task<CommandResult> Start(string lot, string recipe) => gem.S2F41HostCommandSend("START", new() { ["LOT"] = lot, ["RECIPE"] = recipe });
+
+Task<SECS_RESPONSE.EAC> SetMaxTemperature(double value) => gem.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = Ids.MaxTemperature, Value = value } });

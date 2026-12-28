@@ -89,6 +89,20 @@ Only the below feature is supported and not all function of the below feature is
 
 Not supported: limits monitoring, S9F11, process program transfer started by the equipment, enhanced process programs.
 
+## Example
+
+`SecsGem.NetCore.Example` is an etch tool and the host of the factory in one process: setting up reports, sending a recipe, running a lot, an alarm, the operator taking over, and a lost connection.
+
+```bash
+dotnet run --project SecsGem.NetCore.Example            # both, walks through the use cases
+dotnet run --project SecsGem.NetCore.Example equipment  # only the tool on port 5000, connect your own host
+```
+
+- `EtchTool.cs`: the machine, knows nothing about SECS/GEM
+- `EtchToolGem.cs`: connects the machine to the library, this is what you write for your equipment
+- `FactoryHost.cs`: the host side
+- `Program.cs`: the walkthrough
+
 ## SecsGemServer Usage
 
 Works with every .NET host, such as an ASP.NET Core application, a worker service or `Host.CreateApplicationBuilder`.
