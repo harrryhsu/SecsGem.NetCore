@@ -1,4 +1,5 @@
 using Secs4Net;
+using SecsGem.NetCore.Enum;
 using System.Buffers;
 using System.Globalization;
 
@@ -176,9 +177,14 @@ namespace SecsGem.NetCore.Helper
         }
 
         /// <summary>
-        /// Extended time format, limited to 32 characters
+        /// Never longer than the 32 characters allowed
         /// </summary>
-        public static string ToSecsTime(this DateTime time) => time.ToString("yyyy-MM-ddTHH:mm:ss.fffzzz", CultureInfo.InvariantCulture);
+        public static string ToSecsTime(this DateTime time, SecsTimeFormat format) => time.ToString(format switch
+        {
+            SecsTimeFormat.Short => "yyMMddHHmmss",
+            SecsTimeFormat.Long => "yyyyMMddHHmmssff",
+            _ => "yyyy-MM-ddTHH:mm:ss.fffzzz"
+        }, CultureInfo.InvariantCulture);
 
         private static IEnumerable<object> Numbers(this Item item)
         {

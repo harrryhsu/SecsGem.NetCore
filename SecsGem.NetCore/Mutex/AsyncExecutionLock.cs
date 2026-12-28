@@ -1,6 +1,6 @@
 ﻿namespace SecsGem.NetCore.Mutex
 {
-    public class AsyncExecutionLock
+    internal sealed class AsyncExecutionLock
     {
         private readonly SemaphoreSlim _semaphore = new(1, 1);
 

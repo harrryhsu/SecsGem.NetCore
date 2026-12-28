@@ -47,7 +47,7 @@ namespace SecsGem.NetCore.Function
             var spool = _kernel.Spool;
             return variable switch
             {
-                GemVariable.Clock => DateTime.Now.ToSecsTime(),
+                GemVariable.Clock => DateTime.Now.ToSecsTime(_kernel._option.TimeFormat),
                 GemVariable.ControlState => _kernel.State.Current switch
                 {
                     GemServerStateModel.ControlOnlineRemote => (byte)5,

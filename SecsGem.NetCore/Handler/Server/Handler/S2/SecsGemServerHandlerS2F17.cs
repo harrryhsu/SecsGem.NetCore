@@ -11,7 +11,7 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var now = DateTime.Now.ToSecsTime();
+            var now = DateTime.Now.ToSecsTime(Context.Kernel._option.TimeFormat);
 
             await Context.ReplyAsync(A(now));
         }

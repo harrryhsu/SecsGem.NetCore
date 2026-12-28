@@ -28,7 +28,7 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public void Time_Fits_In_32_Characters()
         {
-            var time = DateTime.Now.ToSecsTime();
+            var time = DateTime.Now.ToSecsTime(SecsGem.NetCore.Enum.SecsTimeFormat.Extended);
             Assert.That(time, Has.Length.LessThanOrEqualTo(32));
             Assert.That(DateTime.Parse(time), Is.EqualTo(DateTime.Now).Within(5).Seconds);
         }

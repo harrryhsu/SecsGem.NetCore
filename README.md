@@ -17,7 +17,7 @@ Requires .NET 8.
 - `SecsGemOption.T8` is removed, secs4net does not enforce it
 - `SecsGemOption.ActiveConnect` is removed, both sides always send S1F13 once selected and repeat it until communication is established
 - `S6F11EventReportSend` does nothing for a disabled collection event, set `Enabled = true` or let the host enable it with S2F37
-- Times (S2F18, S2F31, S5F9) are sent as `yyyy-MM-ddTHH:mm:ss.fffzzz`, the old format was longer than the 32 characters allowed
+- Times (S2F18, S2F31, S5F9) are sent as `yyyy-MM-ddTHH:mm:ss.fffzzz`, the old format was longer than the 32 characters allowed. Set `SecsGemOption.TimeFormat` if the host needs 16 or 12 characters
 - S1F3 is refused while offline like the other read functions
 - Values of status variables, data variables, equipment constants and command parameters are `object` and sent in the format of their type, e.g. `Value = 250` is I4, `250u` is U4, `25.5` is F8, `"250"` is text as before. The client returns them the same way
 - S2F15 converts to the type of the current `Value` or `Default` of the constant, so set one of them. Values that do not fit are rejected
@@ -40,7 +40,7 @@ Requires .NET 8.
 
   | 1.x | 2.0 |
   | --- | --- |
-  | `CommandExecute` | `ExecuteCommand` |
+  | `CommandExecute` | `ExecuteCommand`, returns a `HCACK` or a `CommandResult` that names the wrong parameters |
   | `GetStatusVariable`, `GetDataVariable` | `ReadVariables`, both in one call |
   | `SetEquipmentConstant` | `ApplyConstants`, can refuse now |
   | `TerminalDisplay` | `DisplayText` |
@@ -56,6 +56,7 @@ Requires .NET 8.
 - Commands, terminal messages and setting the clock are refused if the method is not implemented, they were accepted before
 - If reading variables fails the host gets empty values instead of old ones
 - `DataVariable.Description` is now `Name`, all variables have `Name` and `Unit`
+- `TaskHelper`, `AsyncExecutionLock` and `SecsGemStreamHandlerCache` are not public anymore
 - `State.TriggerAsync` is not public anymore, use `GoOnlineRemote`, `GoOnlineLocal` and `GoOffline`
 - Message handlers of the client are in `SecsGem.NetCore.Handler.Client`
 - A constant without `Value` starts with its `Default`, report changes made on the equipment with `Function.SetEquipmentConstant`
@@ -316,6 +317,8 @@ Client interface is developed for testing purpose, but the actual usage is also 
         DeviceId = 0,
         // Encoding of text, applies to the whole process
         TextEncoding = Encoding.UTF8,
+        // Format of the times that are sent, SecsTimeFormat.Long (16 characters) or Short (12) for older hosts
+        TimeFormat = SecsTimeFormat.Extended,
         // Tcp receive buffer size, does not limit the message size
         TcpBufferSize = 65536,
         // Enable debug log through Logger 

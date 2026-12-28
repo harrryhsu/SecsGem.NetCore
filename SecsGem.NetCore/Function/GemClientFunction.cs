@@ -369,7 +369,7 @@ namespace SecsGem.NetCore.Function
 
         public async Task<bool> S2F31DateAndTimeSetRequest(DateTime time, CancellationToken ct = default)
         {
-            return await S2F31DateAndTimeSetRequest(time.ToSecsTime(), ct);
+            return await S2F31DateAndTimeSetRequest(time.ToSecsTime(_kernel._option.TimeFormat), ct);
         }
 
         public async Task<bool> S2F31DateAndTimeSetRequest(string time, CancellationToken ct = default)

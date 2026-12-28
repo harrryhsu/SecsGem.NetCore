@@ -83,7 +83,7 @@ namespace SecsGem.NetCore.Storage
                 Active = true;
                 Count = Total = 0;
                 _bytes = 0;
-                StartTime = DateTime.Now.ToSecsTime();
+                StartTime = DateTime.Now.ToSecsTime(_kernel._option.TimeFormat);
                 FullTime = "";
             }
             _kernel.Function.Raise(GemEvent.SpoolingActivated);
@@ -123,12 +123,12 @@ namespace SecsGem.NetCore.Storage
                 var size = body?.Length ?? 0;
                 while (Count >= _kernel._option.SpoolMax || _bytes + size > _kernel._option.SpoolMaxBytes)
                 {
-                    if (FullTime == "") FullTime = DateTime.Now.ToSecsTime();
+                    if (FullTime == "") FullTime = DateTime.Now.ToSecsTime(_kernel._option.TimeFormat);
                     if (!_kernel._option.SpoolOverwrite || size > _kernel._option.SpoolMaxBytes) return true;
                     if (_storage.PeekSpool() is not SpooledMessage oldest) return true;
                     Remove(oldest);
                 }
-                _storage.AddSpool(DateTime.Now.ToSecsTime(), message.S, message.F, message.ReplyExpected, body);
+                _storage.AddSpool(DateTime.Now.ToSecsTime(_kernel._option.TimeFormat), message.S, message.F, message.ReplyExpected, body);
                 Count++;
                 _bytes += size;
                 return true;

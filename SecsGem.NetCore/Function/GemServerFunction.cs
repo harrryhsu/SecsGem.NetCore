@@ -261,7 +261,7 @@ namespace SecsGem.NetCore.Function
             if (timestamp == default) timestamp = DateTime.Now;
 
             await _kernel.Spool.SendAsync(new SecsMessage(5, 9) { SecsItem = L(
-                A(timestamp.ToSecsTime()),
+                A(timestamp.ToSecsTime(_kernel._option.TimeFormat)),
                 A(id),
                 A(type),
                 A(message),

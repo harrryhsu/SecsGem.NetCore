@@ -107,7 +107,7 @@ namespace SecsGem.NetCore.Function
 
                     var message = new SecsMessage(6, 1, false)
                     {
-                        SecsItem = L(id.ToItem(), sample <= uint.MaxValue ? U4((uint)sample) : U8(sample), A(DateTime.Now.ToSecsTime()), L(values.ToArray()))
+                        SecsItem = L(id.ToItem(), sample <= uint.MaxValue ? U4((uint)sample) : U8(sample), A(DateTime.Now.ToSecsTime(_kernel._option.TimeFormat)), L(values.ToArray()))
                     };
                     values.Clear();
                     try

@@ -1,3 +1,4 @@
+using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.State.Server;
 using System.Net;
 using System.Text;
@@ -21,6 +22,11 @@ namespace SecsGem.NetCore
         /// Applies to the whole process, the last created connection wins.
         /// </summary>
         public Encoding TextEncoding { get; set; } = Encoding.UTF8;
+
+        /// <summary>
+        /// Format of the times that are sent, older hosts may only know Long (16 characters) or Short (12 characters)
+        /// </summary>
+        public SecsTimeFormat TimeFormat { get; set; } = SecsTimeFormat.Extended;
 
         /// <summary>
         /// Socket receive buffer size, does not limit the message size but small values make large messages very slow on Linux

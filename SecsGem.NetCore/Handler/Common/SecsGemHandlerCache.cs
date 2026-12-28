@@ -3,7 +3,7 @@ using System.Diagnostics;
 namespace SecsGem.NetCore.Handler.Common
 {
     [DebuggerDisplay("{FunctionType} S{Stream}F{Function}")]
-    public class SecsGemStreamHandlerCache
+    internal sealed class SecsGemStreamHandlerCache
     {
         public Type HandlerType { get; set; }
 
