@@ -37,16 +37,18 @@ namespace SecsGem.NetCore.Function
             }
             else
             {
+                _kernel.Device.Set(msg.SecsItem[1]);
                 if (_kernel.State.IsExact(GemClientStateModel.Selected))
                 {
                     await _kernel.State.TriggerAsync(GemClientStateTrigger.EstablishCommunication);
                 }
-                _kernel.Device.Model = msg.SecsItem[1][0].ToText();
-                _kernel.Device.Revision = msg.SecsItem[1][1].ToText();
                 return true;
             }
         }
 
+        /// <summary>
+        /// S1F1 Ask if the equipment is online, also corrects State if it is not up to date
+        /// </summary>
         public async Task<bool> S1F1AreYouOnline(CancellationToken ct = default)
         {
             try
@@ -58,6 +60,7 @@ namespace SecsGem.NetCore.Function
                 return false;
             }
 
+            if (_kernel.State.IsExact(GemClientStateModel.ControlOffLine)) await _kernel.State.TriggerAsync(GemClientStateTrigger.GoOnline);
             return true;
         }
 
@@ -73,10 +76,7 @@ namespace SecsGem.NetCore.Function
             var msg = await _kernel.SendAsync(1, 17, null, ct);
             var ack = msg.SecsItem.FirstValue<byte>() != 1;
 
-            if (ack && !_kernel.State.IsExact(GemClientStateModel.ControlOnline))
-            {
-                await _kernel.State.TriggerAsync(GemClientStateTrigger.GoOnline);
-            }
+            await _kernel.State.TriggerAsync(ack ? GemClientStateTrigger.GoOnline : GemClientStateTrigger.GoOffline);
 
             return ack;
         }

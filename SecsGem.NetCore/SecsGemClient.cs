@@ -37,7 +37,9 @@ namespace SecsGem.NetCore
         }
 
         /// <summary>
-        /// Connect and select, the client does not reconnect by itself, call this again after the state changed to Disconnected
+        /// Connect and establish communication, gives up if that takes longer than SecsGemOption.T3. The equipment may still be offline
+        /// after that, see S1F17RequestOnline. The client does not reconnect by itself, call this again after the state changed to
+        /// Disconnected. Do not await it inside of a method of Host, messages wait until that method returns.
         /// </summary>
         /// <exception cref="SecsGemConnectionException"></exception>
         public async Task ConnectAsync(CancellationToken ct = default)
@@ -52,10 +54,44 @@ namespace SecsGem.NetCore
             try
             {
                 await link.Connected.WaitAsync(ct);
+                await WaitForCommunication(link, ct);
             }
             catch
             {
                 await link.DisposeAsync();
+                throw;
+            }
+        }
+
+        private async Task WaitForCommunication(HsmsLink link, CancellationToken ct)
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, link.Closed);
+            try
+            {
+                await State.WaitForState(GemClientStateModel.ControlOffLine, _option.T3, true, linked.Token);
+            }
+            catch (TimeoutException ex)
+            {
+                throw new SecsGemConnectionException("Communication not established", ex) { Code = "not_established" };
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                throw new SecsGemConnectionException("Connection Closed") { Code = "disposed" };
+            }
+        }
+
+        internal override async Task<SecsMessage> SendAsync(SecsMessage message, CancellationToken ct = default)
+        {
+            try
+            {
+                return await base.SendAsync(message, ct);
+            }
+            catch (SecsGemTransactionException ex) when (ex.Code == "abort" && State.IsExact(GemClientStateModel.ControlOnline))
+            {
+                // The operator may have taken the equipment offline, that is not reported. Stream 1 is only aborted while offline,
+                // other messages also in local control, so ask.
+                if (message.S == 1) await State.TriggerAsync(GemClientStateTrigger.GoOffline);
+                else await Function.S1F1AreYouOnline(ct);
                 throw;
             }
         }

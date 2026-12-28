@@ -1,5 +1,4 @@
 using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Helper;
 using SecsGem.NetCore.Mutex;
 using Stateless;
 
@@ -25,9 +24,17 @@ namespace SecsGem.NetCore.State
 
         public bool IsMoreThan(TState state) => Current.CompareTo(state) >= 0;
 
+        /// <param name="isIncremental">A state after that one is fine too</param>
+        /// <exception cref="TimeoutException"></exception>
         public async Task WaitForState(TState state, int timeoutMs = 1000, bool isIncremental = false, CancellationToken ct = default)
         {
-            await TaskHelper.WaitFor(() => isIncremental ? IsMoreThan(state) : IsExact(state), timeoutMs / 100, 100, ct);
+            var end = Environment.TickCount64 + timeoutMs;
+            while (!(isIncremental ? IsMoreThan(state) : IsExact(state)))
+            {
+                ct.ThrowIfCancellationRequested();
+                if (Environment.TickCount64 >= end) throw new TimeoutException($"Still {Current} and not {state}");
+                await Task.Delay(20, ct);
+            }
         }
 
         /// <returns>If the state changed, OnChanged may have changed it again since</returns>

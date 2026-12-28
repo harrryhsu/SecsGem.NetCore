@@ -5,7 +5,6 @@ using SecsGem.NetCore;
 using SecsGem.NetCore.Example;
 using SecsGem.NetCore.Extension;
 using SecsGem.NetCore.Feature.Server;
-using SecsGem.NetCore.State.Client;
 using System.Net;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -45,9 +44,7 @@ var client = new SecsGemClient(new SecsGemOption
     Target = new IPEndPoint(IPAddress.Loopback, 5000),
 });
 await client.ConnectAsync();
-await client.State.WaitForState(GemClientStateModel.ControlOffLine);
 await client.Function.S1F17RequestOnline();
-await client.State.WaitForState(GemClientStateModel.ControlOnline);
 
 await client.Function.S2F15NewEquipmentConstantSend(new List<EquipmentConstant>
 {

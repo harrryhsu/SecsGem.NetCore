@@ -17,8 +17,8 @@ namespace SecsGem.NetCore.Test.Test
 
         public override async Task Setup()
         {
-            _client = new(new SecsGemOption { Target = Target });
-            _server = new(new SecsGemOption { Target = Target, StandardIdStart = null });
+            _client = new(new SecsGemOption { Target = Target, T3 = 1000 });
+            _server = new(new SecsGemOption { Target = Target, StandardIdStart = null, T3 = 1000, T7 = 1000 });
             await _server.StartAsync();
         }
 
@@ -296,8 +296,8 @@ namespace SecsGem.NetCore.Test.Test
             RefuseCommunication.Attempts = 0;
             _server.Handler.Register<RefuseCommunication>();
             _client.Handler.Register<HostRefusesCommunication>();
-            await _client.ConnectAsync();
-            await Task.Delay(1000);
+            var ex = await AssertEx.ThrowAsync<SecsGemConnectionException>(() => _client.ConnectAsync());
+            Assert.That(ex.Code, Is.EqualTo("not_established"));
             Assert.That(RefuseCommunication.Attempts, Is.EqualTo(1));
         }
 

@@ -28,6 +28,7 @@ namespace SecsGem.NetCore.Test.Test
                 Logger = (msg) => Console.WriteLine(DateTime.Now.ToString("ss:fff") + " Server " + msg)
             });
 
+            _server.Feature.Edit(f => f.Device.Model = "M");
             await _server.StartAsync();
             await _client.ConnectAsync();
         }
@@ -66,6 +67,46 @@ namespace SecsGem.NetCore.Test.Test
                 errors.Clear();
                 await _client.ConnectAsync();
             }
+        }
+
+        [Test]
+        public async Task Connected_Means_Ready_To_Use()
+        {
+            await Init();
+            Assert.That(_client.State.Current, Is.EqualTo(GemClientStateModel.ControlOffLine));
+            Assert.That(_client.Device.Model, Is.EqualTo("M"));
+            // Already there, so the timeout does not matter
+            await _client.State.WaitForState(GemClientStateModel.ControlOffLine, 0);
+            await AssertEx.ThrowAsync<TimeoutException>(() => _client.State.WaitForState(GemClientStateModel.ControlOnline, 50));
+            Assert.That(await _client.Function.S1F17RequestOnline());
+        }
+
+        [Test]
+        public async Task Client_Notices_When_The_Operator_Goes_Offline()
+        {
+            await Init();
+            await _client.Function.S1F17RequestOnline();
+
+            // Refused in local control too, but still online
+            await _server.Function.GoOnlineLocal();
+            await AssertEx.ThrowAsync<SecsGemTransactionException>(() => _client.Function.S2F41HostCommandSend("START", new()));
+            Assert.That(_client.State.Current, Is.EqualTo(GemClientStateModel.ControlOnline));
+
+            await _server.Function.GoOffline();
+            await AssertEx.ThrowAsync<SecsGemTransactionException>(() => _client.Function.S2F41HostCommandSend("START", new()));
+            Assert.That(_client.State.Current, Is.EqualTo(GemClientStateModel.ControlOffLine));
+
+            await _server.Function.GoOnlineRemote();
+            Assert.That(await _client.Function.S1F1AreYouOnline());
+            Assert.That(_client.State.Current, Is.EqualTo(GemClientStateModel.ControlOnline));
+        }
+
+        [Test]
+        public async Task Host_Never_Sends_Stream_9()
+        {
+            await Init();
+            var ex = await AssertEx.ThrowAsync<SecsGemTransactionException>(() => _server.Function.Send(new Secs4Net.SecsMessage(99, 1)));
+            Assert.That((ex.SecsMessage.S, ex.SecsMessage.F), Is.EqualTo((99, 0)));
         }
 
         [Test]

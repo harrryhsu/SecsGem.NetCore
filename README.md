@@ -11,6 +11,9 @@ Requires .NET 8.
 - `HsmsMessage` and the `DataItem` classes are replaced by `SecsMessage` and `Item` from secs4net, e.g. `new U4DataItem(1)` is now `Item.U4(1)`, `GetU4()` is now `FirstValue<uint>()`
 - Handlers reply with `Context.ReplyAsync(item)`, stream and function are filled in, and nothing is sent if the sender did not ask for a reply
 - `SecsGemTransactionException.HsmsMessage` is now `SecsMessage`, `HsmsErrorCode` moved to `SecsGem.NetCore.Enum`
+- `T3` and `T7` default to the 45 and 10 seconds of the standard instead of 1 second
+- `ConnectAsync` returns once communication is established and not when TCP is connected. It throws if that takes longer than `T3`. Do not await it inside of a method of `ISecsGemHost`, start it with `Task.Run` there
+- The client answers a message it does not know or can not read with SxF0, only the equipment sends stream 9
 - `SecsGemOption.T8` is removed, secs4net does not enforce it
 - `SecsGemOption.ActiveConnect` is removed, both sides always send S1F13 once selected and repeat it until communication is established
 - `S6F11EventReportSend` does nothing for a disabled collection event, set `Enabled = true` or let the host enable it with S2F37
@@ -317,17 +320,20 @@ Client interface is developed for testing purpose, but the actual usage is also 
         Debug = false,
         // Debug logger
         Logger = (msg) => Console.WriteLine(msg),
-        // Default message timeout
-        T3 = 3000,
+        // Message reply timeout
+        T3 = 45000,
         // Control message (select, link test) reply timeout
         T6 = 5000,
         // Not selected timeout
-        T7 = 3000,
+        T7 = 10000,
     });
 
     // ISecsGemHost, every method is optional: AlarmReceived, EventReceived, TraceReceived, ExceptionReceived, DisplayText and so on
     client.Host = new MyHost();
+    // Returns once communication is established, throws if that takes longer than T3
     await client.ConnectAsync();
+    // The equipment refuses everything else while it is offline
+    await client.Function.S1F17RequestOnline();
 
     var ecs = await client.Function.S2F29EquipmentConstantNamelistRequest();
 

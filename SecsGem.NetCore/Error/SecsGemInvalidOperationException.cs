@@ -4,7 +4,7 @@
     {
         public override SecsGemExceptionType Type => SecsGemExceptionType.InvalidOperation;
 
-        public SecsGemInvalidOperationException(string msg = "") : base(msg)
+        public SecsGemInvalidOperationException(string msg = "The equipment is not online") : base(msg)
         {
         }
 

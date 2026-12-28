@@ -34,7 +34,13 @@ namespace SecsGem.NetCore.State.Client
         /// Both sides send S1F13 at the same time, whichever is answered first establishes communication
         /// </summary>
         private protected override bool IsDone(GemClientStateTrigger trigger)
-            => trigger == GemClientStateTrigger.EstablishCommunication && IsMoreThan(GemClientStateModel.ControlOffLine);
+            => trigger switch
+            {
+                GemClientStateTrigger.EstablishCommunication => IsMoreThan(GemClientStateModel.ControlOffLine),
+                GemClientStateTrigger.GoOnline => IsExact(GemClientStateModel.ControlOnline),
+                GemClientStateTrigger.GoOffline => IsExact(GemClientStateModel.ControlOffLine),
+                _ => false
+            };
 
         private protected override Task OnChanged(GemClientStateModel from, GemClientStateModel to) => _kernel.NotifyAsync(x => x.StateChanged(from, to));
 

@@ -90,11 +90,16 @@ namespace SecsGem.NetCore.Handler.Common
         }
 
         /// <summary>
-        /// Report a stream 9 error for this message
+        /// Report a stream 9 error for this message. Only the equipment sends stream 9, the host aborts the message instead.
         /// </summary>
         public async Task Error(HsmsErrorCode code)
         {
             if (HasReplied) throw new InvalidOperationException($"Replied has already been set: {Message}");
+            if (_link.IsHost)
+            {
+                await AbortAsync();
+                return;
+            }
 
             var error = new SecsMessage(9, (byte)code, false) { SecsItem = Item.B(_link.GetHeader(Message, _primary.Id)) };
             await _link.SendAsync(error);

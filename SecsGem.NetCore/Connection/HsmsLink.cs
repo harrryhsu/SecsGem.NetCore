@@ -55,6 +55,16 @@ namespace SecsGem.NetCore.Connection
 
         public bool IsClosed => _disposed != 0;
 
+        /// <summary>
+        /// Cancelled when the link is closed
+        /// </summary>
+        public CancellationToken Closed => _cts.Token;
+
+        /// <summary>
+        /// The host connects, the equipment listens
+        /// </summary>
+        public bool IsHost => _active;
+
         public ushort DeviceId => _option.DeviceId;
 
         /// <exception cref="System.Net.Sockets.SocketException">Passive mode only, when the port can not be bound</exception>

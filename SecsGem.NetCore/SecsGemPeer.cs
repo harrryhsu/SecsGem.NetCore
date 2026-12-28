@@ -103,7 +103,7 @@ namespace SecsGem.NetCore
 
         private protected abstract Task HandleMessage(HsmsLink link, PrimaryMessageWrapper message);
 
-        internal async Task<SecsMessage> SendAsync(SecsMessage message, CancellationToken ct = default)
+        internal virtual async Task<SecsMessage> SendAsync(SecsMessage message, CancellationToken ct = default)
         {
             var link = _link;
             if (link == null)

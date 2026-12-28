@@ -38,9 +38,9 @@ namespace SecsGem.NetCore
         public Action<string> Logger { get; set; } = Console.WriteLine;
 
         /// <summary>
-        /// Message reply timeout
+        /// Message reply timeout, 45 seconds in the standard
         /// </summary>
-        public int T3 { get; set; } = 1000;
+        public int T3 { get; set; } = 45000;
 
         /// <summary>
         /// Control message (select, link test) reply timeout
@@ -48,9 +48,9 @@ namespace SecsGem.NetCore
         public int T6 { get; set; } = 5000;
 
         /// <summary>
-        /// Not selected timeout
+        /// Not selected timeout, 10 seconds in the standard
         /// </summary>
-        public int T7 { get; set; } = 1000;
+        public int T7 { get; set; } = 10000;
 
         /// <summary>
         /// Link Test Interval
