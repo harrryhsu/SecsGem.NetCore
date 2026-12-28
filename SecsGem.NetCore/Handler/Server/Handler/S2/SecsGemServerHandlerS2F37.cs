@@ -11,7 +11,12 @@ namespace SecsGem.NetCore.Handler.Server
         public override async Task Execute()
         {
             var enabled = Context.Message.SecsItem[0].FirstValue<bool>();
-            var events = Context.Message.SecsItem[1].Items.Select(x => Context.Kernel.Feature.CollectionEvents.FirstOrDefault(y => y.Id == x.FirstValue<uint>())).ToList();
+            var ids = Context.Message.SecsItem[1].Items;
+
+            // No id means every event
+            var events = ids.Length == 0
+                ? Context.Kernel.Feature.CollectionEvents
+                : ids.Select(x => Context.Kernel.Feature.CollectionEvents.FirstOrDefault(y => y.Id == x.FirstValue<uint>())).ToList();
 
             var valid = !events.Any(x => x == null);
             if (valid)
@@ -19,7 +24,7 @@ namespace SecsGem.NetCore.Handler.Server
                 events.ForEach(x => x.Enabled = enabled);
             }
 
-            await Context.ReplyAsync(B((byte)(valid ? 0x1 : 0x0)));
+            await Context.ReplyAsync(B((byte)(valid ? 0x0 : 0x1)));
         }
     }
 }

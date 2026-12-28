@@ -264,5 +264,53 @@ namespace SecsGem.NetCore.Test.Test
             await _server.DisposeAsync();
             await _client.State.WaitForState(GemClientStateModel.Disconnected);
         }
+
+        [Test]
+        public async Task Rejected_Communication_Is_Not_Retried_In_A_Loop()
+        {
+            var attempts = 0;
+            _server.OnEvent += (sender, evt) =>
+            {
+                if (evt is SecsGemServerStateChangeEvent e && e.Trigger == GemServerStateTrigger.EstablishCommunication)
+                {
+                    attempts++;
+                    e.Accept = false;
+                }
+                return Task.CompletedTask;
+            };
+
+            await _client.ConnectAsync();
+            await Task.Delay(1000);
+            Assert.That(attempts, Is.EqualTo(1));
+        }
+
+        [Test]
+        public async Task Not_Selected_Connection_Is_Dropped_After_T7()
+        {
+            _host = new TcpClient();
+            await _host.ConnectAsync(Target);
+            var read = await _host.GetStream().ReadAsync(new byte[1]).AsTask().WaitAsync(TimeSpan.FromSeconds(3));
+            Assert.That(read, Is.EqualTo(0));
+        }
+
+        [Test]
+        public async Task Server_Can_Be_Stopped_Twice()
+        {
+            await Connect();
+            await _server.StopAsync();
+            await _server.DisposeAsync();
+        }
+
+        [Test]
+        public async Task Other_Device_Id_Is_Rejected()
+        {
+            await Connect();
+            // Not function 1, secs4net does not check the device id of those
+            var message = Primary(2, 17, 4);
+            message[5] = 9;
+            await Write(message);
+            var reply = await Read();
+            Assert.That(reply[2..4], Is.EqualTo(new byte[] { 9, 1 }));
+        }
     }
 }

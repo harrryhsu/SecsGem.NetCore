@@ -26,7 +26,7 @@ namespace SecsGem.NetCore.Handler.Server
 
             await Context.Kernel.Emit(new SecsGemGetEquipmentConstantEvent
             {
-                Params = items
+                Params = items.Where(x => x != null).ToList()
             });
 
             await Context.ReplyAsync(L(

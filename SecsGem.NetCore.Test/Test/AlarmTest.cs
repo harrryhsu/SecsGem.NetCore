@@ -1,3 +1,4 @@
+using Secs4Net;
 using SecsGem.NetCore.Event.Client;
 using SecsGem.NetCore.Feature.Server;
 
@@ -78,6 +79,13 @@ namespace SecsGem.NetCore.Test.Test
             await _server.Function.S5F1AlarmReportSend(1);
             Assert.That(alarm, Is.Not.Null);
             Assert.That(alarm.Id, Is.EqualTo(1));
+        }
+
+        [Test]
+        public async Task Toggle_Unknown_Alarm_Is_Rejected()
+        {
+            var reply = await _client.Function.Send(new SecsMessage(5, 3) { SecsItem = Item.L(Item.B(128), Item.U4(99)) });
+            Assert.That(reply.SecsItem.FirstValue<byte>(), Is.Not.EqualTo(0));
         }
     }
 }

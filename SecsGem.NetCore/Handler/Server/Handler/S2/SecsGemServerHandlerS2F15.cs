@@ -13,7 +13,7 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            List<EquipmentConstant> ecs = new();
+            List<(EquipmentConstant Constant, int Value)> changes = new();
             foreach (var item in Context.Message.SecsItem.Items)
             {
                 var id = item[0].FirstValue<uint>();
@@ -36,13 +36,15 @@ namespace SecsGem.NetCore.Handler.Server
                     return;
                 }
 
-                ec.Value = intVal;
-                ecs.Add(ec);
+                changes.Add((ec, intVal));
             }
+
+            // Only applied once every item is valid
+            changes.ForEach(x => x.Constant.Value = x.Value);
 
             await Context.Kernel.Emit(new SecsGemSetEquipmentConstantEvent
             {
-                Params = ecs
+                Params = changes.Select(x => x.Constant).ToList()
             });
 
             await Context.ReplyAsync(B((byte)SECS_RESPONSE.EAC.Ok));

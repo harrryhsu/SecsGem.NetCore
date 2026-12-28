@@ -40,7 +40,10 @@ namespace SecsGem.NetCore.Function
             }
             else
             {
-                await _kernel.State.TriggerAsync(GemClientStateTrigger.EstablishCommunication, true);
+                if (_kernel.State.IsExact(GemClientStateModel.Selected))
+                {
+                    await _kernel.State.TriggerAsync(GemClientStateTrigger.EstablishCommunication, true);
+                }
                 _kernel.Device.Model = msg.SecsItem[1][0].GetString();
                 _kernel.Device.Revision = msg.SecsItem[1][1].GetString();
                 return true;
@@ -73,7 +76,7 @@ namespace SecsGem.NetCore.Function
             var msg = await _kernel.SendAsync(1, 17, null, ct);
             var ack = msg.SecsItem.FirstValue<byte>() != 1;
 
-            if (ack)
+            if (ack && !_kernel.State.IsExact(GemClientStateModel.ControlOnline))
             {
                 await _kernel.State.TriggerAsync(GemClientStateTrigger.GoOnline, true);
             }
@@ -103,12 +106,16 @@ namespace SecsGem.NetCore.Function
 
         public async Task<Dictionary<uint, string>> S1F3SelectedEquipmentStatusRequest(IEnumerable<uint> ids, CancellationToken ct = default)
         {
-            var msg = await _kernel.SendAsync(1, 3, L(ids.Select(x => U4((uint)x)).ToArray()), ct);
+            // The reply has no id, so ask for the names first when everything is requested
+            var requested = ids.ToList();
+            if (requested.Count == 0) requested = (await S1F11StatusVariableNamelistRequest(null, ct)).Select(x => x.Id).ToList();
+
+            var msg = await _kernel.SendAsync(1, 3, L(requested.Select(x => U4(x)).ToArray()), ct);
 
             Dictionary<uint, string> values = new();
             for (var i = 0; i < msg.SecsItem.Count; i++)
             {
-                values[ids.ElementAt(i)] = msg.SecsItem[i].GetString();
+                values[requested[i]] = msg.SecsItem[i].GetString();
             }
 
             return values;
@@ -173,14 +180,18 @@ namespace SecsGem.NetCore.Function
 
         public async Task<Dictionary<uint, int>> S2F13EquipmentConstantRequest(IEnumerable<uint> ids = null, CancellationToken ct = default)
         {
-            if (ids == null) ids = Array.Empty<uint>();
+            // The reply has no id, so ask for the names first when everything is requested
+            var requested = ids?.ToList() ?? new();
+            if (requested.Count == 0) requested = (await S2F29EquipmentConstantNamelistRequest(null, ct)).Select(x => x.Id).ToList();
 
-            var msg = await _kernel.SendAsync(2, 13, L(ids.Select(x => U4(x)).ToArray()), ct);
+            var msg = await _kernel.SendAsync(2, 13, L(requested.Select(x => U4(x)).ToArray()), ct);
 
             Dictionary<uint, int> values = new();
             for (var i = 0; i < msg.SecsItem.Count; i++)
             {
-                values[ids.ElementAt(i)] = int.Parse(msg.SecsItem[i].GetString());
+                // Unknown ids are returned as an empty list
+                if (msg.SecsItem[i].Format == SecsFormat.List) continue;
+                values[requested[i]] = int.Parse(msg.SecsItem[i].GetString());
             }
 
             return values;
@@ -290,7 +301,7 @@ namespace SecsGem.NetCore.Function
                 )
             ), ct);
 
-            var ack = msg.SecsItem[0].FirstValue<byte>() == 0;
+            var ack = msg.SecsItem.FirstValue<byte>() == 0;
             return ack;
         }
 

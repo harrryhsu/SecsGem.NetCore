@@ -15,7 +15,6 @@ namespace SecsGem.NetCore.Extension
         public static void UseSecsGem<THandler>(this WebApplication app) where THandler : ISecsGemServerEventHandler
         {
             var kernel = app.Services.GetRequiredService<SecsGemServer>();
-            var handler = app.Services.GetRequiredService<THandler>() as ISecsGemServerEventHandler;
 
             kernel.OnEvent += async (sender, e) =>
             {

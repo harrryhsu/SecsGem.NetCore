@@ -50,6 +50,7 @@ namespace SecsGem.NetCore
             {
                 try
                 {
+                    await Emit(new SecsGemMessageEvent { Message = message.PrimaryMessage });
                     await Handler.Handle(new SecsGemRequestContext<SecsGemServer>(this, link, message));
                 }
                 catch (Exception ex)

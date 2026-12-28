@@ -12,6 +12,7 @@ Requires .NET 8.
 - Handlers reply with `Context.ReplyAsync(item)`, stream and function are filled in, and nothing is sent if the sender did not ask for a reply
 - `SecsGemTransactionException.HsmsMessage` is now `SecsMessage`, `HsmsErrorCode` moved to `SecsGem.NetCore.Enum`
 - `SecsGemOption.T8` is removed, secs4net does not enforce it
+- `S6F11EventReportSend` does nothing for a disabled collection event, set `Enabled = true` or let the host enable it with S2F37
 - `Function.Select` and `Function.Deselect` are removed, select is automatic and secs4net does not support deselect
 - `TcpBufferSize` is now the socket receive buffer and defaults to 65536, remove an explicit 4096 since it makes large messages very slow on Linux
 - Messages with a device id other than `SecsGemOption.DeviceId` (default 0) are rejected with S9F1
@@ -184,6 +185,14 @@ The event handler will define all interation the equipment needed to operate Sec
         public async Task DataChange(SecsGemDataChangeEvent evt)
         {
         }
+
+        /// <summary>
+        /// Triggered when a message is received
+        /// </summary>
+        /// <param name="evt"></param>
+        public async Task Message(SecsGemMessageEvent evt)
+        {
+        }
     }
 
 SecsGem.Function provides active methods that you can use to send event to host, the method will throw if there is a tcp error or invalid state.
@@ -208,7 +217,7 @@ All function's spec and naming are from [Hume software](http://www.hume.com/secs
     public async Task<SECS_RESPONSE.ACKC10> S10F1TerminalRequest(byte id, string text, CancellationToken ct = default);
 
     /// <summary>
-    /// S6F11 Send collection event, SecsGemGetDataVariableEvent is triggered to populate the collection event data variables
+    /// S6F11 Send collection event, message is only sent if the event is enabled, SecsGemGetDataVariableEvent is triggered to populate the collection event data variables
     /// </summary>
     public async Task S6F11EventReportSend(uint id, CancellationToken ct = default);
 

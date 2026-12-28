@@ -30,7 +30,10 @@ namespace SecsGem.NetCore.Function
             var ack = reply.SecsItem[0].FirstValue<byte>();
             if (ack == 0)
             {
-                await _kernel.State.TriggerAsync(GemServerStateTrigger.EstablishCommunication, true);
+                if (_kernel.State.IsExact(GemServerStateModel.Selected))
+                {
+                    await _kernel.State.TriggerAsync(GemServerStateTrigger.EstablishCommunication, true);
+                }
                 return true;
             }
             else
@@ -84,7 +87,7 @@ namespace SecsGem.NetCore.Function
         }
 
         /// <summary>
-        /// S6F11 Send collection event, SecsGemGetDataVariableEvent is triggered to populate the collection event data variables
+        /// S6F11 Send collection event, message is only sent if the event is enabled, SecsGemGetDataVariableEvent is triggered to populate the collection event data variables
         /// </summary>
         /// <exception cref="SecsGemInvalidOperationException"></exception>
         /// <exception cref="SecsGemConnectionException"></exception>
@@ -95,6 +98,7 @@ namespace SecsGem.NetCore.Function
 
             var ce = _kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Id == id);
             if (ce == null) throw new SecsGemException("Id not found");
+            if (!ce.Enabled) return;
 
             await _kernel.Emit(new SecsGemGetDataVariableEvent
             {

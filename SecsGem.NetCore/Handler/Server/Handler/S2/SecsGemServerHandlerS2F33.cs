@@ -12,7 +12,6 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var dataId = Context.Message.SecsItem[0].FirstValue<uint>();
             var reports = Context.Message.SecsItem[1].Items;
 
             if (reports.Length == 0)
@@ -71,6 +70,7 @@ namespace SecsGem.NetCore.Handler.Server
             remove.ForEach(x =>
             {
                 Context.Kernel.Feature.CollectionReports.Remove(x);
+                Context.Kernel.Feature.CollectionEvents.ForEach(ce => ce.CollectionReports.RemoveAll(y => y.Id == x.Id));
             });
 
             add.ForEach(x =>

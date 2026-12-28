@@ -98,5 +98,43 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(ack, Is.EqualTo(SECS_RESPONSE.EAC.Ok));
             Assert.That(_server.Feature.EquipmentConstants.First().Value, Is.EqualTo(50));
         }
+
+        [Test]
+        public async Task Get_All_Equipment_Constants_By_Default()
+        {
+            _server.Feature.EquipmentConstants.Add(new EquipmentConstant { Id = 7, Value = 70 });
+
+            var values = await _client.Function.S2F13EquipmentConstantRequest();
+            Assert.That(values, Is.EqualTo(new Dictionary<uint, int> { [EC.Id] = EC.Value, [7] = 70 }));
+        }
+
+        [Test]
+        public async Task Get_Unknown_Equipment_Constant()
+        {
+            var nullSeen = false;
+            _server.OnEvent += (sender, evt) =>
+            {
+                if (evt is SecsGemGetEquipmentConstantEvent e) nullSeen = e.Params.Any(x => x == null);
+                return Task.CompletedTask;
+            };
+
+            var values = await _client.Function.S2F13EquipmentConstantRequest(new uint[] { 99, EC.Id });
+            Assert.That(values, Is.EqualTo(new Dictionary<uint, int> { [EC.Id] = EC.Value }));
+            Assert.That(nullSeen, Is.False);
+        }
+
+        [Test]
+        public async Task Rejected_Set_Changes_Nothing()
+        {
+            var before = EC.Value;
+            var ack = await _client.Function.S2F15NewEquipmentConstantSend(new EquipmentConstant[]
+            {
+                new() { Id = EC.Id, Value = 60 },
+                new() { Id = 99, Value = 1 },
+            });
+
+            Assert.That(ack, Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreConstantDoNotExist));
+            Assert.That(EC.Value, Is.EqualTo(before));
+        }
     }
 }

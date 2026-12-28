@@ -11,7 +11,6 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var dataId = Context.Message.SecsItem[0].FirstValue<uint>();
             var events = Context.Message.SecsItem[1].Items;
 
             if (events.Length == 0)

@@ -354,5 +354,51 @@ namespace SecsGem.NetCore.Test.Test
                 Assert.That(dv.Value, Is.EqualTo(sdv.Description + " Value"));
             });
         }
+
+        [Test]
+        public async Task Enable_Disable_Collection_Event()
+        {
+            _server.Feature.CollectionEvents.Add(new CollectionEvent { Id = 2, Enabled = true });
+
+            Assert.That(await _client.Function.S2F37EnableDisableEventReport(false, new uint[] { 1 }), Is.True);
+            Assert.That(await _client.Function.S2F57RequestEnabledEvents(), Is.EqualTo(new uint[] { 2 }));
+
+            // An unknown id rejects the whole request
+            Assert.That(await _client.Function.S2F37EnableDisableEventReport(true, new uint[] { 1, 99 }), Is.False);
+            Assert.That(CE.Enabled, Is.False);
+
+            // No id means every event
+            Assert.That(await _client.Function.S2F37EnableDisableEventReport(true, Array.Empty<uint>()), Is.True);
+            Assert.That(_server.Feature.CollectionEvents.All(x => x.Enabled), Is.True);
+        }
+
+        [Test]
+        public async Task Disabled_Collection_Event_Is_Not_Sent()
+        {
+            var received = 0;
+            _client.OnEvent += (sender, evt) =>
+            {
+                if (evt is SecsGemCollectionEventEvent) received++;
+                return Task.CompletedTask;
+            };
+
+            await _client.Function.S2F37EnableDisableEventReport(false, new uint[] { 1 });
+            await _server.Function.S6F11EventReportSend(1);
+            Assert.That(received, Is.EqualTo(0));
+
+            await _client.Function.S2F37EnableDisableEventReport(true, new uint[] { 1 });
+            await _server.Function.S6F11EventReportSend(1);
+            Assert.That(received, Is.EqualTo(1));
+        }
+
+        [Test]
+        public async Task Deleted_Report_Is_Unlinked()
+        {
+            var ack = await _client.Function.S2F33DefineReport(1, new[] { new CollectionReport { Id = 2 } });
+
+            Assert.That(ack, Is.EqualTo(SECS_RESPONSE.DRACK.Ok));
+            Assert.That(_server.Feature.CollectionReports.Select(x => x.Id), Is.EqualTo(new uint[] { 3 }));
+            Assert.That(CE.CollectionReports.Select(x => x.Id), Is.EqualTo(new uint[] { 3 }));
+        }
     }
 }

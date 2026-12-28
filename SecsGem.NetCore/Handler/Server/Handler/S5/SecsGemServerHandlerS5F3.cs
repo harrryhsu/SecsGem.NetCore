@@ -19,7 +19,7 @@ namespace SecsGem.NetCore.Handler.Server
                 alarm.Enabled = enabled;
             }
 
-            await Context.ReplyAsync(B(0x0));
+            await Context.ReplyAsync(B((byte)(alarm != null ? 0x0 : 0x1)));
         }
     }
 }

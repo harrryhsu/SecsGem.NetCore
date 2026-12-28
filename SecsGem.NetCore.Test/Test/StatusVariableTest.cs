@@ -71,5 +71,12 @@ namespace SecsGem.NetCore.Test.Test
                 Assert.That(sv.Value, Is.EqualTo("200"));
             });
         }
+
+        [Test]
+        public async Task Get_All_Status_Variables_With_No_Id()
+        {
+            var values = await _client.Function.S1F3SelectedEquipmentStatusRequest(Array.Empty<uint>());
+            Assert.That(values.Keys, Is.EqualTo(new uint[] { SV.Id }));
+        }
     }
 }
