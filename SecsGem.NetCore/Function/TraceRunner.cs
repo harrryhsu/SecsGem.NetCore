@@ -1,0 +1,126 @@
+using Secs4Net;
+using SecsGem.NetCore.Error;
+using SecsGem.NetCore.Event.Common;
+using SecsGem.NetCore.Feature.Server;
+using SecsGem.NetCore.Helper;
+using System.Collections.Concurrent;
+using System.Globalization;
+using static Secs4Net.Item;
+
+namespace SecsGem.NetCore.Function
+{
+    /// <summary>
+    /// Samples status variables on a timer and sends them with S6F1, set up by the host with S2F23
+    /// </summary>
+    internal sealed class TraceRunner : IDisposable
+    {
+        // Both come from the network
+        private const int MaxTraces = 100;
+
+        private const int MaxValuesPerMessage = 100_000;
+
+        private readonly SecsGemServer _kernel;
+
+        private readonly ConcurrentDictionary<SecsId, Trace> _traces = new();
+
+        private sealed record Trace(Item Request, CancellationTokenSource Cts);
+
+        public TraceRunner(SecsGemServer kernel)
+        {
+            _kernel = kernel;
+        }
+
+        public Item ToItem() => L(_traces.Values.Select(x => x.Request).ToArray());
+
+        /// <param name="request">Body of S2F23</param>
+        /// <returns>TIAACK</returns>
+        public byte Start(Item request)
+        {
+            var id = request[0].ToId();
+            var total = Number(request[2]);
+            if (total == 0)
+            {
+                Stop(id);
+                return 0;
+            }
+
+            var variables = request[4].Items.Select(x => _kernel.Feature.StatusVariables.FirstOrDefault(y => y.Id == x.ToId())).ToList();
+            var size = Number(request[3]);
+            if (variables.Count == 0 || variables.Contains(null)) return 4;
+            if (!TryParsePeriod(request[1].ToText(), out var period)) return 3;
+            if (size == 0 || size > total || size > (ulong)(MaxValuesPerMessage / variables.Count)) return 5;
+            if (_traces.Count >= MaxTraces && !_traces.ContainsKey(id)) return 2;
+
+            Stop(id);
+            // The received message is gone after the reply
+            var trace = new Trace(ItemHelper.Decode(request.Encode()), new());
+            _traces[id] = trace;
+            _ = Task.Run(() => Run(id, trace, variables, period, total, (int)size));
+            return 0;
+        }
+
+        public void Dispose()
+        {
+            foreach (var id in _traces.Keys) Stop(id);
+        }
+
+        private void Stop(SecsId id)
+        {
+            if (_traces.TryRemove(id, out var trace)) trace.Cts.Cancel();
+        }
+
+        private async Task Run(SecsId id, Trace trace, List<StatusVariable> variables, TimeSpan period, ulong total, int size)
+        {
+            try
+            {
+                using var timer = new PeriodicTimer(period);
+                var values = new List<Item>();
+                var sample = 0UL;
+
+                while (sample < total && await timer.WaitForNextTickAsync(trace.Cts.Token))
+                {
+                    // Nobody to tell
+                    if (!_kernel.State.IsReadable && !_kernel.Spool.Active) continue;
+
+                    await _kernel.RefreshAsync(variables);
+                    values.AddRange(variables.Select(x => x.Value.ToItem()));
+                    sample++;
+                    if (sample % (ulong)size != 0 && sample != total) continue;
+
+                    var message = new SecsMessage(6, 1, false)
+                    {
+                        SecsItem = L(id.ToItem(), sample <= uint.MaxValue ? U4((uint)sample) : U8(sample), A(DateTime.Now.ToSecsTime()), L(values.ToArray()))
+                    };
+                    values.Clear();
+                    try
+                    {
+                        await _kernel.SendOrSpoolAsync(message);
+                    }
+                    catch (SecsGemException) { } // Already reported, the next sample may work again
+                }
+
+                if (_traces.TryRemove(new(id, trace))) _kernel.SaveSettings("traces");
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                await _kernel.Emit(new SecsGemErrorEvent { Message = $"Trace {id} stopped", Exception = new SecsGemException("Trace stopped", ex) });
+            }
+        }
+
+        private static ulong Number(Item item) => ulong.Parse(item.ToText() ?? "", CultureInfo.InvariantCulture);
+
+        /// <summary>
+        /// hhmmss or hhmmsscc
+        /// </summary>
+        private static bool TryParsePeriod(string text, out TimeSpan period)
+        {
+            period = default;
+            if (text?.Length is not (6 or 8) || !text.All(char.IsAsciiDigit)) return false;
+
+            var parts = text.Chunk(2).Select(x => int.Parse(x, CultureInfo.InvariantCulture)).ToArray();
+            period = new TimeSpan(0, parts[0], parts[1], parts[2], parts.Length == 4 ? parts[3] * 10 : 0);
+            return period > TimeSpan.Zero;
+        }
+    }
+}

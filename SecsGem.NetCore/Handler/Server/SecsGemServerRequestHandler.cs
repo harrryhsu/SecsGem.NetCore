@@ -25,7 +25,7 @@ namespace SecsGem.NetCore.Handler.Server
 
                     if (handler.FunctionType == SecsGemFunctionType.Operation)
                     {
-                        await context.Kernel.Emit(new SecsGemDataChangeEvent());
+                        context.Kernel.SaveSettings();
                     }
 
                     if (!context.HasReplied)
@@ -59,7 +59,7 @@ namespace SecsGem.NetCore.Handler.Server
 
                 if (!context.HasReplied)
                 {
-                    await context.Error(HsmsErrorCode.UnrecognizedFunction);
+                    await context.Error(_handlers.Any(x => x.Stream == context.Message.S) ? HsmsErrorCode.UnrecognizedFunction : HsmsErrorCode.UnrecognizedStream);
                 }
             }
         }

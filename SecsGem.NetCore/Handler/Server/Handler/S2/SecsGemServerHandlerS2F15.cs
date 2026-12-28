@@ -25,7 +25,7 @@ namespace SecsGem.NetCore.Handler.Server
                     return;
                 }
 
-                if (!ItemHelper.TryConvert(item[1].ToValue(), ec.Value ?? ec.Default ?? ec.Min ?? ec.Max, out var value) || !ItemHelper.IsInRange(value, ec.Min, ec.Max))
+                if (!ec.TryConvert(item[1].ToValue(), out var value))
                 {
                     await Context.ReplyAsync(B((byte)SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
                     return;

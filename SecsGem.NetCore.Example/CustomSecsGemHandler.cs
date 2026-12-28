@@ -1,5 +1,4 @@
-﻿using Secs4Net;
-using SecsGem.NetCore.Enum;
+﻿using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Event.Common;
 using SecsGem.NetCore.Event.Server;
 using SecsGem.NetCore.Feature.Server;
@@ -32,10 +31,6 @@ namespace SecsGem.NetCore.Example
             _kernel.Feature.Commands.Add(new Command { Name = "STOP", Description = "Stop Production", });
         }
 
-        public async Task Stop(SecsGemStopEvent evt)
-        {
-        }
-
         public async Task CommandExecute(SecsGemCommandExecuteEvent evt)
         {
             switch (evt.Cmd.Name)
@@ -56,14 +51,6 @@ namespace SecsGem.NetCore.Example
         public async Task Error(SecsGemErrorEvent evt)
         {
             Console.WriteLine($"SecsGem Error: {evt.Message} {evt.Exception}");
-        }
-
-        public async Task GetDataVariable(SecsGemGetDataVariableEvent evt)
-        {
-        }
-
-        public async Task GetEquipmentConstant(SecsGemGetEquipmentConstantEvent evt)
-        {
         }
 
         public async Task GetStatusVariable(SecsGemGetStatusVariableEvent evt)
@@ -102,32 +89,6 @@ namespace SecsGem.NetCore.Example
         {
             _equipment.Display = evt.Texts.FirstOrDefault();
             evt.Return = SECS_RESPONSE.ACKC10.Accepted;
-        }
-
-        public async Task SetTime(SecsGemSetTimeEvent evt)
-        {
-        }
-
-        public async Task StateChange(SecsGemServerStateChangeEvent evt)
-        {
-        }
-
-        public async Task DataChange(SecsGemDataChangeEvent evt)
-        {
-        }
-
-        public async Task OrphanMessage(SecsGemServerOrphanMessageEvent evt)
-        {
-            var message = evt.Context.Message;
-            if (message.S == 11 && message.F == 1)
-            {
-                await evt.Context.ReplyAsync(Item.B(1));
-            }
-        }
-
-        public async Task Message(SecsGemMessageEvent evt)
-        {
-            Console.WriteLine($"Received message {evt.Message}");
         }
     }
 }

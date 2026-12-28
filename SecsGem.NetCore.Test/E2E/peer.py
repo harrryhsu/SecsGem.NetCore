@@ -62,6 +62,14 @@ class Host(Peer):
             "event", d["ceid"].get(), d["rptid"].get(), {x["dvid"]: x["value"] for x in d["values"]})
         events.alarm_received += lambda d: self.record("alarm", d["alid"].get(), d["code"].get(), d["text"].get())
         events.terminal_received += lambda d: self.record("terminal", d["terminal"].get(), d["text"].get())
+        self.handler.register_stream_function(6, 1, self._on_trace)
+        for function in (3, 5):
+            self.handler.register_stream_function(9, function, lambda _, message: self.record("error", message.header.function))
+
+    def _on_trace(self, handler, message):
+        """The package knows the message but has no handler for it."""
+        data = self.handler.settings.streams_functions.decode(message)
+        self.record("trace", data.TRID.get(), data.SMPLN.get(), data.SV.get())
 
     def subscribe(self, ceid, dvs, report_id):
         """Define a report, link it and enable the event the way the package does it for its users."""

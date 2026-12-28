@@ -21,12 +21,19 @@ Requires .NET 8.
 - Client functions take and return `SecsId`, e.g. `new SecsId[] { 1, 2 }` instead of `new uint[] { 1, 2 }`
 - Status variables, data variables and equipment constants share one id space, adding an id that is already used throws. Alarms, collection events and reports have to be unique in their own list. Ids can not be changed after creation
 - `CollectionReport.DataVariables` is now `Variables`, a report can also contain status variables and equipment constants
-- `StartAsync` throws if the `Init` handler throws, before the error was only logged. `Init` runs on every start, so clear the lists in it if you start the same server again
+- `StartAsync` throws if the `Init` handler throws, before the error was only logged.
 - `S5F1AlarmReportSend(id, false)` clears an alarm, see `Alarm.Active`. S5F5 reports if an alarm is set and not if it is enabled, `S5F5ListAlarmsRequest` sends S5F7 for that
 - S7F1 only grants the upload, the process program exists after S7F3
 - Text is sent as UTF-8, set `SecsGemOption.TextEncoding` if the other side uses something else
 - `Function.Select` and `Function.Deselect` are removed, select is automatic and secs4net does not support deselect
 - `TcpBufferSize` is now the socket receive buffer and defaults to 65536, remove an explicit 4096 since it makes large messages very slow on Linux
+- `ISecsGemServerEventHandler` only has what the equipment has to know or decide, and every method is optional. `DataChange` is gone since the library keeps the settings, use `SecsGemServer.OnEvent` for `Message`, `OrphanMessage` and the connection steps of `StateChange`
+- `GetDataVariable` and the other Get events are not triggered if there is nothing to ask for, or for ids the equipment does not have
+- The variables and events GEM requires are added with ids from 900001, see [Standard variables and events](#standard-variables-and-events)
+- `GoOnlineLocal` and `GoOnlineRemote` also work while offline, they ask the host with S1F1 first. `GoOffline` is new
+- `S5F1AlarmReportSend` also sends the collection event of the alarm if the host enabled it
+- A command or process program is refused if its event handler throws, before it was acknowledged
+- An unknown stream is answered with S9F3 instead of S9F5
 - Messages with a device id other than `SecsGemOption.DeviceId` (default 0) are rejected with S9F1
 
 Only the below feature is supported and not all function of the below feature is implemented.
@@ -39,6 +46,11 @@ Only the below feature is supported and not all function of the below feature is
     EquipmentConstants
     StatusVariables
     ProcessPrograms
+    Control states, operator and host
+    Spooling
+    Trace data
+
+Not supported: limits monitoring, S9F11, process program transfer started by the equipment, enhanced process programs.
 
 ## SecsGemServer Usage
 
@@ -48,6 +60,8 @@ The library was designed to be used with Asp.NetCore Web Application.
     builder.Services.AddSecsGem(option =>
     {
         option.Target = new IPEndPoint(IPAddress.Any, 5000);
+        // GEM requires to keep what the host configured, without a file it is lost on restart
+        option.StoragePath = "secsgem.db";
     });
     var app = builder.Build();
     app.UseSecsGem<CustomSecsGemHandler>();
@@ -63,7 +77,7 @@ However it is also possible to access it by directly creating an instance, you w
 
 The UseSecsGem expect to find a service that implemented ISecsGemServerEventHandler from service provider, and create a new scope for each event.
 
-The event handler will define all interation the equipment needed to operate SecsGem protocol.
+The event handler will define all interation the equipment needed to operate SecsGem protocol. Every method is optional, implement what applies to the equipment.
 
     public class CustomSecsGemHandler : ISecsGemServerEventHandler
     {
@@ -102,7 +116,7 @@ The event handler will define all interation the equipment needed to operate Sec
 
         /// <summary>
         /// Request to populate Status Variables in evt.Params
-        /// Triggered by S1F3, or by S6F15 and SendCollectionEvent if a report contains them
+        /// Triggered by S1F3, traces and reports that contain them
         /// </summary>
         /// <param name="evt"></param>
         public async Task GetStatusVariable(SecsGemGetStatusVariableEvent evt)
@@ -111,7 +125,7 @@ The event handler will define all interation the equipment needed to operate Sec
 
         /// <summary>
         /// Request to populate Data Variables in evt.Params
-        /// Triggered by S6F15 or equipment initiated a SendCollectionEvent
+        /// Triggered by reports that contain them
         /// </summary>
         /// <param name="evt"></param>
         public async Task GetDataVariable(SecsGemGetDataVariableEvent evt)
@@ -120,7 +134,7 @@ The event handler will define all interation the equipment needed to operate Sec
 
         /// <summary>
         /// Request to populate Equipment Constants in evt.Params
-        /// Triggered by S2F13, or by S6F15 and SendCollectionEvent if a report contains them
+        /// Triggered by S2F13 and reports that contain them
         /// </summary>
         /// <param name="evt"></param>
         public async Task GetEquipmentConstant(SecsGemGetEquipmentConstantEvent evt)
@@ -128,7 +142,7 @@ The event handler will define all interation the equipment needed to operate Sec
         }
 
         /// <summary>
-        /// Request to update Equipment Constants, Triggered by S2F15
+        /// Apply the new values in evt.Params, Triggered by S2F15 and on start with the values kept from the last run
         /// </summary>
         /// <param name="evt"></param>
         public async Task SetEquipmentConstant(SecsGemSetEquipmentConstantEvent evt)
@@ -136,7 +150,7 @@ The event handler will define all interation the equipment needed to operate Sec
         }
 
         /// <summary>
-        /// Command execute, Triggered by S2F41
+        /// Command execute, Triggered by S2F41 and S2F49
         /// </summary>
         /// <param name="evt"></param>
         public async Task CommandExecute(SecsGemCommandExecuteEvent evt)
@@ -156,20 +170,12 @@ The event handler will define all interation the equipment needed to operate Sec
         }
 
         /// <summary>
-        /// Triggered whenever there is a change in the kernel state,
+        /// Triggered when the host connects, disconnects, or the equipment goes online or offline,
         /// set evt.Accept to false will cancel the transition,
         /// if evt.Force is true, the evt.Accept has no effect, the message become notification only
         /// </summary>
         /// <param name="evt"></param>
         public async Task StateChange(SecsGemServerStateChangeEvent evt)
-        {
-        }
-
-        /// <summary>
-        /// Notification for any unhandled message
-        /// </summary>
-        /// <param name="evt"></param>
-        public async Task OrphanMessage(SecsGemServerOrphanMessageEvent evt)
         {
         }
 
@@ -191,22 +197,40 @@ The event handler will define all interation the equipment needed to operate Sec
         }
 
         /// <summary>
-        /// Triggered whenever there is a data change,
-        /// this event is used to notify for saving the data
+        /// The host sent or deleted a process program, set evt.Return to refuse it, Triggered by S7F3 and S7F17
         /// </summary>
         /// <param name="evt"></param>
-        public async Task DataChange(SecsGemDataChangeEvent evt)
-        {
-        }
-
-        /// <summary>
-        /// Triggered when a message is received
-        /// </summary>
-        /// <param name="evt"></param>
-        public async Task Message(SecsGemMessageEvent evt)
+        public async Task ProcessProgram(SecsGemProcessProgramEvent evt)
         {
         }
     }
+
+### Standard variables and events
+
+GEM requires some variables and collection events, the library adds them after `Init` and keeps their values, the equipment is never asked for them. See `GemVariable` and `GemEvent` for the list. Their ids start at `SecsGemOption.StandardIdStart` (900000), e.g. `ControlState` is 900002. To use your own id define it yourself, set `StandardIdStart = null` to not have the others:
+
+    _kernel.Feature.StatusVariables.Add(new StatusVariable { Id = 5, Name = "ControlState", Standard = GemVariable.ControlState });
+
+What the library can not know has to be reported by the equipment:
+
+    // Idle, executing and so on, the numbers are up to you
+    _kernel.Function.SetProcessState(4);
+
+    // The operator did something on the screen
+    _kernel.Function.SetEquipmentConstant(3, 50);
+    _kernel.Function.ProcessProgramChanged("RECIPE1", ProcessProgramChange.Edited);
+    _kernel.Function.MessageRecognized();
+    await _kernel.Function.GoOnlineRemote();
+    await _kernel.Function.GoOnlineLocal();
+    await _kernel.Function.GoOffline();
+
+### Storage
+
+With `SecsGemOption.StoragePath` reports, links, enabled events and alarms, equipment constants, spool settings, traces and spooled messages are kept in a SQLite file. They are restored after `Init` and win over what `Init` set, delete the file to start over. Only the parts that were changed are stored. Process programs are not stored, save them in `ProcessProgram` and add them in `Init`.
+
+### Spooling
+
+If the host turned it on with S2F43, `S5F1`, `S5F9`, `S6F1` and `S6F11` are kept while the connection is lost instead of throwing, until the host asks for them with S6F23. `SpoolMax` and `SpoolOverwrite` set the limit.
 
 SecsGem.Function provides active methods that you can use to send event to host, the method will throw if there is a tcp error or invalid state.
 
@@ -247,16 +271,16 @@ All function's spec and naming are from [Hume software](http://www.hume.com/secs
     public Task Separate();
 
     /// <summary>
-    /// Transition the local state machine to online remote
+    /// The operator selects remote or local control, goes online if the host answers S1F1
     /// </summary>
-    /// <returns>If state transition succeeded</returns>
-    public async Task<bool> GoOnlineRemote();
+    /// <returns>If the equipment is in that state</returns>
+    public Task<bool> GoOnlineRemote();
+    public Task<bool> GoOnlineLocal();
 
     /// <summary>
-    /// Transition the local state machine to online local
+    /// The operator takes the equipment offline, the host can not bring it online again
     /// </summary>
-    /// <returns>If state transition succeeded</returns>
-    public async Task<bool> GoOnlineLocal();
+    public Task<bool> GoOffline();
 
     /// <summary>
     /// Send user provided message to host
@@ -305,16 +329,15 @@ Client interface is developed for testing purpose, but the actual usage is also 
 
 ## Message handler override
 
-Message that is not handled by the default handler included in the package can be handled by the OrphanMessage event
+Message that is not handled by the default handler included in the package can be handled with `SecsGemServer.OnEvent`
 
-    public async Task OrphanMessage(SecsGemServerOrphanMessageEvent evt)
+    _kernel.OnEvent += async (sender, e) =>
     {
-        var message = evt.Context.Message;
-        if (message.S == 11 && message.F == 1)
+        if (e is SecsGemServerOrphanMessageEvent evt && evt.Context.Message.S == 11 && evt.Context.Message.F == 1)
         {
             await evt.Context.ReplyAsync(Item.B(1));
         }
-    }
+    };
 
 Or an additional handler can be registered to the kernel
 

@@ -1,6 +1,7 @@
 using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Enum;
+using SecsGem.NetCore.Event.Server;
 using SecsGem.NetCore.Handler.Common;
 using static Secs4Net.Item;
 
@@ -12,27 +13,21 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            if (Context.Message.SecsItem.Count == 0)
-            {
-                Context.Kernel.Feature.ProcessPrograms.Clear();
-            }
-            else
-            {
-                var pps = Context.Message.SecsItem.Items.Select(x => Context.Kernel.Feature.ProcessPrograms.FirstOrDefault(y => y.Id == x.ToText()));
+            var all = Context.Kernel.Feature.ProcessPrograms;
+            var remove = Context.Message.SecsItem.Count == 0
+                ? all.ToList()
+                : Context.Message.SecsItem.Items.Select(x => all.FirstOrDefault(y => y.Id == x.ToText())).ToList();
+            var result = remove.Contains(null) ? SECS_RESPONSE.ACKC7.PPIDNotFound : SECS_RESPONSE.ACKC7.Accept;
 
-                if (pps.Any(x => x == null))
-                {
-                    await Context.ReplyAsync(B((byte)SECS_RESPONSE.ACKC7.PPIDNotFound));
-                    return;
-                }
-
-                foreach (var pp in pps)
-                {
-                    Context.Kernel.Feature.ProcessPrograms.Remove(pp);
-                }
+            foreach (var pp in remove)
+            {
+                if (result != SECS_RESPONSE.ACKC7.Accept) break;
+                var evt = await Context.Kernel.Emit(new SecsGemProcessProgramEvent { ProcessProgram = pp, Deleted = true });
+                result = evt.Failed ? SECS_RESPONSE.ACKC7.PermissionNotGranted : evt.Return;
+                if (result == SECS_RESPONSE.ACKC7.Accept) all.Remove(pp);
             }
 
-            await Context.ReplyAsync(B((byte)SECS_RESPONSE.ACKC7.Accept));
+            await Context.ReplyAsync(B((byte)result));
         }
     }
 }

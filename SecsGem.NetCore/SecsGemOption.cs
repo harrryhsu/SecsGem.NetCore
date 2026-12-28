@@ -1,4 +1,5 @@
-﻿using System.Net;
+﻿using SecsGem.NetCore.State.Server;
+using System.Net;
 using System.Text;
 
 namespace SecsGem.NetCore
@@ -61,6 +62,38 @@ namespace SecsGem.NetCore
         /// Link Test Interval
         /// </summary>
         public int TLinkTest { get; set; } = 5000;
+
+        /// <summary>
+        /// Server only, SQLite file for what the host configured (reports, enabled events and alarms, constants, spooling, traces)
+        /// and spooled messages. GEM requires to keep them, without a path they are lost when the process stops.
+        /// </summary>
+        public string StoragePath { get; set; }
+
+        /// <summary>
+        /// Server only, first id of the variables and events GEM requires, see GemVariable and GemEvent. Null to not add them.
+        /// </summary>
+        public uint? StandardIdStart { get; set; } = 900000;
+
+        /// <summary>
+        /// Server only, control state after communication is established: ControlEquipmentOffLine, ControlOffLine to wait for the host,
+        /// ControlOnlineLocal or ControlOnlineRemote to go online right away
+        /// </summary>
+        public GemServerStateModel InitialControlState { get; set; } = GemServerStateModel.ControlOffLine;
+
+        /// <summary>
+        /// Server only, messages kept while the host is away if it asked for spooling, 0 to not support it
+        /// </summary>
+        public int SpoolMax { get; set; } = 10000;
+
+        /// <summary>
+        /// Server only, drop the oldest message instead of the new one once SpoolMax is reached
+        /// </summary>
+        public bool SpoolOverwrite { get; set; } = false;
+
+        /// <summary>
+        /// Server only, time for the host to send a process program after it was granted, S9F13 is sent after that
+        /// </summary>
+        public int ConversationTimeout { get; set; } = 45000;
 
         internal void DebugLog(string message)
         {

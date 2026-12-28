@@ -16,9 +16,14 @@ namespace SecsGem.NetCore.Handler.Server
             {
                 res = 2; // Already online
             }
+            else if (!Context.Kernel.State.IsExact(GemServerStateModel.ControlOffLine))
+            {
+                res = 1; // The operator took it offline
+            }
             else
             {
-                res = (byte)(await Context.Kernel.State.TriggerAsync(GemServerStateTrigger.GoOnline, false) ? 0 : 1);
+                var trigger = Context.Kernel.State.OnlineLocal ? GemServerStateTrigger.GoOnlineLocal : GemServerStateTrigger.GoOnline;
+                res = (byte)(await Context.Kernel.State.TriggerAsync(trigger, false) ? 0 : 1);
             }
 
             await Context.ReplyAsync(B(res));

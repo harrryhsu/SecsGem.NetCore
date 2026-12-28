@@ -14,6 +14,8 @@
 
         GoOffline,
 
+        GoEquipmentOffline,
+
         GoOnlineLocal,
 
         GoOnlineRemote,

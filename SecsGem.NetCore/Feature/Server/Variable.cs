@@ -1,3 +1,5 @@
+using SecsGem.NetCore.Enum;
+
 namespace SecsGem.NetCore.Feature.Server
 {
     /// <summary>
@@ -13,5 +15,10 @@ namespace SecsGem.NetCore.Feature.Server
         /// S2F15 converts to the type of the current value of an equipment constant.
         /// </summary>
         public object Value { get; set; }
+
+        /// <summary>
+        /// Set to use an own id for a standard variable of GEM, the library adds the missing ones
+        /// </summary>
+        public GemVariable? Standard { get; init; }
     }
 }

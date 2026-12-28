@@ -14,6 +14,8 @@ builder.Services.AddSingleton<CustomSecsGemHandler>();
 builder.Services.AddSecsGem(option =>
 {
     option.Target = new IPEndPoint(IPAddress.Loopback, 5000);
+    // Keeps what the host configured
+    option.StoragePath = Path.Combine(AppContext.BaseDirectory, "secsgem.db");
 });
 builder.WebHost.ConfigureKestrel(serverOptions =>
 {

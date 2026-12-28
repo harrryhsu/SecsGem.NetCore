@@ -21,6 +21,16 @@
         /// </summary>
         public byte Code { get; set; }
 
+        /// <summary>
+        /// Collection event sent when the alarm is set, the standard AlarmSet event if empty
+        /// </summary>
+        public SecsId SetEventId { get; init; }
+
+        /// <summary>
+        /// Collection event sent when the alarm is cleared, the standard AlarmClear event if empty
+        /// </summary>
+        public SecsId ClearEventId { get; init; }
+
         internal byte Alcd => (byte)((Active ? 0x80 : 0) | (Code & 0x7F));
     }
 }

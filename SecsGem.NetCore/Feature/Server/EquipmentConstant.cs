@@ -1,4 +1,6 @@
-﻿namespace SecsGem.NetCore.Feature.Server
+﻿using SecsGem.NetCore.Helper;
+
+namespace SecsGem.NetCore.Feature.Server
 {
     public class EquipmentConstant : Variable
     {
@@ -17,5 +19,11 @@
         public object Default { get; set; }
 
         public string Unit { get; set; }
+
+        /// <returns>False if the value does not fit the type or the limits</returns>
+        internal bool TryConvert(object value, out object result)
+        {
+            return ItemHelper.TryConvert(value, Value ?? Default ?? Min ?? Max, out result) && ItemHelper.IsInRange(result, Min, Max);
+        }
     }
 }

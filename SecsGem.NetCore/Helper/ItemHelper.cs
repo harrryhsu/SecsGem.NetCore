@@ -1,4 +1,5 @@
 using Secs4Net;
+using System.Buffers;
 using System.Globalization;
 
 namespace SecsGem.NetCore.Helper
@@ -30,6 +31,7 @@ namespace SecsGem.NetCore.Helper
             {
                 null => Item.L(),
                 Item x => x,
+                SecsId x => x.ToItem(),
                 string x => Item.A(x),
                 bool x => Item.Boolean(x),
                 byte x => Item.U1(x),
@@ -158,6 +160,19 @@ namespace SecsGem.NetCore.Helper
             var text = item.GetString();
             if (text.Contains('\uFFFD')) throw new NotSupportedException("Body is not valid in SecsGemOption.TextEncoding");
             return Item.ASCIIEncoding.GetBytes(text);
+        }
+
+        public static byte[] Encode(this Item item)
+        {
+            var buffer = new ArrayBufferWriter<byte>();
+            item.EncodeTo(buffer);
+            return buffer.WrittenSpan.ToArray();
+        }
+
+        public static Item Decode(byte[] bytes)
+        {
+            var buffer = new ReadOnlySequence<byte>(bytes);
+            return Item.DecodeFromFullBuffer(ref buffer);
         }
 
         /// <summary>

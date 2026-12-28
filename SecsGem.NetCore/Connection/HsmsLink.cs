@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
 using Secs4Net;
 using SecsGem.NetCore.Error;
+using System.Collections.Concurrent;
 
 namespace SecsGem.NetCore.Connection
 {
@@ -38,6 +39,13 @@ namespace SecsGem.NetCore.Connection
 
         private readonly TaskCompletionSource _selected = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        /// <summary>
+        /// System bytes of the messages waiting for a reply
+        /// </summary>
+        private readonly ConcurrentDictionary<SecsMessage, int> _pending = new(ReferenceEqualityComparer.Instance);
+
+        private readonly bool _active;
+
         private int _disposed;
 
         /// <summary>
@@ -57,6 +65,7 @@ namespace SecsGem.NetCore.Connection
         )
         {
             _option = option;
+            _active = active;
 
             // Process wide in secs4net, its default is 7 bit ASCII which turns "°C" into "?C"
             Item.ASCIIEncoding = option.TextEncoding;
@@ -180,7 +189,8 @@ namespace SecsGem.NetCore.Connection
             }
             catch (SecsException ex) when (ex.SecsMessage == message)
             {
-                // Already reported through the logger
+                // Already reported through the logger, only the equipment sends stream 9
+                if (!_active && _pending.TryGetValue(message, out var id)) await ReportTimeout(message, id);
                 throw new SecsGemConnectionException(ex.Message, ex) { Code = "reply_timeout" };
             }
             catch (SecsException ex)
@@ -194,12 +204,43 @@ namespace SecsGem.NetCore.Connection
             }
             finally
             {
+                _pending.TryRemove(message, out _);
                 // secs4net completes replies on its receive loop, get off it before running user code
                 await Task.Yield();
             }
 
             await _onError(error);
             throw error;
+        }
+
+        private async Task ReportTimeout(SecsMessage message, int id)
+        {
+            try
+            {
+                await _session.SendAsync(new SecsMessage(9, 9, false) { SecsItem = Item.B(GetHeader(message, id)) }, _cts.Token);
+            }
+            catch (Exception ex)
+            {
+                _option.DebugLog($"S9F9 not sent: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Header of a message as stream 9 wants it
+        /// </summary>
+        public byte[] GetHeader(SecsMessage message, int id)
+        {
+            var header = new MessageHeader
+            {
+                DeviceId = DeviceId,
+                ReplyExpected = message.ReplyExpected,
+                S = message.S,
+                F = message.F,
+                MessageType = MessageType.DataMessage,
+                Id = id
+            };
+            ReadOnlySpan<byte> bytes = header;
+            return bytes.ToArray();
         }
 
         /// <summary>
@@ -228,7 +269,11 @@ namespace SecsGem.NetCore.Connection
 
         void ISecsGemLogger.MessageIn(SecsMessage msg, int id) => _option.DebugLog($"RECV [{id:X8}] {msg}");
 
-        void ISecsGemLogger.MessageOut(SecsMessage msg, int id) => _option.DebugLog($"SEND [{id:X8}] {msg}");
+        void ISecsGemLogger.MessageOut(SecsMessage msg, int id)
+        {
+            if (msg.ReplyExpected) _pending[msg] = id;
+            _option.DebugLog($"SEND [{id:X8}] {msg}");
+        }
 
         void ISecsGemLogger.Debug(string msg) => _option.DebugLog(msg);
 

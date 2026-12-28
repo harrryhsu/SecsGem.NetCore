@@ -1,5 +1,6 @@
 ﻿using Secs4Net;
 using SecsGem.NetCore.Connection;
+using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Event.Common;
 using SecsGem.NetCore.Event.Server;
@@ -7,8 +8,10 @@ using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Function;
 using SecsGem.NetCore.Handler.Common;
 using SecsGem.NetCore.Handler.Server;
+using SecsGem.NetCore.Helper;
 using SecsGem.NetCore.Mutex;
 using SecsGem.NetCore.State.Server;
+using SecsGem.NetCore.Storage;
 
 namespace SecsGem.NetCore
 {
@@ -30,6 +33,14 @@ namespace SecsGem.NetCore
 
         private readonly AsyncExecutionLock _lock = new();
 
+        internal SpoolQueue Spool { get; }
+
+        internal TraceRunner Traces { get; }
+
+        private SqliteStorage _storage;
+
+        private ServerSettings _settings;
+
         private HsmsLink _link;
 
         private int _disposed;
@@ -41,7 +52,9 @@ namespace SecsGem.NetCore
             _option = option;
             Function = new(this);
             Feature = new();
-            State = new(this);
+            State = new(this) { OnlineLocal = option.InitialControlState == GemServerStateModel.ControlOnlineLocal };
+            Spool = new(this);
+            Traces = new(this);
         }
 
         private async Task OnMessage(HsmsLink link, PrimaryMessageWrapper message)
@@ -162,6 +175,7 @@ namespace SecsGem.NetCore
             }
             catch (Exception ex)
             {
+                e.Failed = true;
                 if (e.Event == SecsGemEventType.Error)
                 {
                     throw;
@@ -197,6 +211,143 @@ namespace SecsGem.NetCore
             return SendAsync(new SecsMessage(s, f) { SecsItem = item }, ct);
         }
 
+        /// <summary>
+        /// Send a message the equipment does not need the answer of, or keep it for later if the host wants that
+        /// </summary>
+        /// <param name="force">Send it while offline too</param>
+        internal async Task SendOrSpoolAsync(SecsMessage message, bool force = false, CancellationToken ct = default)
+        {
+            if (Spool.TryAdd(message)) return;
+            var online = State.IsReadable;
+            if (!online && !force) throw new SecsGemInvalidOperationException();
+
+            try
+            {
+                await SendAsync(message, ct);
+            }
+            catch (SecsGemConnectionException ex) when (online && ex.Code is "not_connected" or "disposed")
+            {
+                // The connection broke before the state changed
+                if (!_cts.IsCancellationRequested) Spool.Activate();
+                if (!Spool.TryAdd(message)) throw;
+            }
+        }
+
+        /// <summary>
+        /// Set the values, the equipment is only asked for the ones it owns
+        /// </summary>
+        internal async Task RefreshAsync(IEnumerable<Variable> variables)
+        {
+            var all = variables.Distinct().ToList();
+            foreach (var x in all.OfType<StatusVariable>().Where(x => x.Standard != null)) x.Value = GetStandard(x.Standard.Value);
+
+            var own = all.Where(x => x.Standard == null).ToList();
+            var sv = own.OfType<StatusVariable>().ToList();
+            var dv = own.OfType<DataVariable>().ToList();
+            var ec = own.OfType<EquipmentConstant>().ToList();
+            if (sv.Count > 0) await Emit(new SecsGemGetStatusVariableEvent { Params = sv });
+            if (dv.Count > 0) await Emit(new SecsGemGetDataVariableEvent { Params = dv });
+            if (ec.Count > 0) await Emit(new SecsGemGetEquipmentConstantEvent { Params = ec });
+        }
+
+        private object GetStandard(GemVariable variable)
+        {
+            static Item Ids(IEnumerable<SecsId> ids) => Item.L(ids.Select(x => x.ToItem()).ToArray());
+
+            return variable switch
+            {
+                GemVariable.Clock => DateTime.Now.ToSecsTime(),
+                GemVariable.ControlState => State.Current switch
+                {
+                    GemServerStateModel.ControlOnlineRemote => (byte)5,
+                    GemServerStateModel.ControlOnlineLocal => (byte)4,
+                    GemServerStateModel.ControlEquipmentOffLine => (byte)1,
+                    _ => (byte)3
+                },
+                GemVariable.ProcessState => Feature.ProcessState,
+                GemVariable.PreviousProcessState => Feature.PreviousProcessState,
+                GemVariable.EventsEnabled => Ids(Feature.CollectionEvents.Where(x => x.Enabled).Select(x => x.Id)),
+                GemVariable.AlarmsEnabled => Ids(Feature.Alarms.Where(x => x.Enabled).Select(x => x.Id)),
+                GemVariable.AlarmsSet => Ids(Feature.Alarms.Where(x => x.Active).Select(x => x.Id)),
+                GemVariable.Model => Feature.Device.Model ?? "",
+                GemVariable.SoftwareRevision => Feature.Device.Revision ?? "",
+                GemVariable.SpoolState => (byte)(Spool.Active ? 2 : 1),
+                GemVariable.SpoolCountActual => Spool.Count,
+                GemVariable.SpoolCountTotal => Spool.Total,
+                GemVariable.SpoolStartTime => Spool.StartTime,
+                GemVariable.SpoolFullTime => Spool.FullTime,
+                _ => null
+            };
+        }
+
+        internal void SaveSettings(params string[] keys) => _settings?.Save(keys);
+
+        /// <summary>
+        /// Run once the message being handled is answered
+        /// </summary>
+        internal void AfterMessage(Func<Task> action)
+        {
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await _lock.ExecuteAsync(() => Task.CompletedTask);
+                    await action();
+                }
+                catch (Exception ex)
+                {
+                    await OnError(new SecsGemException("Error in the background", ex));
+                }
+            });
+        }
+
+        internal async Task OnStateChanged(GemServerStateModel old, GemServerStateModel current)
+        {
+            var wasOnline = old >= GemServerStateModel.ControlOnlineLocal;
+            switch (current)
+            {
+                case GemServerStateModel.Disconnected:
+                    if (wasOnline && !_cts.IsCancellationRequested) Spool.Activate();
+                    break;
+
+                case GemServerStateModel.ControlOnlineLocal:
+                    Function.Raise(GemEvent.ControlLocal);
+                    break;
+
+                case GemServerStateModel.ControlOnlineRemote:
+                    Function.Raise(GemEvent.ControlRemote);
+                    break;
+
+                case GemServerStateModel.ControlEquipmentOffLine:
+                case GemServerStateModel.ControlOffLine:
+                    if (wasOnline) Function.Raise(GemEvent.ControlOffline);
+                    if (old != GemServerStateModel.Selected) break;
+
+                    // Communication is established
+                    if (_option.InitialControlState == GemServerStateModel.ControlEquipmentOffLine) await State.TriggerAsync(GemServerStateTrigger.GoEquipmentOffline, true);
+                    else if (_option.InitialControlState > GemServerStateModel.ControlOffLine) AfterMessage(() => State.OnlineLocal ? Function.GoOnlineLocal() : Function.GoOnlineRemote());
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// S9F13 if the host does not send a process program it asked for
+        /// </summary>
+        internal async Task ExpectProcessProgram(string id, object grant)
+        {
+            try
+            {
+                await Task.Delay(_option.ConversationTimeout, _cts.Token);
+                await _lock.ExecuteAsync(async () =>
+                {
+                    if (!Feature.GrantedProcessPrograms.TryGetValue(id, out var current) || current != grant) return;
+                    Feature.GrantedProcessPrograms.Remove(id);
+                    await SendAsync(new SecsMessage(9, (byte)HsmsErrorCode.ConversationTimeout, false) { SecsItem = Item.L(Item.A("S07F03"), Item.A(id)) });
+                });
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or SecsGemException) { }
+        }
+
         internal async Task Disconnect()
         {
             if (_link != null) await _link.DisposeAsync();
@@ -211,6 +362,15 @@ namespace SecsGem.NetCore
         {
             // Not Emit, a server with half of its variables is worse than one that does not start
             if (OnEvent != null) await OnEvent.Invoke(this, new SecsGemInitEvent());
+            if (_option.StandardIdStart is uint start) Feature.AddStandard(start);
+
+            Item.ASCIIEncoding = _option.TextEncoding;
+            _storage = new(_option.StoragePath);
+            Spool.Open(_storage);
+            _settings = new(this, _storage);
+            var constants = await _settings.Restore();
+            if (constants.Count > 0 && OnEvent != null) await OnEvent.Invoke(this, new SecsGemSetEquipmentConstantEvent { Params = constants });
+
             Listen();
         }
 
@@ -230,7 +390,9 @@ namespace SecsGem.NetCore
 
             _cts.Cancel();
             await Emit(new SecsGemStopEvent());
+            Traces.Dispose();
             await Disconnect();
+            _storage?.Dispose();
         }
     }
 }

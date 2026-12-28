@@ -1,0 +1,179 @@
+using Secs4Net;
+using SecsGem.NetCore.Enum;
+using SecsGem.NetCore.Error;
+using SecsGem.NetCore.Helper;
+using static Secs4Net.Item;
+
+namespace SecsGem.NetCore.Storage
+{
+    /// <summary>
+    /// Keeps the messages the host selected with S2F43 while there is no connection, until the host asks for them with S6F23
+    /// </summary>
+    internal sealed class SpoolQueue
+    {
+        // Everything the library sends by itself except stream 1, 9 and 10, which can not be spooled or need the answer
+        private static readonly Dictionary<byte, byte[]> Known = new() { [5] = new byte[] { 1, 9 }, [6] = new byte[] { 1, 11 } };
+
+        private readonly SecsGemServer _kernel;
+
+        private readonly object _lock = new();
+
+        private Dictionary<byte, byte[]> _selected = new();
+
+        private SqliteStorage _storage;
+
+        private bool _transmitting;
+
+        public bool Active { get; private set; }
+
+        public uint Count { get; private set; }
+
+        public uint Total { get; private set; }
+
+        public string StartTime { get; private set; } = "";
+
+        public string FullTime { get; private set; } = "";
+
+        public SpoolQueue(SecsGemServer kernel)
+        {
+            _kernel = kernel;
+        }
+
+        public void Open(SqliteStorage storage)
+        {
+            _storage = storage;
+            Count = Total = (uint)storage.CountSpool();
+            Active = Count > 0;
+            StartTime = storage.GetSpoolStart() ?? "";
+        }
+
+        public Item ToItem()
+        {
+            return L(_selected.Select(x => L(U1(x.Key), L(x.Value.Select(y => U1(y)).ToArray()))).ToArray());
+        }
+
+        /// <summary>
+        /// Body of S2F43, replaces the selection
+        /// </summary>
+        public void Select(Item[] streams)
+        {
+            _selected = streams.ToDictionary(x => (byte)x[0].ToULongs().Single(), x => x[1].Items.Select(y => (byte)y.ToULongs().Single()).ToArray());
+        }
+
+        /// <returns>STRACK, 0 if the stream can be selected</returns>
+        public static byte Check(ulong stream, IEnumerable<ulong> functions)
+        {
+            if (stream == 1) return 1;
+            if (stream > 127 || !Known.TryGetValue((byte)stream, out var known)) return 2;
+            if (functions.Any(x => x % 2 == 0)) return 4;
+            return (byte)(functions.All(x => known.Any(y => y == x)) ? 0 : 3);
+        }
+
+        /// <summary>
+        /// The connection is lost while online
+        /// </summary>
+        public void Activate()
+        {
+            lock (_lock)
+            {
+                if (Active || _storage == null || _selected.Count == 0 || _kernel._option.SpoolMax <= 0) return;
+                Active = true;
+                Count = Total = 0;
+                StartTime = DateTime.Now.ToSecsTime();
+                FullTime = "";
+            }
+            _kernel.Function.Raise(GemEvent.SpoolingActivated);
+        }
+
+        /// <returns>False if the message has to be sent</returns>
+        public bool TryAdd(SecsMessage message)
+        {
+            lock (_lock)
+            {
+                if (!Active || !_selected.TryGetValue(message.S, out var functions) || (functions.Length > 0 && !functions.Contains(message.F))) return false;
+
+                Total++;
+                if (Count >= _kernel._option.SpoolMax)
+                {
+                    if (FullTime == "") FullTime = DateTime.Now.ToSecsTime();
+                    if (!_kernel._option.SpoolOverwrite) return true;
+                    Count -= (uint)_storage.RemoveSpool(_storage.PeekSpool()?.Id ?? 0);
+                }
+                _storage.AddSpool(DateTime.Now.ToSecsTime(), message.S, message.F, message.ReplyExpected, message.SecsItem?.Encode());
+                Count++;
+                return true;
+            }
+        }
+
+        /// <returns>RSDA</returns>
+        public byte Request(bool purge)
+        {
+            lock (_lock)
+            {
+                if (_transmitting) return 1;
+                if (!Active) return 2;
+
+                if (purge)
+                {
+                    _storage.ClearSpool();
+                    Deactivate();
+                }
+                else
+                {
+                    _transmitting = true;
+                    _kernel.AfterMessage(Transmit);
+                }
+                return 0;
+            }
+        }
+
+        private async Task Transmit()
+        {
+            try
+            {
+                while (_kernel.State.IsReadable)
+                {
+                    SpooledMessage message;
+                    lock (_lock)
+                    {
+                        message = _storage.PeekSpool();
+                        if (message == null)
+                        {
+                            Deactivate();
+                            return;
+                        }
+                    }
+
+                    try
+                    {
+                        await _kernel.SendAsync(new SecsMessage(message.Stream, message.Function, message.ReplyExpected)
+                        {
+                            SecsItem = message.Body == null ? null : ItemHelper.Decode(message.Body)
+                        });
+                    }
+                    catch (SecsGemTransactionException)
+                    {
+                        // The host has it but does not like it, sending it again would block the ones behind it
+                    }
+
+                    lock (_lock) Count -= (uint)_storage.RemoveSpool(message.Id);
+                }
+            }
+            catch (SecsGemException)
+            {
+                _kernel.Function.Raise(GemEvent.SpoolTransmitFailure);
+            }
+            finally
+            {
+                lock (_lock) _transmitting = false;
+            }
+        }
+
+        private void Deactivate()
+        {
+            Active = false;
+            Count = 0;
+            _kernel.Function.Raise(GemEvent.SpoolingDeactivated);
+        }
+    }
+}

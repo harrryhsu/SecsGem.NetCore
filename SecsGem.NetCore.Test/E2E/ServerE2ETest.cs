@@ -23,7 +23,7 @@ namespace SecsGem.NetCore.Test.E2E
         {
             _target = Peer.GetFreeEndPoint();
             _host = await Peer.Start("host", _target.Port);
-            _server = new(new SecsGemOption { Target = _target });
+            _server = new(new SecsGemOption { Target = _target, StandardIdStart = null });
             var output = TestContext.Out;
             _server.OnEvent += (_, evt) =>
             {
@@ -137,6 +137,65 @@ namespace SecsGem.NetCore.Test.E2E
             await _host.Call("subscribe", 100, new object[] { 300, 20, "LOT" }, "RPT");
             await _server.Function.S6F11EventReportSend(100);
             Assert.That(await _host.Call("events"), Is.EqualTo("[[\"event\",100,\"RPT\",{\"300\":25.5,\"20\":50,\"LOT\":\"LOT-1\"}]]"));
+        }
+
+        [Test]
+        public async Task Trace()
+        {
+            await GoOnline();
+            Assert.That(await _host.Send(2, 23, "{\"TRID\":\"T1\",\"DSPER\":\"00000010\",\"TOTSMP\":4,\"REPGSZ\":2,\"SVID\":[300,70000]}"), Is.EqualTo("[\"S2F24\",0]"));
+            var events = "";
+            for (var i = 0; i < 20 && !events.Contains("\"T1\",4"); i++) events += await _host.Events();
+            Assert.That(events, Does.Contain("[\"trace\",\"T1\",2,[25.5,3,25.5,3]]").And.Contain("[\"trace\",\"T1\",4,[25.5,3,25.5,3]]"));
+
+            Assert.That(await _host.Send(2, 23, "{\"TRID\":1,\"DSPER\":\"000001\",\"TOTSMP\":1,\"REPGSZ\":1,\"SVID\":[999]}"), Is.EqualTo("[\"S2F24\",4]"));
+        }
+
+        [Test]
+        public async Task Journey_Connection_Lost_With_Spooling()
+        {
+            await GoOnline();
+            await _host.Call("subscribe", 100, new[] { "LOT" }, 1000);
+            Assert.That(await _host.Send(2, 43, "[{\"STRID\":6,\"FCNID\":[11]}]"), Is.EqualTo("[\"S2F44\",{\"RSPACK\":0,\"DATA\":[]}]"));
+            Assert.That(await _host.Send(6, 23, "0"), Is.EqualTo("[\"S6F24\",2]"));
+
+            await _host.Call("disconnect");
+            await _server.State.WaitForState(GemServerStateModel.Disconnected, 3000);
+            foreach (var lot in new[] { "A", "B", "C" })
+            {
+                _server.Feature.DataVariables[0].Value = lot;
+                await _server.Function.S6F11EventReportSend(100);
+            }
+
+            await _host.Call("connect");
+            await _host.Call("wait_communicating");
+            await GoOnline();
+            Assert.That(await _host.Send(6, 23, "0"), Is.EqualTo("[\"S6F24\",0]"));
+            var events = "";
+            for (var i = 0; i < 20 && !events.Contains("\"C\""); i++) events += await _host.Events();
+            Assert.That(events.Replace("][", ","), Is.EqualTo("[" + string.Join(",", "ABC".Select(x => $"[\"event\",100,1000,{{\"LOT\":\"{x}\"}}]")) + "]"));
+
+            // Direct again
+            await AssertInactive();
+            await _server.Function.S6F11EventReportSend(100);
+            Assert.That(await _host.Events(), Does.Contain("\"C\""));
+        }
+
+        private async Task AssertInactive()
+        {
+            for (var i = 0; i < 30 && _server.Spool.Active; i++) await Task.Delay(50);
+            Assert.That(_server.Spool.Active, Is.False);
+        }
+
+        [Test]
+        public async Task Unknown_Messages()
+        {
+            await GoOnline();
+            // secsgem does not connect the error with the message it sent, so that one times out
+            Assert.ThrowsAsync<InvalidOperationException>(() => _host.Send(2, 21, "\"X\""));
+            Assert.That(await _host.Events(), Is.EqualTo("[[\"error\",5]]"));
+            Assert.ThrowsAsync<InvalidOperationException>(() => _host.Send(14, 1, "{\"OBJSPEC\":\"\",\"OBJTYPE\":\"\",\"OBJID\":[],\"FILTER\":[],\"ATTRID\":[]}"));
+            Assert.That(await _host.Events(), Is.EqualTo("[[\"error\",3]]"));
         }
 
         [Test]

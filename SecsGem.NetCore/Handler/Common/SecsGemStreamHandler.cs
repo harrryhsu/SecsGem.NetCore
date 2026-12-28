@@ -65,24 +65,9 @@ namespace SecsGem.NetCore.Handler.Common
         {
             if (HasReplied) throw new InvalidOperationException($"Replied has already been set: {Message}");
 
-            var error = new SecsMessage(9, (byte)code, false) { SecsItem = Item.B(GetHeader()) };
+            var error = new SecsMessage(9, (byte)code, false) { SecsItem = Item.B(_link.GetHeader(Message, _primary.Id)) };
             await _link.SendAsync(error);
             HasReplied = true;
-        }
-
-        private byte[] GetHeader()
-        {
-            var header = new MessageHeader
-            {
-                DeviceId = _link.DeviceId,
-                ReplyExpected = Message.ReplyExpected,
-                S = Message.S,
-                F = Message.F,
-                MessageType = MessageType.DataMessage,
-                Id = _primary.Id
-            };
-            ReadOnlySpan<byte> bytes = header;
-            return bytes.ToArray();
         }
     }
 }

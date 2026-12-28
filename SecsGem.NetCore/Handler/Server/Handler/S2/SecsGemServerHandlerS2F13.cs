@@ -25,10 +25,7 @@ namespace SecsGem.NetCore.Handler.Server
                 ).ToList();
             }
 
-            await Context.Kernel.Emit(new SecsGemGetEquipmentConstantEvent
-            {
-                Params = items.Where(x => x != null).ToList()
-            });
+            await Context.Kernel.RefreshAsync(items.Where(x => x != null));
 
             await Context.ReplyAsync(L(
                 items.Select(x => x == null ? L() : (x.Value ?? "").ToItem()).ToArray()

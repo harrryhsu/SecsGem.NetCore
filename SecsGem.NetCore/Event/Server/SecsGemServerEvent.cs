@@ -1,96 +1,93 @@
 ﻿using SecsGem.NetCore.Event.Common;
+using SecsGem.NetCore.State.Server;
 
 namespace SecsGem.NetCore.Event.Server
 {
     public delegate Task SecsGemEventHandler(SecsGemServer sender, SecsGemEvent e);
 
+    /// <summary>
+    /// What the equipment has to know or decide, implement only what applies to it. The rest is handled by the library,
+    /// SecsGemServer.OnEvent also has the connection details, every message and the unhandled ones.
+    /// </summary>
     public interface ISecsGemServerEventHandler
     {
         /// <summary>
         /// On SecsGem server start for initializing features and equipment data
         /// </summary>
         /// <param name="evt"></param>
-        Task Init(SecsGemInitEvent evt);
+        Task Init(SecsGemInitEvent evt) => Task.CompletedTask;
 
         /// <summary>
         /// On SecsGem server stop
         /// </summary>
         /// <param name="evt"></param>
-        Task Stop(SecsGemStopEvent evt);
+        Task Stop(SecsGemStopEvent evt) => Task.CompletedTask;
 
         /// <summary>
         /// Request to populate Status Variables in evt.Params
-        /// Triggered by S1F3
+        /// Triggered by S1F3, traces and reports that contain them
         /// </summary>
         /// <param name="evt"></param>
-        Task GetStatusVariable(SecsGemGetStatusVariableEvent evt);
+        Task GetStatusVariable(SecsGemGetStatusVariableEvent evt) => Task.CompletedTask;
 
         /// <summary>
         /// Request to populate Data Variables in evt.Params
-        /// Triggered by S6F15 or equipment initiated a SendCollectionEvent
+        /// Triggered by reports that contain them
         /// </summary>
         /// <param name="evt"></param>
-        Task GetDataVariable(SecsGemGetDataVariableEvent evt);
+        Task GetDataVariable(SecsGemGetDataVariableEvent evt) => Task.CompletedTask;
 
         /// <summary>
-        /// Request to populate Equipment Constants in evt.Params, Triggered by S2F13
+        /// Request to populate Equipment Constants in evt.Params
+        /// Triggered by S2F13 and reports that contain them
         /// </summary>
         /// <param name="evt"></param>
-        Task GetEquipmentConstant(SecsGemGetEquipmentConstantEvent evt);
-
-        Task SetEquipmentConstant(SecsGemSetEquipmentConstantEvent evt);
+        Task GetEquipmentConstant(SecsGemGetEquipmentConstantEvent evt) => Task.CompletedTask;
 
         /// <summary>
-        /// Command execute, Triggered by S2F41
+        /// Apply the new values in evt.Params, Triggered by S2F15 and on start with the values kept from the last run
         /// </summary>
         /// <param name="evt"></param>
-        Task CommandExecute(SecsGemCommandExecuteEvent evt);
+        Task SetEquipmentConstant(SecsGemSetEquipmentConstantEvent evt) => Task.CompletedTask;
+
+        /// <summary>
+        /// Command execute, Triggered by S2F41 and S2F49
+        /// </summary>
+        /// <param name="evt"></param>
+        Task CommandExecute(SecsGemCommandExecuteEvent evt) => Task.CompletedTask;
 
         /// <summary>
         /// Request for displaying message on terminal
         /// Triggered by S10F3/S10F5/S10F9
         /// </summary>
         /// <param name="evt"></param>
-        Task TerminalDisplay(SecsGemTerminalDisplayEvent evt);
+        Task TerminalDisplay(SecsGemTerminalDisplayEvent evt) => Task.CompletedTask;
 
         /// <summary>
-        /// Triggered whenever there is a change in the kernel state,
+        /// Triggered when the host connects, disconnects, or the equipment goes online or offline,
         /// set evt.Accept to false will cancel the transition,
         /// if evt.Force is true, the evt.Accept has no effect, the message become notification only
         /// </summary>
         /// <param name="evt"></param>
-        Task StateChange(SecsGemServerStateChangeEvent evt);
-
-        /// <summary>
-        /// Notification for any unhandled message
-        /// </summary>
-        /// <param name="evt"></param>
-        Task OrphanMessage(SecsGemServerOrphanMessageEvent evt);
+        Task StateChange(SecsGemServerStateChangeEvent evt) => Task.CompletedTask;
 
         /// <summary>
         /// Error event for any SecsGem or HSMS exception
         /// </summary>
         /// <param name="evt"></param>
-        Task Error(SecsGemErrorEvent evt);
+        Task Error(SecsGemErrorEvent evt) => Task.CompletedTask;
 
         /// <summary>
         /// Set time request, Triggered by S2F31
         /// </summary>
         /// <param name="evt"></param>
-        Task SetTime(SecsGemSetTimeEvent evt);
+        Task SetTime(SecsGemSetTimeEvent evt) => Task.CompletedTask;
 
         /// <summary>
-        /// Triggered whenever there is a data change,
-        /// this event is used to notify for saving the data
+        /// The host sent or deleted a process program, Triggered by S7F3 and S7F17
         /// </summary>
         /// <param name="evt"></param>
-        Task DataChange(SecsGemDataChangeEvent evt);
-
-        /// <summary>
-        /// Triggered when a hsms message is received
-        /// </summary>
-        /// <param name="evt"></param>
-        Task Message(SecsGemMessageEvent evt);
+        Task ProcessProgram(SecsGemProcessProgramEvent evt) => Task.CompletedTask;
     }
 
     public class SecsGemServerEventExecuter
@@ -142,24 +139,17 @@ namespace SecsGem.NetCore.Event.Server
                     await _handler.TerminalDisplay(e as SecsGemTerminalDisplayEvent);
                     break;
 
-                case SecsGemEventType.StateChange:
+                // Below that is only the connection
+                case SecsGemEventType.StateChange when e is SecsGemServerStateChangeEvent { Trigger: not (GemServerStateTrigger.Connect or GemServerStateTrigger.Select) }:
                     await _handler.StateChange(e as SecsGemServerStateChangeEvent);
                     break;
 
-                case SecsGemEventType.OrphanMessage:
-                    await _handler.OrphanMessage(e as SecsGemServerOrphanMessageEvent);
+                case SecsGemEventType.ProcessProgram:
+                    await _handler.ProcessProgram(e as SecsGemProcessProgramEvent);
                     break;
 
                 case SecsGemEventType.Error:
                     await _handler.Error(e as SecsGemErrorEvent);
-                    break;
-
-                case SecsGemEventType.DataChange:
-                    await _handler.DataChange(e as SecsGemDataChangeEvent);
-                    break;
-
-                case SecsGemEventType.Message:
-                    await _handler.Message(e as SecsGemMessageEvent);
                     break;
             }
         }

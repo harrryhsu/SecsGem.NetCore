@@ -52,7 +52,7 @@ namespace SecsGem.NetCore.Function
         }
 
         /// <summary>
-        /// S5F1 Set alarm, message is only sent if kernel state is readable and alarm is enabled
+        /// S5F1 Set alarm, the message is sent if the alarm is enabled, then its collection event if that is enabled
         /// </summary>
         /// <exception cref="SecsGemInvalidOperationException"></exception>
         /// <exception cref="SecsGemConnectionException"></exception>
@@ -63,7 +63,7 @@ namespace SecsGem.NetCore.Function
         }
 
         /// <summary>
-        /// S5F1 Set or clear alarm, message is only sent if kernel state is readable and alarm is enabled
+        /// S5F1 Set or clear alarm, the message is sent if the alarm is enabled, then its collection event if that is enabled
         /// </summary>
         /// <exception cref="SecsGemInvalidOperationException"></exception>
         /// <exception cref="SecsGemConnectionException"></exception>
@@ -73,14 +73,23 @@ namespace SecsGem.NetCore.Function
             var alarm = _kernel.Feature.Alarms.FirstOrDefault(x => x.Id == id);
             if (alarm == null) throw new SecsGemException("Id not found");
             alarm.Active = active;
-            if (!_kernel.State.IsReadable) throw new SecsGemInvalidOperationException();
-            if (!alarm.Enabled) return;
+            CheckReportable();
 
-            await _kernel.SendAsync(5, 1, L(
-                B(alarm.Alcd),
-                alarm.Id.ToItem(),
-                A(alarm.Description)
-            ), ct);
+            if (alarm.Enabled)
+            {
+                await _kernel.SendOrSpoolAsync(new SecsMessage(5, 1)
+                {
+                    SecsItem = L(
+                        B(alarm.Alcd),
+                        alarm.Id.ToItem(),
+                        A(alarm.Description)
+                    )
+                }, ct: ct);
+            }
+
+            var eventId = active ? alarm.SetEventId : alarm.ClearEventId;
+            var ce = eventId.IsEmpty ? FindStandard(active ? GemEvent.AlarmSet : GemEvent.AlarmClear) : Find(eventId);
+            await SendEvent(ce, new() { [GemVariable.AlarmId] = alarm.Id }, ct: ct);
         }
 
         /// <summary>
@@ -111,38 +120,111 @@ namespace SecsGem.NetCore.Function
         /// <exception cref="SecsGemTransactionException"></exception>
         public async Task S6F11EventReportSend(SecsId id, CancellationToken ct = default)
         {
-            if (!_kernel.State.IsReadable) throw new SecsGemInvalidOperationException();
+            CheckReportable();
+            await SendEvent(Find(id), ct: ct);
+        }
 
-            var ce = _kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Id == id);
-            if (ce == null) throw new SecsGemException("Id not found");
-            if (!ce.Enabled) return;
+        private void CheckReportable()
+        {
+            if (!_kernel.State.IsReadable && !_kernel.Spool.Active) throw new SecsGemInvalidOperationException();
+        }
 
-            await _kernel.SendAsync(6, 11, L(
-                U4(0),
-                ce.Id.ToItem(),
-                await GetReports(ce)
-            ), ct);
+        private CollectionEvent Find(SecsId id) => _kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Id == id) ?? throw new SecsGemException("Id not found");
+
+        private CollectionEvent FindStandard(GemEvent id) => _kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Standard == id);
+
+        private async Task SendEvent(CollectionEvent ce, Dictionary<GemVariable, object> values = null, bool force = false, CancellationToken ct = default)
+        {
+            if (ce == null || !ce.Enabled) return;
+
+            await _kernel.SendOrSpoolAsync(new SecsMessage(6, 11)
+            {
+                SecsItem = L(
+                    U4(0),
+                    ce.Id.ToItem(),
+                    await GetReports(ce, values)
+                )
+            }, force, ct);
+        }
+
+        /// <summary>
+        /// Send a standard event in the background, it is not an error if there is no host
+        /// </summary>
+        internal void Raise(GemEvent id, Dictionary<GemVariable, object> values = null)
+        {
+            _kernel.AfterMessage(async () =>
+            {
+                try
+                {
+                    await SendEvent(FindStandard(id), values, id == GemEvent.ControlOffline);
+                }
+                catch (SecsGemException) { } // Already reported
+            });
         }
 
         /// <summary>
         /// Refresh the variables of the linked reports and build the report list of S6F11 and S6F16
         /// </summary>
-        internal async Task<Item> GetReports(CollectionEvent ce)
+        /// <param name="values">Values of the standard data variables that belong to this event</param>
+        internal async Task<Item> GetReports(CollectionEvent ce, Dictionary<GemVariable, object> values = null)
         {
-            var variables = ce.CollectionReports.SelectMany(x => x.Variables).Distinct().ToList();
-            var statusVariables = variables.OfType<StatusVariable>().ToList();
-            var equipmentConstants = variables.OfType<EquipmentConstant>().ToList();
+            var reports = ce.CollectionReports.ToList();
+            var variables = reports.SelectMany(x => x.Variables).ToList();
+            await _kernel.RefreshAsync(variables);
 
-            await _kernel.Emit(new SecsGemGetDataVariableEvent { Params = variables.OfType<DataVariable>().ToList() });
-            if (statusVariables.Count > 0) await _kernel.Emit(new SecsGemGetStatusVariableEvent { Params = statusVariables });
-            if (equipmentConstants.Count > 0) await _kernel.Emit(new SecsGemGetEquipmentConstantEvent { Params = equipmentConstants });
+            object GetValue(Variable x)
+            {
+                if (x.Standard != null && values != null && values.TryGetValue(x.Standard.Value, out var value)) x.Value = value;
+                else value = x.Value;
+                return value;
+            }
 
-            return L(ce.CollectionReports
+            return L(reports
                 .Select(x => L(
                     x.Id.ToItem(),
-                    L(x.Variables.Select(y => y.Value.ToItem()).ToArray())
+                    L(x.Variables.Select(y => GetValue(y).ToItem()).ToArray())
                 )).ToArray());
         }
+
+        /// <summary>
+        /// The operator changed an equipment constant, tells the host and keeps the value
+        /// </summary>
+        /// <exception cref="ArgumentException">The value does not fit the type or the limits</exception>
+        public void SetEquipmentConstant(SecsId id, object value)
+        {
+            var ec = _kernel.Feature.EquipmentConstants.FirstOrDefault(x => x.Id == id) ?? throw new SecsGemException("Id not found");
+            if (!ec.TryConvert(value, out var converted)) throw new ArgumentException($"{value} is not valid for equipment constant {id}", nameof(value));
+
+            ec.Value = converted;
+            _kernel.SaveSettings("constants");
+            Raise(GemEvent.ConstantChange, new() { [GemVariable.ConstantId] = ec.Id, [GemVariable.ConstantValue] = converted });
+        }
+
+        /// <summary>
+        /// Report what the equipment is doing, such as idle or executing. The numbers are up to the equipment.
+        /// </summary>
+        public void SetProcessState(byte state)
+        {
+            var f = _kernel.Feature;
+            if (f.ProcessState == state) return;
+
+            f.PreviousProcessState = f.ProcessState;
+            f.ProcessState = state;
+            Raise(GemEvent.ProcessStateChange, new() { [GemVariable.ProcessState] = state, [GemVariable.PreviousProcessState] = f.PreviousProcessState });
+        }
+
+        /// <summary>
+        /// The operator created, edited or deleted a process program, change Feature.ProcessPrograms first
+        /// </summary>
+        public void ProcessProgramChanged(string id, ProcessProgramChange change)
+        {
+            Raise(GemEvent.ProcessProgramChange, new() { [GemVariable.ProcessProgramName] = id, [GemVariable.ProcessProgramStatus] = (byte)change });
+        }
+
+        /// <summary>
+        /// The operator confirmed a terminal message
+        /// </summary>
+        public void MessageRecognized() => Raise(GemEvent.MessageRecognition);
 
         /// <summary>
         /// S5F9 Notify host of an equipment exception
@@ -163,10 +245,10 @@ namespace SecsGem.NetCore.Function
         /// <exception cref="SecsGemTransactionException"></exception>
         public async Task S5F9ExceptionPostNotify(string id, string type, string message, string recoveryMessage, DateTime timestamp = default, CancellationToken ct = default)
         {
-            if (!_kernel.State.IsReadable) throw new SecsGemInvalidOperationException();
+            CheckReportable();
             if (timestamp == default) timestamp = DateTime.Now;
 
-            await _kernel.SendAsync(5, 9, L(
+            await _kernel.SendOrSpoolAsync(new SecsMessage(5, 9) { SecsItem = L(
                 A(timestamp.ToSecsTime()),
                 A(id),
                 A(type),
@@ -177,7 +259,7 @@ namespace SecsGem.NetCore.Function
                         .Select(x => A(new string(x)))
                         .ToArray()
                 )
-            ), ct);
+            ) }, ct: ct);
         }
 
         /// <summary>
@@ -189,21 +271,46 @@ namespace SecsGem.NetCore.Function
         }
 
         /// <summary>
-        /// Transition the local state machine to online remote
+        /// The operator selects remote control. Goes online if the host answers S1F1, without a connection it is used the next time.
         /// </summary>
-        /// <returns>If state transition succeeded</returns>
-        public async Task<bool> GoOnlineRemote()
+        /// <returns>If the equipment is online remote</returns>
+        public Task<bool> GoOnlineRemote() => GoOnline(false, GemServerStateModel.ControlOnlineRemote, GemServerStateTrigger.GoOnlineRemote);
+
+        /// <summary>
+        /// The operator selects local control, the host can read but not operate. Goes online if the host answers S1F1,
+        /// without a connection it is used the next time.
+        /// </summary>
+        /// <returns>If the equipment is online local</returns>
+        public Task<bool> GoOnlineLocal() => GoOnline(true, GemServerStateModel.ControlOnlineLocal, GemServerStateTrigger.GoOnlineLocal);
+
+        private async Task<bool> GoOnline(bool local, GemServerStateModel target, GemServerStateTrigger trigger)
         {
-            return await _kernel.State.TriggerAsync(GemServerStateTrigger.GoOnlineRemote, false);
+            _kernel.State.OnlineLocal = local;
+            if (_kernel.State.IsExact(target)) return true;
+            if (!_kernel.State.IsMoreThan(GemServerStateModel.ControlEquipmentOffLine)) return false;
+
+            if (!_kernel.State.IsReadable)
+            {
+                try
+                {
+                    await _kernel.SendAsync(1, 1);
+                }
+                catch (SecsGemException)
+                {
+                    return false;
+                }
+            }
+            return await _kernel.State.TriggerAsync(trigger, false);
         }
 
         /// <summary>
-        /// Transition the local state machine to online local
+        /// The operator takes the equipment offline, the host can not bring it online again
         /// </summary>
-        /// <returns>If state transition succeeded</returns>
-        public async Task<bool> GoOnlineLocal()
+        /// <returns>If the equipment is offline</returns>
+        public async Task<bool> GoOffline()
         {
-            return await _kernel.State.TriggerAsync(GemServerStateTrigger.GoOnlineLocal, false);
+            return _kernel.State.IsExact(GemServerStateModel.ControlEquipmentOffLine)
+                || (_kernel.State.IsMoreThan(GemServerStateModel.ControlOffLine) && await _kernel.State.TriggerAsync(GemServerStateTrigger.GoEquipmentOffline, false));
         }
 
         /// <summary>

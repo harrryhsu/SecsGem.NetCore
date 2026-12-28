@@ -20,7 +20,7 @@ namespace SecsGem.NetCore.Test.Test
         public override async Task Setup()
         {
             _client = new(new SecsGemOption { Target = Target, ActiveConnect = true });
-            _server = new(new SecsGemOption { Target = Target });
+            _server = new(new SecsGemOption { Target = Target, StandardIdStart = null });
             await _server.StartAsync();
         }
 
@@ -113,6 +113,26 @@ namespace SecsGem.NetCore.Test.Test
 
             await Write(Primary(1, 11, 5, 0x01, 0x00));
             Assert.That((await Read())[10..13], Is.EqualTo(new byte[] { 0x02, 0x01, 0x2C }));
+        }
+
+        [Test]
+        public async Task Equipment_Reports_What_It_Did_Not_Get()
+        {
+            await Connect();
+            var send = _server.Function.Send(new Secs4Net.SecsMessage(1, 1));
+            var request = await Read();
+            var error = await Read();
+            Assert.That(error[2..4], Is.EqualTo(new byte[] { 9, 9 }));
+            // The body is the header of the message without reply
+            Assert.That(error[10..], Is.EqualTo(new byte[] { 0x21, 10 }.Concat(request[..10])));
+            Assert.ThrowsAsync<SecsGemConnectionException>(() => send);
+
+            _server._option.ConversationTimeout = 200;
+            await Write(Primary(7, 1, 5, 0x01, 0x02, 0x41, 0x01, (byte)'A', 0xB1, 0x04, 0, 0, 0, 1));
+            Assert.That((await Read())[3], Is.EqualTo(2));
+            error = await Read();
+            Assert.That(error[2..4], Is.EqualTo(new byte[] { 9, 13 }));
+            Assert.That(error[10..], Is.EqualTo(new byte[] { 0x01, 0x02, 0x41, 0x06 }.Concat("S07F03"u8.ToArray()).Concat(new byte[] { 0x41, 0x01, (byte)'A' })));
         }
 
         [Test]

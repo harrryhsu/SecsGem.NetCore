@@ -17,6 +17,11 @@ namespace SecsGem.NetCore.Event.Client
         Task CollectionEvent(SecsGemCollectionEventEvent evt);
 
         /// <summary>
+        /// Samples of a trace, Triggered by S6F1
+        /// </summary>
+        Task TraceData(SecsGemTraceDataEvent evt) => Task.CompletedTask;
+
+        /// <summary>
         /// Notification for error on the equipment
         /// </summary>
         Task NotifyException(SecsGemNotifyExceptionEvent evt);
@@ -71,6 +76,10 @@ namespace SecsGem.NetCore.Event.Client
 
                 case SecsGemEventType.CollectionEvent:
                     await _handler.CollectionEvent(e as SecsGemCollectionEventEvent);
+                    break;
+
+                case SecsGemEventType.TraceData:
+                    await _handler.TraceData(e as SecsGemTraceDataEvent);
                     break;
 
                 case SecsGemEventType.NotifyException:

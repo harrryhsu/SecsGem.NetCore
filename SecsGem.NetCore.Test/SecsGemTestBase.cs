@@ -46,6 +46,7 @@ namespace SecsGem.NetCore.Test
             _server = new(new SecsGemOption
             {
                 Debug = true,
+                StandardIdStart = null,
                 Target = target,
                 Logger = (msg) => Console.WriteLine(DateTime.Now.ToString("ss:fff") + " Server " + msg)
             });

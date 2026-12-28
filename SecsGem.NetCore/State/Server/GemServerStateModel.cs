@@ -8,6 +8,14 @@
 
         Selected,
 
+        /// <summary>
+        /// Taken offline by the operator, the host can not bring it online
+        /// </summary>
+        ControlEquipmentOffLine,
+
+        /// <summary>
+        /// Offline until the host sends S1F17 or the operator goes online
+        /// </summary>
         ControlOffLine,
 
         ControlOnlineLocal,

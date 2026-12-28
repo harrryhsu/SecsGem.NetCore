@@ -16,7 +16,7 @@ namespace SecsGem.NetCore.Handler.Server
             IEnumerable<StatusVariable> items;
             if (Context.Message.SecsItem.Count == 0)
             {
-                items = Context.Kernel.Feature.StatusVariables;
+                items = Context.Kernel.Feature.StatusVariables.ToList();
             }
             else
             {
@@ -26,10 +26,7 @@ namespace SecsGem.NetCore.Handler.Server
                 ).ToList();
             }
 
-            await Context.Kernel.Emit(new SecsGemGetStatusVariableEvent
-            {
-                Params = items
-            });
+            await Context.Kernel.RefreshAsync(items.Where(x => Context.Kernel.Feature.StatusVariables.Contains(x)));
 
             await Context.ReplyAsync(L(
                 items.Select(x => x.Value.ToItem()).ToArray()

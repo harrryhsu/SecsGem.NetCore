@@ -18,7 +18,9 @@ namespace SecsGem.NetCore.Handler.Server
             if (pp == null)
             {
                 // Exists once the body arrives with S7F3
-                Context.Kernel.Feature.GrantedProcessPrograms.Add(id);
+                var grant = new object();
+                Context.Kernel.Feature.GrantedProcessPrograms[id] = grant;
+                _ = Context.Kernel.ExpectProcessProgram(id, grant);
             }
 
             await Context.ReplyAsync(B((byte)(pp != null ? SECS_RESPONSE.PPGNT.AlreadyHave : SECS_RESPONSE.PPGNT.Ok)));

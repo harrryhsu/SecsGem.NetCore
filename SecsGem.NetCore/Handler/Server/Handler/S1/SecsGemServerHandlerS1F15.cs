@@ -11,7 +11,10 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            await Context.Kernel.State.TriggerAsync(GemServerStateTrigger.GoOffline, true);
+            if (Context.Kernel.State.IsReadable)
+            {
+                await Context.Kernel.State.TriggerAsync(GemServerStateTrigger.GoOffline, true);
+            }
             await Context.ReplyAsync(B(0x0));
         }
     }

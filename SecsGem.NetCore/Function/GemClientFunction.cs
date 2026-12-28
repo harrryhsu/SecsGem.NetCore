@@ -475,6 +475,42 @@ namespace SecsGem.NetCore.Function
             return ack;
         }
 
+        /// <summary>
+        /// S2F23 Sample status variables periodically, they arrive as SecsGemTraceDataEvent. samples = 0 stops the trace.
+        /// </summary>
+        /// <returns>0 if accepted, 1 too many variables, 2 too many traces, 3 invalid period, 4 unknown variable, 5 invalid group size</returns>
+        public async Task<byte> S2F23TraceInitializeSend(SecsId traceId, TimeSpan period, uint samples, uint groupSize, IEnumerable<SecsId> ids, CancellationToken ct = default)
+        {
+            var reply = await _kernel.SendAsync(2, 23, L(
+                traceId.ToItem(),
+                A($"{(int)period.TotalHours:00}{period:mmssff}"),
+                U4(samples),
+                U4(groupSize),
+                L(ids.Select(x => x.ToItem()).ToArray())
+            ), ct);
+            return reply.SecsItem.FirstValue<byte>();
+        }
+
+        /// <summary>
+        /// S2F43 Select the streams (5 and 6) the equipment keeps while there is no connection, every function of a stream if it has none. Empty turns it off.
+        /// </summary>
+        /// <returns>If accepted</returns>
+        public async Task<bool> S2F43ResetSpooling(Dictionary<byte, byte[]> streams, CancellationToken ct = default)
+        {
+            var reply = await _kernel.SendAsync(2, 43, L(streams.Select(x => L(U1(x.Key), L(x.Value.Select(y => U1(y)).ToArray()))).ToArray()), ct);
+            return reply.SecsItem[0].FirstValue<byte>() == 0;
+        }
+
+        /// <summary>
+        /// S6F23 Ask for the messages the equipment kept, or drop them
+        /// </summary>
+        /// <returns>0 if accepted, 1 busy, 2 there are none</returns>
+        public async Task<byte> S6F23RequestSpooledData(bool purge = false, CancellationToken ct = default)
+        {
+            var reply = await _kernel.SendAsync(6, 23, U1((byte)(purge ? 1 : 0)), ct);
+            return reply.SecsItem.FirstValue<byte>();
+        }
+
         public async Task<SECS_RESPONSE.ACKC10> S10F3TerminalDisplaySingle(byte id, string text, CancellationToken ct = default)
         {
             var reply = await _kernel.SendAsync(10, 3, L(

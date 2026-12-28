@@ -1,0 +1,560 @@
+using Secs4Net;
+using SecsGem.NetCore.Enum;
+using SecsGem.NetCore.Error;
+using SecsGem.NetCore.Event.Client;
+using SecsGem.NetCore.Event.Common;
+using SecsGem.NetCore.Event.Server;
+using SecsGem.NetCore.Feature.Server;
+using SecsGem.NetCore.State.Client;
+using SecsGem.NetCore.State.Server;
+using SecsGem.NetCore.Test.Helper;
+using System.Net;
+using System.Net.Sockets;
+
+namespace SecsGem.NetCore.Test.Test
+{
+    /// <summary>
+    /// What GEM requires around the messages: control states, standard events, storage, spooling, traces and stream 9
+    /// </summary>
+    [NonParallelizable]
+    public class GemTest
+    {
+        private const uint Ids = 900000;
+
+        private IPEndPoint _target;
+
+        private string _path;
+
+        private SecsGemServer _server;
+
+        private SecsGemClient _client;
+
+        private readonly List<string> _received = new();
+
+        private readonly List<string> _applied = new();
+
+        [SetUp]
+        public async Task Setup()
+        {
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            _target = (IPEndPoint)listener.LocalEndpoint;
+            listener.Stop();
+            _path = Path.Combine(Path.GetTempPath(), $"secsgem-{Guid.NewGuid():N}.db");
+            _received.Clear();
+            _applied.Clear();
+            await StartServer();
+            await StartClient();
+        }
+
+        [TearDown]
+        public async Task TearDown()
+        {
+            await _client.DisposeAsync();
+            await _server.DisposeAsync();
+            foreach (var x in new[] { "", "-wal", "-shm" }) File.Delete(_path + x);
+        }
+
+        private async Task StartServer(Action<SecsGemOption> configure = null, Action<SecsGemServerFeature> init = null)
+        {
+            var option = new SecsGemOption { Target = _target, StoragePath = _path };
+            configure?.Invoke(option);
+            var server = _server = new SecsGemServer(option);
+            server.OnEvent += (_, evt) =>
+            {
+                var f = server.Feature;
+                if (evt is SecsGemInitEvent)
+                {
+                    f.StatusVariables.Add(new StatusVariable { Id = 1, Name = "Temp", Value = 20 });
+                    f.EquipmentConstants.Add(new EquipmentConstant { Id = 2, Name = "Speed", Value = 50, Min = 0, Max = 100 });
+                    f.DataVariables.Add(new DataVariable { Id = 3, Value = "LOT" });
+                    f.CollectionEvents.Add(new CollectionEvent { Id = 10, Name = "Started" });
+                    f.Alarms.Add(new Alarm { Id = 7, Description = "Hot" });
+                    init?.Invoke(f);
+                }
+                if (evt is SecsGemSetEquipmentConstantEvent ec) _applied.AddRange(ec.Params.Select(x => $"{x.Id}={x.Value}"));
+                return Task.CompletedTask;
+            };
+            await server.StartAsync();
+        }
+
+        private async Task StartClient(bool online = true)
+        {
+            _client = new(new SecsGemOption { Target = _target, ActiveConnect = true, T3 = 3000 });
+            _client.OnEvent += (_, evt) =>
+            {
+                lock (_received)
+                {
+                    if (evt is SecsGemCollectionEventEvent ce) _received.Add($"event {ce.CollectionEvent.Id} {string.Join(",", ce.CollectionEvent.CollectionReports.SelectMany(x => x.Variables).Select(x => x.Value))}".Trim());
+                    if (evt is SecsGemAlarmEvent alarm) _received.Add($"alarm {alarm.Alarm.Id} {alarm.Alarm.Active}");
+                    if (evt is SecsGemTraceDataEvent trace) _received.Add($"trace {trace.Id} {trace.Sample} {string.Join(",", trace.Values)}");
+                }
+                return Task.CompletedTask;
+            };
+            await _client.ConnectAsync();
+            await _client.State.WaitForState(GemClientStateModel.ControlOffLine, 3000);
+            if (online) Assert.That(await _client.Function.S1F17RequestOnline());
+        }
+
+        private async Task Restart(Action<SecsGemServerFeature> init = null)
+        {
+            await _client.DisposeAsync();
+            await _server.DisposeAsync();
+            _received.Clear();
+            _applied.Clear();
+            await StartServer(init: init);
+            await StartClient();
+        }
+
+        /// <summary>
+        /// Wait until the last one arrived, then compare all of them
+        /// </summary>
+        private async Task AssertReceived(params string[] expected)
+        {
+            for (var i = 0; i < 100; i++)
+            {
+                lock (_received) if (_received.Count >= expected.Length) break;
+                await Task.Delay(30);
+            }
+            lock (_received)
+            {
+                Assert.That(_received, Is.EqualTo(expected));
+                _received.Clear();
+            }
+        }
+
+        private async Task Subscribe(SecsId ceid, params SecsId[] ids)
+        {
+            var report = new CollectionReport { Id = "R" + ceid, Variables = ids.Select(x => new Variable { Id = x }).ToList() };
+            if (ids.Length > 0)
+            {
+                Assert.That(await _client.Function.S2F33DefineReport(0, new[] { report }), Is.EqualTo(SECS_RESPONSE.DRACK.Ok));
+                Assert.That(await _client.Function.S2F35LinkEventReport(0, new[] { new CollectionEvent { Id = ceid, CollectionReports = new() { report } } }), Is.EqualTo(SECS_RESPONSE.LRACK.Ok));
+            }
+            Assert.That(await _client.Function.S2F37EnableDisableEventReport(true, new[] { ceid }));
+        }
+
+        private static SecsId Id(GemVariable x) => Ids + (uint)x;
+
+        private static SecsId Id(GemEvent x) => Ids + (uint)x;
+
+        private async Task<object> Read(GemVariable x) => (await _client.Function.S1F3SelectedEquipmentStatusRequest(new[] { Id(x) }))[Id(x)];
+
+        #region Control state
+
+        [Test]
+        public async Task Operator_Takes_Control()
+        {
+            foreach (var x in new[] { GemEvent.ControlOffline, GemEvent.ControlLocal, GemEvent.ControlRemote }) await Subscribe(Id(x));
+            Assert.That(await Read(GemVariable.ControlState), Is.EqualTo(5));
+
+            Assert.That(await _server.Function.GoOnlineLocal());
+            await AssertReceived($"event {Id(GemEvent.ControlLocal)}");
+            Assert.That(await Read(GemVariable.ControlState), Is.EqualTo(4));
+
+            Assert.That(await _server.Function.GoOffline());
+            await AssertReceived($"event {Id(GemEvent.ControlOffline)}");
+            Assert.That(_server.State.Current, Is.EqualTo(GemServerStateModel.ControlEquipmentOffLine));
+
+            // The host can not take it back, only the operator
+            Assert.That(await _client.Function.S1F17RequestOnline(), Is.False);
+            Assert.That(await _server.Function.GoOnlineRemote());
+            await AssertReceived($"event {Id(GemEvent.ControlRemote)}");
+        }
+
+        [Test]
+        public async Task Host_Offline_And_Back_To_The_Choice_Of_The_Operator()
+        {
+            await _server.Function.GoOnlineLocal();
+            await _client.Function.S1F15RequestOffLine();
+            Assert.That(_server.State.Current, Is.EqualTo(GemServerStateModel.ControlOffLine));
+            Assert.That(await _client.Function.S1F17RequestOnline());
+            Assert.That(_server.State.Current, Is.EqualTo(GemServerStateModel.ControlOnlineLocal));
+        }
+
+        [TestCase(GemServerStateModel.ControlEquipmentOffLine)]
+        [TestCase(GemServerStateModel.ControlOffLine)]
+        [TestCase(GemServerStateModel.ControlOnlineLocal)]
+        [TestCase(GemServerStateModel.ControlOnlineRemote)]
+        public async Task Initial_State(GemServerStateModel state)
+        {
+            await _client.DisposeAsync();
+            await _server.DisposeAsync();
+            await StartServer(x => x.InitialControlState = state);
+            await StartClient(false);
+            await _server.State.WaitForState(state, 3000);
+        }
+
+        [Test]
+        public async Task Process_State_And_Terminal()
+        {
+            await Subscribe(Id(GemEvent.ProcessStateChange), Id(GemVariable.PreviousProcessState), Id(GemVariable.ProcessState));
+            await Subscribe(Id(GemEvent.MessageRecognition));
+            _server.Function.SetProcessState(1);
+            await AssertReceived($"event {Id(GemEvent.ProcessStateChange)} 0,1");
+            _server.Function.SetProcessState(1);
+            _server.Function.SetProcessState(4);
+            await AssertReceived($"event {Id(GemEvent.ProcessStateChange)} 1,4");
+            _server.Function.MessageRecognized();
+            await AssertReceived($"event {Id(GemEvent.MessageRecognition)}");
+        }
+
+        #endregion
+
+        #region Standard items
+
+        [Test]
+        public async Task Alarm_And_Operator_Events()
+        {
+            await Subscribe(Id(GemEvent.AlarmSet), Id(GemVariable.AlarmId));
+            await Subscribe(Id(GemEvent.ConstantChange), Id(GemVariable.ConstantId), Id(GemVariable.ConstantValue));
+            await Subscribe(Id(GemEvent.ProcessProgramChange), Id(GemVariable.ProcessProgramName), Id(GemVariable.ProcessProgramStatus));
+            await _client.Function.S5F3EnableDisableAlarmSend(7, true);
+
+            await _server.Function.S5F1AlarmReportSend(7);
+            await AssertReceived("alarm 7 True", $"event {Id(GemEvent.AlarmSet)} 7");
+            Assert.That(await Read(GemVariable.AlarmsSet), Is.EqualTo(new object[] { 7u }));
+
+            _server.Function.SetEquipmentConstant(2, 80);
+            await AssertReceived($"event {Id(GemEvent.ConstantChange)} 2,80");
+            Assert.Throws<ArgumentException>(() => _server.Function.SetEquipmentConstant(2, 101));
+            _server.Function.ProcessProgramChanged("R1", ProcessProgramChange.Edited);
+            await AssertReceived($"event {Id(GemEvent.ProcessProgramChange)} R1,2");
+        }
+
+        [Test]
+        public async Task Own_Ids()
+        {
+            await Restart(f =>
+            {
+                f.StatusVariables.Add(new StatusVariable { Id = 5, Name = "Control", Standard = GemVariable.ControlState });
+                f.CollectionEvents.Add(new CollectionEvent { Id = 20, Name = "Local", Standard = GemEvent.ControlLocal });
+                f.CollectionEvents.Add(new CollectionEvent { Id = 21, Name = "Too hot" });
+                f.Alarms.Add(new Alarm { Id = 8, SetEventId = 21 });
+            });
+            await Subscribe(20, 5);
+            await Subscribe(21);
+            await _server.Function.GoOnlineLocal();
+            await AssertReceived("event 20 4");
+            await _server.Function.S5F1AlarmReportSend(8);
+            await AssertReceived("event 21");
+            Assert.That(_server.Feature.StatusVariables.Count(x => x.Standard == GemVariable.ControlState), Is.EqualTo(1));
+        }
+
+        [Test]
+        public async Task Equipment_Is_Only_Asked_For_Its_Own_Values()
+        {
+            var asked = new List<SecsId>();
+            _server.OnEvent += (_, evt) =>
+            {
+                if (evt is SecsGemGetStatusVariableEvent sv) asked.AddRange(sv.Params.Select(x => x.Id));
+                return Task.CompletedTask;
+            };
+            await Read(GemVariable.Clock);
+            Assert.That(asked, Is.Empty);
+            await _client.Function.S1F3SelectedEquipmentStatusRequest(new SecsId[] { 1, Id(GemVariable.Clock), 999 });
+            Assert.That(asked, Is.EqualTo(new SecsId[] { 1 }));
+        }
+
+        private sealed class MinimalHandler : ISecsGemServerEventHandler
+        {
+            public readonly List<string> Events = new();
+
+            public Task StateChange(SecsGemServerStateChangeEvent evt)
+            {
+                Events.Add(evt.Trigger.ToString());
+                return Task.CompletedTask;
+            }
+
+            public Task ProcessProgram(SecsGemProcessProgramEvent evt)
+            {
+                Events.Add($"{(evt.Deleted ? "delete" : "store")} {evt.ProcessProgram.Id}");
+                if (evt.ProcessProgram.Id == "BAD") evt.Return = SECS_RESPONSE.ACKC7.MatrixOverflow;
+                if (evt.ProcessProgram.Id == "CRASH") throw new Exception("Disk full");
+                return Task.CompletedTask;
+            }
+        }
+
+        [Test]
+        public async Task Handler_Only_Implements_What_Matters()
+        {
+            var handler = new MinimalHandler();
+            var executer = new SecsGemServerEventExecuter(handler);
+            _server.OnEvent += (_, evt) => executer.Execute(evt);
+
+            foreach (var (id, code) in new[] { ("GOOD", 0), ("BAD", 3), ("CRASH", 1) })
+            {
+                await _client.Function.S7F1ProcessProgramLoadInquire(id, 1);
+                var reply = await _client.Function.Send(new SecsMessage(7, 3) { SecsItem = Item.L(Item.A(id), Item.B(1)) });
+                Assert.That(reply.SecsItem.FirstValue<byte>(), Is.EqualTo(code), id);
+            }
+            Assert.That(_server.Feature.ProcessPrograms.Select(x => x.Id), Is.EqualTo(new[] { "GOOD" }));
+            await _client.Function.Send(new SecsMessage(7, 17) { SecsItem = Item.L(Item.A("GOOD")) });
+
+            await _client.DisposeAsync();
+            await _server.State.WaitForState(GemServerStateModel.Disconnected, 3000);
+            await StartClient();
+            Assert.That(handler.Events, Is.EqualTo(new[] { "store GOOD", "store BAD", "store CRASH", "delete GOOD", "Disconnect", "EstablishCommunication", "GoOnline" }));
+        }
+
+        [Test]
+        public async Task Failed_Command_Is_Not_Acknowledged()
+        {
+            _server.Feature.Commands.Add(new Command { Name = "START" });
+            string target = null;
+            _server.OnEvent += (_, evt) =>
+            {
+                if (evt is not SecsGemCommandExecuteEvent cmd) return Task.CompletedTask;
+                target = cmd.Target;
+                return cmd.Params.Count == 0 ? throw new Exception("Door open") : Task.CompletedTask;
+            };
+            Assert.That(await _client.Function.S2F41HostCommandSend("START", new()), Is.EqualTo(SECS_RESPONSE.HCACK.CannotDoNow));
+
+            var reply = await _client.Function.Send(new SecsMessage(2, 49) { SecsItem = Item.L(Item.U4(0), Item.A("chamber3"), Item.A("START"), Item.L(Item.L(Item.A("LOT"), Item.A("1")))) });
+            Assert.That(reply.SecsItem[0].FirstValue<byte>(), Is.EqualTo(0));
+            Assert.That(target, Is.EqualTo("chamber3"));
+        }
+
+        [Test]
+        public async Task Single_Report()
+        {
+            await Subscribe(10, 1, 2);
+            var reply = await _client.Function.Send(new SecsMessage(6, 19) { SecsItem = Item.A("R10") });
+            Assert.That(reply.SecsItem.Items.Select(x => x.FirstValue<int>()), Is.EqualTo(new[] { 20, 50 }));
+        }
+
+        #endregion
+
+        #region Storage
+
+        [Test]
+        public async Task Host_Settings_Survive_A_Restart()
+        {
+            await Subscribe(10, 1, 2, 3);
+            await _client.Function.S5F3EnableDisableAlarmSend(7, true);
+            await _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = 2, Value = 60 } });
+            await _client.Function.S2F43ResetSpooling(new() { [6] = Array.Empty<byte>() });
+
+            await Restart();
+            // The equipment is told to use the stored value
+            Assert.That(_applied, Is.EqualTo(new[] { "2=60" }));
+            await _server.Function.S6F11EventReportSend(10);
+            await _server.Function.S5F1AlarmReportSend(7);
+            await AssertReceived("event 10 20,60,LOT", "alarm 7 True");
+            Assert.That(_server.Spool.ToItem().Count, Is.EqualTo(1));
+
+            _server.Function.SetEquipmentConstant(2, 70);
+            await Restart();
+            Assert.That(_applied, Is.EqualTo(new[] { "2=70" }));
+        }
+
+        [Test]
+        public async Task Untouched_Defaults_Are_Not_Stored()
+        {
+            await _client.Function.S5F3EnableDisableAlarmSend(7, true);
+            await Restart(f => f.EquipmentConstants[0].Value = 55);
+            Assert.That(_server.Feature.EquipmentConstants[0].Value, Is.EqualTo(55));
+            Assert.That(_applied, Is.Empty);
+        }
+
+        [Test]
+        public async Task Stored_Settings_Of_An_Older_Equipment()
+        {
+            await Subscribe(10, 1, 3);
+            await Subscribe(Id(GemEvent.AlarmSet), 1);
+            await _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = 2, Value = 90 } });
+
+            // Data variable 3 is gone and the limit is lower
+            await Restart(f =>
+            {
+                f.DataVariables.Clear();
+                f.EquipmentConstants.Clear();
+                f.EquipmentConstants.Add(new EquipmentConstant { Id = 2, Value = 10, Max = 80 });
+            });
+            Assert.That(_server.Feature.EquipmentConstants[0].Value, Is.EqualTo(10));
+            Assert.That(_server.Feature.CollectionReports.Select(x => x.Id), Is.EqualTo(new[] { (SecsId)("R" + Id(GemEvent.AlarmSet)) }));
+            await _server.Function.S6F11EventReportSend(10);
+            await AssertReceived("event 10");
+        }
+
+        [Test]
+        public async Task Damaged_Settings_Do_Not_Stop_The_Equipment()
+        {
+            await Subscribe(10, 1);
+            await _client.DisposeAsync();
+            await _server.DisposeAsync();
+            using (var storage = new Storage.SqliteStorage(_path)) storage.Set("reports", new byte[] { 1, 9, 9 });
+            await StartServer();
+            await StartClient();
+            await _server.Function.S6F11EventReportSend(10);
+            await AssertReceived("event 10");
+        }
+
+        #endregion
+
+        #region Spool
+
+        private async Task Disconnect()
+        {
+            await _client.DisposeAsync();
+            await _server.State.WaitForState(GemServerStateModel.Disconnected, 3000);
+        }
+
+        private async Task SendLots(params string[] lots)
+        {
+            foreach (var x in lots)
+            {
+                _server.Feature.DataVariables[0].Value = x;
+                await _server.Function.S6F11EventReportSend(10);
+            }
+        }
+
+        [Test]
+        public async Task Without_Spooling_Nothing_Is_Kept()
+        {
+            await Subscribe(10, 3);
+            await Disconnect();
+            await AssertEx.ThrowAsync<SecsGemInvalidOperationException>(() => SendLots("A"));
+        }
+
+        [Test]
+        public async Task Spool_Survives_A_Restart()
+        {
+            await Subscribe(10, 3);
+            Assert.That(await _client.Function.S2F43ResetSpooling(new() { [6] = new byte[] { 11 } }));
+            await Disconnect();
+            await SendLots("A", "B");
+            await _server.DisposeAsync();
+            await StartServer();
+            await StartClient();
+
+            Assert.That(await Read(GemVariable.SpoolCountActual), Is.EqualTo(2));
+            // Kept in order behind the others even though there is a connection
+            await SendLots("C");
+            Assert.That(_received, Is.Empty);
+            Assert.That(await _client.Function.S6F23RequestSpooledData(), Is.EqualTo(0));
+            await AssertReceived("event 10 A", "event 10 B", "event 10 C");
+            await TaskHelperWait(() => !_server.Spool.Active);
+            await SendLots("D");
+            await AssertReceived("event 10 D");
+            Assert.That(await _client.Function.S6F23RequestSpooledData(), Is.EqualTo(2));
+        }
+
+        private static async Task TaskHelperWait(Func<bool> condition)
+        {
+            for (var i = 0; i < 100 && !condition(); i++) await Task.Delay(30);
+            Assert.That(condition());
+        }
+
+        [TestCase(false, "A,B")]
+        [TestCase(true, "B,C")]
+        public async Task Spool_Full(bool overwrite, string expected)
+        {
+            await _client.DisposeAsync();
+            await _server.DisposeAsync();
+            await StartServer(x => (x.SpoolMax, x.SpoolOverwrite) = (2, overwrite));
+            await StartClient();
+            await Subscribe(10, 3);
+            await _client.Function.S2F43ResetSpooling(new() { [6] = Array.Empty<byte>() });
+            await Disconnect();
+            await SendLots("A", "B", "C");
+            await StartClient();
+
+            Assert.That(await Read(GemVariable.SpoolCountActual), Is.EqualTo(2));
+            Assert.That(await Read(GemVariable.SpoolCountTotal), Is.EqualTo(3));
+            Assert.That(await Read(GemVariable.SpoolFullTime), Is.Not.Empty);
+            await _client.Function.S6F23RequestSpooledData();
+            await AssertReceived(expected.Split(',').Select(x => "event 10 " + x).ToArray());
+        }
+
+        [Test]
+        public async Task Spool_Purge_And_Selection()
+        {
+            await Subscribe(10, 3);
+            await _client.Function.S2F43ResetSpooling(new() { [6] = Array.Empty<byte>() });
+            foreach (var (stream, function, code) in new (byte, byte, byte)[] { (1, 1, 1), (99, 1, 2), (6, 3, 3), (6, 12, 4) })
+            {
+                var reply = await _client.Function.Send(new SecsMessage(2, 43) { SecsItem = Item.L(Item.L(Item.U1(stream), Item.L(Item.U1(function)))) });
+                Assert.That(reply.SecsItem[0].FirstValue<byte>(), Is.EqualTo(1));
+                Assert.That(reply.SecsItem[1][0][1].FirstValue<byte>(), Is.EqualTo(code), $"S{stream}F{function}");
+            }
+
+            await Disconnect();
+            await SendLots("A");
+            await StartClient();
+            Assert.That(await _client.Function.S6F23RequestSpooledData(purge: true), Is.EqualTo(0));
+            Assert.That(_server.Spool.Active, Is.False);
+            await SendLots("B");
+            await AssertReceived("event 10 B");
+        }
+
+        #endregion
+
+        #region Trace
+
+        [Test]
+        public async Task Trace_In_Groups()
+        {
+            Assert.That(await _client.Function.S2F23TraceInitializeSend("T", TimeSpan.FromMilliseconds(50), 5, 2, new SecsId[] { 1, Id(GemVariable.ControlState) }), Is.EqualTo(0));
+            await AssertReceived("trace T 2 20,5,20,5", "trace T 4 20,5,20,5", "trace T 5 20,5");
+            await TaskHelperWait(() => _server.Traces.ToItem().Count == 0);
+        }
+
+        [Test]
+        public async Task Trace_Replace_Stop_And_Restart()
+        {
+            var period = TimeSpan.FromMilliseconds(100);
+            await _client.Function.S2F23TraceInitializeSend(1, TimeSpan.FromHours(1), 1, 1, new SecsId[] { 1 });
+            await _client.Function.S2F23TraceInitializeSend(1, period, 1000000, 1, new SecsId[] { 1 });
+            await TaskHelperWait(() => { lock (_received) return _received.Contains("trace 1 1 20"); });
+
+            await Restart();
+            await TaskHelperWait(() => { lock (_received) return _received.Contains("trace 1 1 20"); });
+
+            await _client.Function.S2F23TraceInitializeSend(1, period, 0, 1, new SecsId[] { 1 });
+            Assert.That(_server.Traces.ToItem().Count, Is.EqualTo(0));
+            await Restart();
+            Assert.That(_server.Traces.ToItem().Count, Is.EqualTo(0));
+        }
+
+        [TestCase("000000", 1u, 1u, 1u, 3)]
+        [TestCase("1", 1u, 1u, 1u, 3)]
+        [TestCase("00000a", 1u, 1u, 1u, 3)]
+        [TestCase("000001", 1u, 1u, 99u, 4)]
+        [TestCase("000001", 1u, 2u, 1u, 5)]
+        [TestCase("000001", 1u, 0u, 1u, 5)]
+        [TestCase("000001", uint.MaxValue, uint.MaxValue, 1u, 5)]
+        public async Task Trace_Rejected(string period, uint samples, uint group, uint id, int code)
+        {
+            var reply = await _client.Function.Send(new SecsMessage(2, 23) { SecsItem = Item.L(Item.U4(1), Item.A(period), Item.U4(samples), Item.U4(group), Item.L(Item.U4(id))) });
+            Assert.That(reply.SecsItem.FirstValue<byte>(), Is.EqualTo(code));
+        }
+
+        #endregion
+
+        #region Stream 9
+
+        [TestCase(99, 1, 3)]
+        [TestCase(1, 99, 5)]
+        public async Task Unknown_Message(int s, int f, int error)
+        {
+            var ex = await AssertEx.ThrowAsync<SecsGemTransactionException>(() => _client.Function.Send(new SecsMessage((byte)s, (byte)f)));
+            Assert.That(ex.SecsMessage.ToString(), Does.Contain($"S9F{error}"));
+        }
+
+        [Test]
+        public async Task Process_Program_After_The_Timeout()
+        {
+            await _client.DisposeAsync();
+            await _server.DisposeAsync();
+            await StartServer(x => x.ConversationTimeout = 300);
+            await StartClient();
+            await _client.Function.S7F1ProcessProgramLoadInquire("R1", 1);
+            await Task.Delay(600);
+            var reply = await _client.Function.Send(new SecsMessage(7, 3) { SecsItem = Item.L(Item.A("R1"), Item.B(1)) });
+            Assert.That(reply.SecsItem.FirstValue<byte>(), Is.EqualTo((byte)SECS_RESPONSE.ACKC7.PPIDNotFound));
+        }
+
+        #endregion
+    }
+}

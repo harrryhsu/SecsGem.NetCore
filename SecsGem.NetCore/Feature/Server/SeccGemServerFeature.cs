@@ -1,4 +1,6 @@
-﻿namespace SecsGem.NetCore.Feature.Server
+﻿using SecsGem.NetCore.Enum;
+
+namespace SecsGem.NetCore.Feature.Server
 {
     public class SecsGemServerFeature
     {
@@ -30,11 +32,31 @@
         /// <summary>
         /// Granted with S7F1, not sent with S7F3 yet
         /// </summary>
-        internal HashSet<string> GrantedProcessPrograms { get; } = new();
+        internal Dictionary<string, object> GrantedProcessPrograms { get; } = new();
 
         public List<Terminal> Terminals { get; } = new();
 
         public GemServerDevice Device { get; } = new();
+
+        internal byte ProcessState { get; set; }
+
+        internal byte PreviousProcessState { get; set; }
+
+        internal void AddStandard(uint start)
+        {
+            foreach (var x in System.Enum.GetValues<GemVariable>())
+            {
+                if (_variables.Values.Any(y => ((Variable)y).Standard == x)) continue;
+                SecsId id = start + (uint)x;
+                if (x < GemVariable.AlarmId) StatusVariables.Add(new StatusVariable { Id = id, Name = x.ToString(), Unit = "", Standard = x });
+                else DataVariables.Add(new DataVariable { Id = id, Description = x.ToString(), Unit = "", Standard = x });
+            }
+
+            foreach (var x in System.Enum.GetValues<GemEvent>())
+            {
+                if (CollectionEvents.All(y => y.Standard != x)) CollectionEvents.Add(new CollectionEvent { Id = start + (uint)x, Name = x.ToString(), Standard = x });
+            }
+        }
 
         internal Variable FindVariable(SecsId id) => _variables.TryGetValue(id, out var variable) ? (Variable)variable : null;
     }

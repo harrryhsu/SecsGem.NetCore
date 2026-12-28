@@ -15,6 +15,11 @@ namespace SecsGem.NetCore.State.Server
 
         public GemServerStateModel Current => _state.State;
 
+        /// <summary>
+        /// Local or remote control when going online, the last choice of the operator
+        /// </summary>
+        internal bool OnlineLocal { get; set; }
+
         public GemServerStateMachine(SecsGemServer kernel)
         {
             _kernel = kernel;
@@ -35,17 +40,27 @@ namespace SecsGem.NetCore.State.Server
                 .Permit(GemServerStateTrigger.EstablishCommunication, GemServerStateModel.ControlOffLine)
                 .Permit(GemServerStateTrigger.Disconnect, GemServerStateModel.Disconnected);
 
+            _state.Configure(GemServerStateModel.ControlEquipmentOffLine)
+                .Permit(GemServerStateTrigger.GoOnlineLocal, GemServerStateModel.ControlOnlineLocal)
+                .Permit(GemServerStateTrigger.GoOnlineRemote, GemServerStateModel.ControlOnlineRemote)
+                .Permit(GemServerStateTrigger.Disconnect, GemServerStateModel.Disconnected);
+
             _state.Configure(GemServerStateModel.ControlOffLine)
+                .Permit(GemServerStateTrigger.GoEquipmentOffline, GemServerStateModel.ControlEquipmentOffLine)
+                .Permit(GemServerStateTrigger.GoOnlineLocal, GemServerStateModel.ControlOnlineLocal)
+                .Permit(GemServerStateTrigger.GoOnlineRemote, GemServerStateModel.ControlOnlineRemote)
                 .Permit(GemServerStateTrigger.GoOnline, GemServerStateModel.ControlOnlineRemote)
                 .Permit(GemServerStateTrigger.Disconnect, GemServerStateModel.Disconnected);
 
             _state.Configure(GemServerStateModel.ControlOnlineRemote)
                 .Permit(GemServerStateTrigger.GoOffline, GemServerStateModel.ControlOffLine)
+                .Permit(GemServerStateTrigger.GoEquipmentOffline, GemServerStateModel.ControlEquipmentOffLine)
                 .Permit(GemServerStateTrigger.GoOnlineLocal, GemServerStateModel.ControlOnlineLocal)
                 .Permit(GemServerStateTrigger.Disconnect, GemServerStateModel.Disconnected);
 
             _state.Configure(GemServerStateModel.ControlOnlineLocal)
                 .Permit(GemServerStateTrigger.GoOffline, GemServerStateModel.ControlOffLine)
+                .Permit(GemServerStateTrigger.GoEquipmentOffline, GemServerStateModel.ControlEquipmentOffLine)
                 .Permit(GemServerStateTrigger.GoOnlineRemote, GemServerStateModel.ControlOnlineRemote)
                 .Permit(GemServerStateTrigger.Disconnect, GemServerStateModel.Disconnected);
 
@@ -92,9 +107,10 @@ namespace SecsGem.NetCore.State.Server
                     return false;
                 }
 
+                var old = Current;
                 var res = await _kernel.Emit(new SecsGemServerStateChangeEvent
                 {
-                    OldState = Current,
+                    OldState = old,
                     Trigger = trigger,
                     NewState = destination,
                     Force = force
@@ -103,6 +119,7 @@ namespace SecsGem.NetCore.State.Server
                 if (!res.Accept && !force) return false;
 
                 await _state.FireAsync(trigger);
+                await _kernel.OnStateChanged(old, destination);
                 return true;
             }
             catch

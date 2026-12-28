@@ -1,6 +1,7 @@
 using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Enum;
+using SecsGem.NetCore.Event.Server;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Handler.Common;
 using static Secs4Net.Item;
@@ -17,18 +18,21 @@ namespace SecsGem.NetCore.Handler.Server
             var body = Context.Message.SecsItem[1].ToBytes();
             var pp = Context.Kernel.Feature.ProcessPrograms.FirstOrDefault(x => x.Id == id);
 
-            if (Context.Kernel.Feature.GrantedProcessPrograms.Remove(id) && pp == null)
+            if (!Context.Kernel.Feature.GrantedProcessPrograms.Remove(id) && pp == null)
             {
-                pp = new ProcessProgram { Id = id };
-                Context.Kernel.Feature.ProcessPrograms.Add(pp);
+                await Context.ReplyAsync(B((byte)SECS_RESPONSE.ACKC7.PPIDNotFound));
+                return;
             }
 
-            if (pp != null)
+            var evt = await Context.Kernel.Emit(new SecsGemProcessProgramEvent { ProcessProgram = new ProcessProgram { Id = id, Body = body } });
+            var result = evt.Failed ? SECS_RESPONSE.ACKC7.PermissionNotGranted : evt.Return;
+            if (result == SECS_RESPONSE.ACKC7.Accept)
             {
-                pp.Body = body;
+                if (pp == null) Context.Kernel.Feature.ProcessPrograms.Add(evt.ProcessProgram);
+                else pp.Body = body;
             }
 
-            await Context.ReplyAsync(B((byte)(pp != null ? SECS_RESPONSE.ACKC7.Accept : SECS_RESPONSE.ACKC7.PPIDNotFound)));
+            await Context.ReplyAsync(B((byte)result));
         }
     }
 }
