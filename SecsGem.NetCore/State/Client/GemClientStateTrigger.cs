@@ -8,8 +8,6 @@
 
         Select,
 
-        Deselect,
-
         EstablishCommunication,
 
         GoOffline,

@@ -1,6 +1,4 @@
-﻿using System.Diagnostics;
-
-namespace SecsGem.NetCore.Helper
+﻿namespace SecsGem.NetCore.Helper
 {
     public static class TaskHelper
     {
@@ -16,16 +14,6 @@ namespace SecsGem.NetCore.Helper
             }
 
             throw new TimeoutException("Retry Timeout");
-        }
-
-        private static readonly double TickPerUs = 0.001 * 0.001 * Stopwatch.Frequency;
-
-        public static void SpinWait(int us)
-        {
-            var durationTicks = us * TickPerUs;
-            var sw = Stopwatch.StartNew();
-
-            while (sw.ElapsedTicks < durationTicks) ;
         }
     }
 }

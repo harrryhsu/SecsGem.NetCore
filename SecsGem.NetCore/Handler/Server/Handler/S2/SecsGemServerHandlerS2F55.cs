@@ -1,6 +1,7 @@
+using Secs4Net;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Handler.Common;
-using SecsGem.NetCore.Hsms;
+using static Secs4Net.Item;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -11,32 +12,27 @@ namespace SecsGem.NetCore.Handler.Server
         public override async Task Execute()
         {
             List<CollectionEvent> items;
-            if (Context.Message.Root.Count == 0)
+            if (Context.Message.SecsItem.Count == 0)
             {
                 items = Context.Kernel.Feature.CollectionEvents;
             }
             else
             {
-                items = Context.Message.Root.GetListItem().Select(x =>
-                    Context.Kernel.Feature.CollectionEvents.FirstOrDefault(y => y.Id == x.GetU4())
-                    ?? new CollectionEvent { Id = x.GetU4() }
+                items = Context.Message.SecsItem.Items.Select(x =>
+                    Context.Kernel.Feature.CollectionEvents.FirstOrDefault(y => y.Id == x.FirstValue<uint>())
+                    ?? new CollectionEvent { Id = x.FirstValue<uint>() }
                 ).ToList();
             }
 
-            await Context.ReplyAsync(
-                HsmsMessage.Builder
-                    .Reply(Context.Message)
-                    .Item(new ListDataItem(
-                        items.Select(x => new ListDataItem(
-                            new U4DataItem(x.Id),
-                            new ADataItem(x.Name),
-                            new ListDataItem(
-                                x.CollectionReports.Select(x => new U4DataItem(x.Id)).ToArray())
-                            )
-                        ).ToArray()
-                    ))
-                    .Build()
-            );
+            await Context.ReplyAsync(L(
+                items.Select(x => L(
+                    U4(x.Id),
+                    A(x.Name),
+                    L(
+                        x.CollectionReports.Select(x => U4(x.Id)).ToArray())
+                    )
+                ).ToArray()
+            ));
         }
     }
 }

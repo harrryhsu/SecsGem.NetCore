@@ -1,7 +1,8 @@
+using Secs4Net;
 using SecsGem.NetCore.Event.Client;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Handler.Common;
-using SecsGem.NetCore.Hsms;
+using static Secs4Net.Item;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -11,8 +12,8 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var id = Context.Message.Root[1].GetU4();
-            var description = Context.Message.Root[2].GetString();
+            var id = Context.Message.SecsItem[1].FirstValue<uint>();
+            var description = Context.Message.SecsItem[2].GetString();
 
             await Context.Kernel.Emit(new SecsGemAlarmEvent
             {
@@ -24,12 +25,7 @@ namespace SecsGem.NetCore.Handler.Server
                 }
             });
 
-            await Context.ReplyAsync(
-                HsmsMessage.Builder
-                    .Reply(Context.Message)
-                    .Item(new BinDataItem(0))
-                    .Build()
-            );
+            await Context.ReplyAsync(B(0));
         }
     }
 }

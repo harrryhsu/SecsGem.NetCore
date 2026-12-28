@@ -1,4 +1,4 @@
-﻿using SecsGem.NetCore.Hsms;
+using Secs4Net;
 
 namespace SecsGem.NetCore.Error
 {
@@ -6,11 +6,11 @@ namespace SecsGem.NetCore.Error
     {
         public override SecsGemExceptionType Type => SecsGemExceptionType.Transaction;
 
-        public HsmsMessage HsmsMessage { get; set; }
+        public SecsMessage SecsMessage { get; set; }
 
-        public SecsGemTransactionException(HsmsMessage hsms, string msg) : base(msg)
+        public SecsGemTransactionException(SecsMessage message, string msg) : base(msg)
         {
-            HsmsMessage = hsms;
+            SecsMessage = message;
         }
     }
 }

@@ -1,5 +1,6 @@
+using Secs4Net;
 using SecsGem.NetCore.Handler.Common;
-using SecsGem.NetCore.Hsms;
+using static Secs4Net.Item;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -9,12 +10,7 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            await Context.ReplyAsync(
-                 HsmsMessage.Builder
-                     .Reply(Context.Message)
-                     .Item(new BinDataItem(0x0))
-                     .Build()
-             );
+            await Context.ReplyAsync(B(0x0));
         }
     }
 }

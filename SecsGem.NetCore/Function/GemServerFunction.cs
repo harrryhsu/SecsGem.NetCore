@@ -1,10 +1,10 @@
-﻿using SecsGem.NetCore.Connection;
+﻿using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Event.Common;
 using SecsGem.NetCore.Event.Server;
-using SecsGem.NetCore.Hsms;
 using SecsGem.NetCore.State.Server;
+using static Secs4Net.Item;
 
 namespace SecsGem.NetCore.Function
 {
@@ -12,12 +12,9 @@ namespace SecsGem.NetCore.Function
     {
         private readonly SecsGemServer _kernel;
 
-        private readonly SecsGemTcpServer _tcp;
-
         public GemServerFunction(SecsGemServer kernel)
         {
             _kernel = kernel;
-            _tcp = kernel._tcp;
         }
 
         /// <summary>
@@ -28,16 +25,9 @@ namespace SecsGem.NetCore.Function
         /// <exception cref="SecsGemTransactionException"></exception>
         public async Task<bool> S1F13EstablishCommunicationRequest(CancellationToken ct = default)
         {
-            var reply = await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(1)
-                    .Func(13)
-                    .ReplyExpected()
-                    .Build(),
-                ct
-            );
+            var reply = await _kernel.SendAsync(1, 13, null, ct);
 
-            var ack = reply.Root[0].GetBin();
+            var ack = reply.SecsItem[0].FirstValue<byte>();
             if (ack == 0)
             {
                 await _kernel.State.TriggerAsync(GemServerStateTrigger.EstablishCommunication, true);
@@ -66,19 +56,11 @@ namespace SecsGem.NetCore.Function
             if (!_kernel.State.IsReadable) throw new SecsGemInvalidOperationException();
             if (!alarm.Enabled) return;
 
-            await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(5)
-                    .Func(1)
-                    .ReplyExpected(true)
-                    .Item(new ListDataItem(
-                        new BinDataItem(128),
-                        new U4DataItem(alarm.Id),
-                        new ADataItem(alarm.Description)
-                    ))
-                    .Build(),
-                ct
-            );
+            await _kernel.SendAsync(5, 1, L(
+                B(128),
+                U4(alarm.Id),
+                A(alarm.Description)
+            ), ct);
         }
 
         /// <summary>
@@ -92,20 +74,12 @@ namespace SecsGem.NetCore.Function
         {
             if (!_kernel.State.IsReadable) throw new SecsGemInvalidOperationException();
 
-            var reply = await _tcp.SendAndWaitForReplyAsync(
-                  HsmsMessage.Builder
-                      .Stream(10)
-                      .Func(1)
-                      .ReplyExpected()
-                      .Item(new ListDataItem(
-                          new BinDataItem(id),
-                          new ADataItem(text)
-                      ))
-                      .Build(),
-                  ct
-               );
+            var reply = await _kernel.SendAsync(10, 1, L(
+                B(id),
+                A(text)
+            ), ct);
 
-            var code = reply.Root.GetBin();
+            var code = reply.SecsItem.FirstValue<byte>();
             return (SECS_RESPONSE.ACKC10)code;
         }
 
@@ -127,29 +101,21 @@ namespace SecsGem.NetCore.Function
                 Params = ce.CollectionReports.SelectMany(x => x.DataVariables)
             });
 
-            await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(6)
-                    .Func(11)
-                    .ReplyExpected()
-                    .Item(new ListDataItem(
-                        new U4DataItem(0),
-                        new U4DataItem(ce.Id),
-                        new ListDataItem(
-                            ce.CollectionReports
-                                .Select(x => new ListDataItem(
-                                    new U4DataItem(x.Id),
-                                    new ListDataItem(
-                                        x.DataVariables
-                                            .Select(x => new ADataItem(x.Value))
-                                            .ToArray()
-                                    )
-                                )).ToArray()
-                        )
-                    ))
-                    .Build(),
-                ct
-            );
+            await _kernel.SendAsync(6, 11, L(
+                U4(0),
+                U4(ce.Id),
+                L(
+                    ce.CollectionReports
+                        .Select(x => L(
+                            U4(x.Id),
+                            L(
+                                x.DataVariables
+                                    .Select(x => A(x.Value))
+                                    .ToArray()
+                            )
+                        )).ToArray()
+                )
+            ), ct);
         }
 
         /// <summary>
@@ -174,44 +140,26 @@ namespace SecsGem.NetCore.Function
             if (!_kernel.State.IsReadable) throw new SecsGemInvalidOperationException();
             if (timestamp == default) timestamp = DateTime.Now;
 
-            await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(5)
-                    .Func(9)
-                    .ReplyExpected(true)
-                    .Item(new ListDataItem(
-                        new ADataItem(timestamp.ToString("O")),
-                        new ADataItem(id),
-                        new ADataItem(type),
-                        new ADataItem(message),
-                        new ListDataItem(
-                            recoveryMessage
-                                .Chunk(40)
-                                .Select(x => new ADataItem(new string(x)))
-                                .ToArray()
-                        )
-                    ))
-                    .Build(),
-                ct
-            );
+            await _kernel.SendAsync(5, 9, L(
+                A(timestamp.ToString("O")),
+                A(id),
+                A(type),
+                A(message),
+                L(
+                    recoveryMessage
+                        .Chunk(40)
+                        .Select(x => A(new string(x)))
+                        .ToArray()
+                )
+            ), ct);
         }
 
         /// <summary>
-        /// Disconnect immediately
+        /// Send Separate.req and disconnect immediately, the server keeps listening for a new connection
         /// </summary>
-        /// <exception cref="SecsGemInvalidOperationException"></exception>
-        /// <exception cref="SecsGemConnectionException"></exception>
-        /// <exception cref="SecsGemTransactionException"></exception>
-        public async Task Separate(CancellationToken ct = default)
+        public Task Separate()
         {
-            if (_kernel.State.IsExact(GemServerStateModel.Disconnected)) return;
-
-            await _tcp.SendAsync(
-                HsmsMessage.Builder
-                    .Type(HsmsMessageType.SeparateReq)
-                    .Build(),
-                ct
-            );
+            return _kernel.Disconnect();
         }
 
         /// <summary>
@@ -233,14 +181,14 @@ namespace SecsGem.NetCore.Function
         }
 
         /// <summary>
-        /// Send HSMS message to host
+        /// Send message to host
         /// </summary>
-        /// <returns>HSMS message response</returns>
+        /// <returns>Reply, or null if the message does not expect one</returns>
         /// <exception cref="SecsGemConnectionException"></exception>
         /// <exception cref="SecsGemTransactionException"></exception>
-        public Task<HsmsMessage> Send(HsmsMessage message, CancellationToken ct = default)
+        public Task<SecsMessage> Send(SecsMessage message, CancellationToken ct = default)
         {
-            return _tcp.SendAndWaitForReplyAsync(message, ct);
+            return _kernel.SendAsync(message, ct);
         }
     }
 }

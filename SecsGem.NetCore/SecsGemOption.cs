@@ -10,9 +10,14 @@ namespace SecsGem.NetCore
         public IPEndPoint Target { get; set; } = new(IPAddress.Any, 5000);
 
         /// <summary>
-        /// Tcp receive buffer size, send buffer is dynamic
+        /// Device id, messages with a different device id are rejected with S9F1
         /// </summary>
-        public int TcpBufferSize { get; set; } = 4096;
+        public ushort DeviceId { get; set; } = 0;
+
+        /// <summary>
+        /// Socket receive buffer size, does not limit the message size but small values make large messages very slow on Linux
+        /// </summary>
+        public int TcpBufferSize { get; set; } = 65536;
 
         /// <summary>
         /// If client should initiate S1F13,
@@ -36,14 +41,14 @@ namespace SecsGem.NetCore
         public int T3 { get; set; } = 1000;
 
         /// <summary>
-        /// Not selected timeout, only has effect for SecsGemServer
+        /// Control message (select, link test) reply timeout
         /// </summary>
-        public int T7 { get; set; } = 1000;
+        public int T6 { get; set; } = 5000;
 
         /// <summary>
-        /// Byte Recv Timeout
+        /// Not selected timeout
         /// </summary>
-        public int T8 { get; set; } = 500;
+        public int T7 { get; set; } = 1000;
 
         /// <summary>
         /// Link Test Interval

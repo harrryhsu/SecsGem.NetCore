@@ -3,6 +3,7 @@ using SecsGem.NetCore.State.Server;
 using SecsGem.NetCore.Test.Helper;
 using System.Diagnostics;
 using System.Net;
+using System.Net.Sockets;
 
 [assembly: LevelOfParallelism(12)]
 
@@ -16,10 +17,24 @@ namespace SecsGem.NetCore.Test
 
         protected SecsGemServer _server;
 
+        /// <summary>
+        /// Free port picked once per run, a fixed one may be in use on the machine
+        /// </summary>
+        protected static readonly IPEndPoint Target = GetFreeEndPoint();
+
+        private static IPEndPoint GetFreeEndPoint()
+        {
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            var endpoint = (IPEndPoint)listener.LocalEndpoint;
+            listener.Stop();
+            return endpoint;
+        }
+
         [SetUp]
         public virtual async Task Setup()
         {
-            var target = new IPEndPoint(IPAddress.Loopback, 8080);
+            var target = Target;
             _client = new(new SecsGemOption
             {
                 Debug = true,

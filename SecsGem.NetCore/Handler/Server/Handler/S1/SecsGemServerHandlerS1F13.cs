@@ -1,6 +1,7 @@
+using Secs4Net;
 using SecsGem.NetCore.Handler.Common;
-using SecsGem.NetCore.Hsms;
 using SecsGem.NetCore.State.Server;
+using static Secs4Net.Item;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -13,18 +14,13 @@ namespace SecsGem.NetCore.Handler.Server
             var success = await Context.Kernel.State.TriggerAsync(GemServerStateTrigger.EstablishCommunication, false);
             var res = (byte)(success ? 0 : 1);
 
-            await Context.ReplyAsync(
-                HsmsMessage.Builder
-                    .Reply(Context.Message)
-                    .Item(new ListDataItem(
-                        new BinDataItem(res),
-                        new ListDataItem(
-                            new ADataItem(Context.Kernel.Feature.Device.Model),
-                            new ADataItem(Context.Kernel.Feature.Device.Revision)
-                        )
-                    ))
-                    .Build()
-            );
+            await Context.ReplyAsync(L(
+                B(res),
+                L(
+                    A(Context.Kernel.Feature.Device.Model),
+                    A(Context.Kernel.Feature.Device.Revision)
+                )
+            ));
         }
     }
 }

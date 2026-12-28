@@ -1,11 +1,12 @@
-﻿using SecsGem.NetCore.Connection;
+﻿using Secs4Net;
+using SecsGem.NetCore.Connection;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Event.Common;
 using SecsGem.NetCore.Event.Server;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Function;
+using SecsGem.NetCore.Handler.Common;
 using SecsGem.NetCore.Handler.Server;
-using SecsGem.NetCore.Hsms;
 using SecsGem.NetCore.Mutex;
 using SecsGem.NetCore.State.Server;
 
@@ -27,69 +28,119 @@ namespace SecsGem.NetCore
 
         internal readonly SecsGemOption _option;
 
-        internal readonly SecsGemTcpServer _tcp;
-
         private readonly AsyncExecutionLock _lock = new();
 
-        private TcpConnection _host;
+        private HsmsLink _link;
+
+        private int _disposed;
 
         public SecsGemServer(SecsGemOption option)
         {
             if (option.Target == null) throw new ArgumentException("Target");
 
             _option = option;
-            _tcp = new(_option);
-            _tcp.OnMessageReceived += OnTcpMessageReceived;
-            _tcp.OnConnection += OnTcpConnection;
-            _tcp.OnSecsError += OnSecsError;
             Function = new(this);
             Feature = new();
             State = new(this);
         }
 
-        private async Task OnTcpMessageReceived(SecsGemTcpClient sender, TcpConnection con, HsmsMessage message)
+        private async Task OnMessage(HsmsLink link, PrimaryMessageWrapper message)
         {
             await _lock.ExecuteAsync(async () =>
             {
                 try
                 {
-                    await Handler.Handle(sender, con, this, message);
+                    await Handler.Handle(new SecsGemRequestContext<SecsGemServer>(this, link, message));
                 }
                 catch (Exception ex)
                 {
                     await Emit(new SecsGemErrorEvent
                     {
-                        Message = "Error during Contextuest handling",
-                        Exception = new SecsGemException("Error during Contextuest handling", ex),
+                        Message = "Error during request handling",
+                        Exception = new SecsGemException("Error during request handling", ex),
                     });
                 }
             });
         }
 
-        private async Task OnTcpConnection(SecsGemTcpClient sender, TcpConnection con)
-        {
-            await _lock.ExecuteAsync(async () =>
-            {
-                if (_host != null)
-                {
-                    con.Close();
-                }
-                else
-                {
-                    _host = con;
-                    await State.TriggerAsync(GemServerStateTrigger.Connect, true);
-                    _ = Task.Run(() => SecsGemServerWorker(con));
-                }
-            });
-        }
-
-        private async Task OnSecsError(SecsGemTcpClient sender, SecsGemException ex)
+        private async Task OnError(SecsGemException ex)
         {
             await Emit(new SecsGemErrorEvent
             {
                 Message = "Secs Error",
                 Exception = ex,
             });
+        }
+
+        /// <summary>
+        /// Link events are queued on the same lock as the messages, so everything is handled in the order it happened
+        /// </summary>
+        private void OnLinkState(HsmsLink link, HsmsLinkState state)
+        {
+            _ = _lock.ExecuteAsync(async () =>
+            {
+                try
+                {
+                    switch (state)
+                    {
+                        case HsmsLinkState.Connected:
+                            await State.TriggerAsync(GemServerStateTrigger.Connect, true);
+                            break;
+
+                        case HsmsLinkState.Selected:
+                            if (!await State.TriggerAsync(GemServerStateTrigger.Select, false))
+                            {
+                                // secs4net has already accepted the select, dropping the connection is the only way to refuse
+                                await link.DisposeAsync();
+                            }
+                            else if (_option.ActiveConnect)
+                            {
+                                _ = link.RetryAsync(() => State.IsExact(GemServerStateModel.Selected), Function.S1F13EstablishCommunicationRequest);
+                            }
+                            break;
+
+                        case HsmsLinkState.Closed:
+                            if (!State.IsExact(GemServerStateModel.Disconnected))
+                            {
+                                await State.TriggerAsync(GemServerStateTrigger.Disconnect, true);
+                            }
+                            _ = Task.Run(ListenAgain);
+                            break;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    await OnError(new SecsGemException("Error during connection handling", ex));
+                }
+            });
+        }
+
+        private void Listen()
+        {
+            var link = new HsmsLink(_option, false, OnLinkState, OnMessage, OnError);
+            _link = link;
+            link.Start();
+            _option.DebugLog($"SecsGem Listening At {_option.Target}");
+
+            // DisposeAsync may have run before _link was set
+            if (_cts.IsCancellationRequested) _ = link.DisposeAsync();
+        }
+
+        private async Task ListenAgain()
+        {
+            while (!_cts.IsCancellationRequested)
+            {
+                try
+                {
+                    Listen();
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    await OnError(new SecsGemConnectionException("Listen Failure", ex));
+                    await Task.Delay(1000);
+                }
+            }
         }
 
         internal async Task<TEvent> Emit<TEvent>(TEvent e) where TEvent : SecsGemEvent
@@ -126,97 +177,27 @@ namespace SecsGem.NetCore
             return e;
         }
 
-        internal async Task Disconnect()
+        internal async Task<SecsMessage> SendAsync(SecsMessage message, CancellationToken ct = default)
         {
-            if (_host != null)
+            var link = _link;
+            if (link == null)
             {
-                _host.Close();
-                _host = null;
+                var error = new SecsGemConnectionException("Not connected") { Code = "not_connected" };
+                await OnError(error);
+                throw error;
             }
+
+            return await link.SendAsync(message, ct);
         }
 
-        private async Task SecsGemServerWorker(TcpConnection con)
+        internal Task<SecsMessage> SendAsync(byte s, byte f, Item item = null, CancellationToken ct = default)
         {
-            try
-            {
-                while (!_cts.IsCancellationRequested && con.TcpClient.Connected)
-                {
-                    switch (State.Current)
-                    {
-                        case GemServerStateModel.Connected:
-                            try
-                            {
-                                if (_option.T7 < 100) _option.T7 = 100;
-                                await State.WaitForState(GemServerStateModel.Selected, ct: _cts.Token);
-                                _option.DebugLog("Selected");
-                            }
-                            catch (TimeoutException)
-                            {
-                                if (!con.TcpClient.Connected) return;
-                                await Emit(new SecsGemErrorEvent
-                                {
-                                    Message = "T7 Timeout"
-                                });
-                                await State.TriggerAsync(GemServerStateTrigger.Disconnect, true);
-                                return;
-                            }
-                            break;
+            return SendAsync(new SecsMessage(s, f) { SecsItem = item }, ct);
+        }
 
-                        case GemServerStateModel.Selected:
-                            if (_option.ActiveConnect)
-                            {
-                                var success = await Function.S1F13EstablishCommunicationRequest(_cts.Token);
-                                if (success)
-                                {
-                                    _option.DebugLog("Communication Established");
-                                    continue;
-                                }
-                            }
-                            await Task.Delay(3000, _cts.Token);
-                            break;
-
-                        case GemServerStateModel.ControlOnlineLocal:
-                        case GemServerStateModel.ControlOnlineRemote:
-                            var reply = await _tcp.SendAndWaitForReplyAsync(
-                                HsmsMessage.Builder
-                                    .Type(HsmsMessageType.LinkTestReq)
-                                    .Build(),
-                                _cts.Token
-                            );
-                            await Task.Delay(_option.TLinkTest, _cts.Token);
-                            break;
-
-                        default:
-                            await Task.Delay(100, _cts.Token);
-                            break;
-                    }
-                }
-            }
-            catch (TaskCanceledException) { }
-            catch (OperationCanceledException) { }
-            catch (SecsGemConnectionException ex)
-            {
-                if (ex.Code != "not_connected")
-                {
-                    _option.DebugLog($"SecsGemWorker Error: {ex}");
-                    await Emit(new SecsGemErrorEvent
-                    {
-                        Exception = ex,
-                    });
-                }
-
-                await State.TriggerAsync(GemServerStateTrigger.Disconnect, true);
-            }
-            catch (Exception ex)
-            {
-                _option.DebugLog($"SecsGemWorker Error: {ex}");
-                await Emit(new SecsGemErrorEvent
-                {
-                    Exception = new SecsGemException("SecsGemWorker Error", ex),
-                });
-
-                await State.TriggerAsync(GemServerStateTrigger.Disconnect, true);
-            }
+        internal async Task Disconnect()
+        {
+            if (_link != null) await _link.DisposeAsync();
         }
 
         public async Task StartAsync()
@@ -227,7 +208,7 @@ namespace SecsGem.NetCore
         public async Task StartAsync(CancellationToken ct)
         {
             await Emit(new SecsGemInitEvent());
-            await _tcp.StartAsync(ct);
+            Listen();
         }
 
         public async Task StopAsync()
@@ -242,10 +223,11 @@ namespace SecsGem.NetCore
 
         public async ValueTask DisposeAsync()
         {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+
             _cts.Cancel();
             await Emit(new SecsGemStopEvent());
-            await Function.Separate();
-            _tcp.Dispose();
+            await Disconnect();
         }
     }
 }

@@ -1,7 +1,8 @@
+using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Event.Common;
 using SecsGem.NetCore.Handler.Common;
-using SecsGem.NetCore.Hsms;
+using static Secs4Net.Item;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -11,18 +12,13 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var id = Context.Message.Root[0].GetBin();
-            var texts = Context.Message.Root[1].GetListItem().Select(x => x.GetString()).ToList();
+            var id = Context.Message.SecsItem[0].FirstValue<byte>();
+            var texts = Context.Message.SecsItem[1].Items.Select(x => x.GetString()).ToList();
 
             var terminal = Context.Kernel.Feature.Terminals.FirstOrDefault(x => x.Id == id);
             if (terminal == null)
             {
-                await Context.ReplyAsync(
-                    HsmsMessage.Builder
-                        .Reply(Context.Message)
-                        .Item(new BinDataItem((byte)SECS_RESPONSE.ACKC10.NotAvailable))
-                        .Build()
-                );
+                await Context.ReplyAsync(B((byte)SECS_RESPONSE.ACKC10.NotAvailable));
                 return;
             }
 
@@ -32,12 +28,7 @@ namespace SecsGem.NetCore.Handler.Server
                 Texts = texts
             });
 
-            await Context.ReplyAsync(
-                HsmsMessage.Builder
-                    .Reply(Context.Message)
-                    .Item(new BinDataItem((byte)(arg.Return)))
-                    .Build()
-            );
+            await Context.ReplyAsync(B((byte)(arg.Return)));
         }
     }
 }

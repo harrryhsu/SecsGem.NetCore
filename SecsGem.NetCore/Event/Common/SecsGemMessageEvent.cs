@@ -1,4 +1,4 @@
-﻿using SecsGem.NetCore.Hsms;
+﻿using Secs4Net;
 
 namespace SecsGem.NetCore.Event.Common
 {
@@ -6,6 +6,6 @@ namespace SecsGem.NetCore.Event.Common
     {
         public override SecsGemEventType Event => SecsGemEventType.Message;
 
-        public HsmsMessage Message { get; set; }
+        public SecsMessage Message { get; set; }
     }
 }

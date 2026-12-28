@@ -1,6 +1,7 @@
+using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Handler.Common;
-using SecsGem.NetCore.Hsms;
+using static Secs4Net.Item;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -10,8 +11,8 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var id = Context.Message.Root[0].GetString();
-            var body = Context.Message.Root[1].GetBins();
+            var id = Context.Message.SecsItem[0].GetString();
+            var body = Context.Message.SecsItem[1].GetMemory<byte>().ToArray();
             var pp = Context.Kernel.Feature.ProcessPrograms.FirstOrDefault(x => x.Id == id);
 
             if (pp != null)
@@ -19,12 +20,7 @@ namespace SecsGem.NetCore.Handler.Server
                 pp.Body = body;
             }
 
-            await Context.ReplyAsync(
-                HsmsMessage.Builder
-                    .Reply(Context.Message)
-                    .Item(new BinDataItem((byte)(pp != null ? SECS_RESPONSE.ACKC7.Accept : SECS_RESPONSE.ACKC7.PPIDNotFound)))
-                    .Build()
-            );
+            await Context.ReplyAsync(B((byte)(pp != null ? SECS_RESPONSE.ACKC7.Accept : SECS_RESPONSE.ACKC7.PPIDNotFound)));
         }
     }
 }

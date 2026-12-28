@@ -1,6 +1,7 @@
+using Secs4Net;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Handler.Common;
-using SecsGem.NetCore.Hsms;
+using static Secs4Net.Item;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -11,30 +12,25 @@ namespace SecsGem.NetCore.Handler.Server
         public override async Task Execute()
         {
             IEnumerable<DataVariable> items;
-            if (Context.Message.Root.Count == 0)
+            if (Context.Message.SecsItem.Count == 0)
             {
                 items = Context.Kernel.Feature.DataVariables;
             }
             else
             {
-                items = Context.Message.Root.GetListItem().Select(x =>
+                items = Context.Message.SecsItem.Items.Select(x =>
                     Context.Kernel.Feature.DataVariables.FirstOrDefault(y => y.Id == x.GetString())
                     ?? new DataVariable { Id = x.GetString() }
                 ).ToList();
             }
 
-            await Context.ReplyAsync(
-                HsmsMessage.Builder
-                    .Reply(Context.Message)
-                    .Item(new ListDataItem(
-                        items.Select(x => new ListDataItem(
-                            new ADataItem(x.Id),
-                            new ADataItem(x.Description),
-                            new ADataItem(x.Unit)
-                        )).ToArray()
-                    ))
-                    .Build()
-            );
+            await Context.ReplyAsync(L(
+                items.Select(x => L(
+                    A(x.Id),
+                    A(x.Description),
+                    A(x.Unit)
+                )).ToArray()
+            ));
         }
     }
 }

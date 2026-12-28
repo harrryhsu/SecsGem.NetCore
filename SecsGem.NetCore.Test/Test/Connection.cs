@@ -2,7 +2,6 @@ using SecsGem.NetCore.Error;
 using SecsGem.NetCore.State.Client;
 using SecsGem.NetCore.State.Server;
 using SecsGem.NetCore.Test.Helper;
-using System.Net;
 
 namespace SecsGem.NetCore.Test.Test
 {
@@ -14,7 +13,7 @@ namespace SecsGem.NetCore.Test.Test
 
         private async Task Init(bool clientActive, bool serverActive)
         {
-            var target = new IPEndPoint(IPAddress.Loopback, 8080);
+            var target = Target;
             _client = new(new SecsGemOption
             {
                 Debug = true,

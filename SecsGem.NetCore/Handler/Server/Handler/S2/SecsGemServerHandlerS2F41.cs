@@ -1,7 +1,8 @@
+using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Event.Server;
 using SecsGem.NetCore.Handler.Common;
-using SecsGem.NetCore.Hsms;
+using static Secs4Net.Item;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -11,8 +12,8 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var cmd = Context.Message.Root[0].GetString();
-            var param = Context.Message.Root[1].GetListItem().ToDictionary(x => x[0].GetString(), x => x[1].GetString());
+            var cmd = Context.Message.SecsItem[0].GetString();
+            var param = Context.Message.SecsItem[1].Items.ToDictionary(x => x[0].GetString(), x => x[1].GetString());
             var existing = Context.Kernel.Feature.Commands.FirstOrDefault(x => x.Name == cmd);
             SECS_RESPONSE.HCACK ret;
 
@@ -30,15 +31,10 @@ namespace SecsGem.NetCore.Handler.Server
                 ret = evt.Return;
             }
 
-            await Context.ReplyAsync(
-                HsmsMessage.Builder
-                    .Reply(Context.Message)
-                    .Item(new ListDataItem(
-                        new BinDataItem((byte)ret),
-                        new ListDataItem()
-                    ))
-                    .Build()
-            );
+            await Context.ReplyAsync(L(
+                B((byte)ret),
+                L()
+            ));
         }
     }
 }

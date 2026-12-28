@@ -1,13 +1,11 @@
-﻿using SecsGem.NetCore.Connection;
 using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Hsms;
 using System.Reflection;
 
 namespace SecsGem.NetCore.Handler.Common
 {
-    public class SecsGemRequestHandler<TKernal>
+    public abstract class SecsGemRequestHandler<TKernal>
     {
-        protected readonly List<SecsGemHandlerCache> _handlers = new();
+        protected readonly List<SecsGemStreamHandlerCache> _handlers = new();
 
         public SecsGemRequestHandler()
         {
@@ -31,67 +29,29 @@ namespace SecsGem.NetCore.Handler.Common
         {
             if (!type.IsAssignableTo(typeof(SecsGemStreamHandler<TKernal>))) throw new SecsGemException($"[{type}] is not assignable to ISecsGemStreamHandler");
             var functionAttr = type.GetCustomAttribute<SecsGemFunctionTypeAttribute>();
-            var messageAttr = type.GetCustomAttribute<SecsGemMessageAttribute>();
             var streamAttr = type.GetCustomAttribute<SecsGemStreamAttribute>();
-
-            if (messageAttr != null)
+            if (functionAttr == null || streamAttr == null)
             {
-                var handler = _handlers.FirstOrDefault(x => x.IsMatch(messageAttr.Type));
-                if (handler != null)
-                {
-                    _handlers.Remove(handler);
-                }
-
-                _handlers.Add(new SecsGemRequestHandlerCache
-                {
-                    HandlerType = type,
-                    MessageType = messageAttr.Type,
-                });
+                throw new SecsGemException($"[{type}] Missing attribute");
             }
-            else
+
+            _handlers.RemoveAll(x => x.IsMatch(streamAttr.Stream, streamAttr.Function));
+            _handlers.Add(new SecsGemStreamHandlerCache
             {
-                if (functionAttr == null || streamAttr == null)
-                {
-                    throw new SecsGemException($"[{type}] Missing attribute");
-                }
-
-                var handler = _handlers.FirstOrDefault(x => x.IsMatch(streamAttr.Stream, streamAttr.Function));
-                if (handler != null)
-                {
-                    _handlers.Remove(handler);
-                }
-
-                _handlers.Add(new SecsGemStreamHandlerCache
-                {
-                    HandlerType = type,
-                    FunctionType = functionAttr.Type,
-                    Stream = streamAttr.Stream,
-                    Function = streamAttr.Function,
-                });
-            }
+                HandlerType = type,
+                FunctionType = functionAttr.Type,
+                Stream = streamAttr.Stream,
+                Function = streamAttr.Function,
+            });
         }
 
-        internal async Task Handle(SecsGemTcpClient sender, TcpConnection con, TKernal kernel, HsmsMessage message)
-        {
-            var context = new SecsGemRequestContext<TKernal>
-            {
-                Handlers = _handlers,
-                Client = sender,
-                Connection = con,
-                Message = message,
-                Kernel = kernel,
-            };
+        internal abstract Task Handle(SecsGemRequestContext<TKernal> context);
 
-            var handler = _handlers.FirstOrDefault(x => x.IsMatch(message.Header.SType));
-            if (handler != null)
-            {
-                var executor = Activator.CreateInstance(handler.HandlerType) as SecsGemStreamHandler<TKernal>;
-                executor.Context = context;
-                await executor.Execute();
-            }
-            else
-            {
-            }
+        protected static async Task Execute(SecsGemStreamHandlerCache handler, SecsGemRequestContext<TKernal> context)
+        {
+            var executor = Activator.CreateInstance(handler.HandlerType) as SecsGemStreamHandler<TKernal>;
+            executor.Context = context;
+            await executor.Execute();
         }
     }
 }

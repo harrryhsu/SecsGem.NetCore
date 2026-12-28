@@ -1,5 +1,6 @@
+using Secs4Net;
 using SecsGem.NetCore.Handler.Common;
-using SecsGem.NetCore.Hsms;
+using static Secs4Net.Item;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -9,8 +10,8 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var enabled = Context.Message.Root[0].GetBool();
-            var events = Context.Message.Root[1].GetListItem().Select(x => Context.Kernel.Feature.CollectionEvents.FirstOrDefault(y => y.Id == x.GetU4())).ToList();
+            var enabled = Context.Message.SecsItem[0].FirstValue<bool>();
+            var events = Context.Message.SecsItem[1].Items.Select(x => Context.Kernel.Feature.CollectionEvents.FirstOrDefault(y => y.Id == x.FirstValue<uint>())).ToList();
 
             var valid = !events.Any(x => x == null);
             if (valid)
@@ -18,12 +19,7 @@ namespace SecsGem.NetCore.Handler.Server
                 events.ForEach(x => x.Enabled = enabled);
             }
 
-            await Context.ReplyAsync(
-                HsmsMessage.Builder
-                    .Reply(Context.Message)
-                    .Item(new BinDataItem((byte)(valid ? 0x1 : 0x0)))
-                    .Build()
-            );
+            await Context.ReplyAsync(B((byte)(valid ? 0x1 : 0x0)));
         }
     }
 }

@@ -1,6 +1,6 @@
-﻿using SecsGem.NetCore.Buffer;
+using Secs4Net;
 using SecsGem.NetCore.Connection;
-using SecsGem.NetCore.Hsms;
+using SecsGem.NetCore.Enum;
 
 namespace SecsGem.NetCore.Handler.Common
 {
@@ -13,39 +13,76 @@ namespace SecsGem.NetCore.Handler.Common
 
     public class SecsGemRequestContext<TKernal>
     {
-        public TKernal Kernel { get; set; }
+        private readonly HsmsLink _link;
 
-        public List<SecsGemHandlerCache> Handlers { get; set; }
+        private readonly PrimaryMessageWrapper _primary;
 
-        public SecsGemTcpClient Client { get; set; }
+        public TKernal Kernel { get; }
 
-        public TcpConnection Connection { get; set; }
-
-        public HsmsMessage Message { get; set; }
+        public SecsMessage Message => _primary.PrimaryMessage;
 
         public bool HasReplied { get; private set; }
 
-        public async Task ReplyAsync(HsmsMessage msg)
+        internal SecsGemRequestContext(TKernal kernel, HsmsLink link, PrimaryMessageWrapper primary)
         {
-            if (HasReplied) throw new NotImplementedException($"Replied has already been set: {Message}");
-            await Client.SendAsync(Connection, msg);
+            Kernel = kernel;
+            _link = link;
+            _primary = primary;
+        }
+
+        /// <summary>
+        /// Reply with the next function of the same stream
+        /// </summary>
+        public Task ReplyAsync(Item item = null)
+        {
+            return ReplyAsync((byte)(Message.F + 1), item);
+        }
+
+        /// <summary>
+        /// Reply with SxF0
+        /// </summary>
+        public Task AbortAsync()
+        {
+            return ReplyAsync(0, null);
+        }
+
+        private async Task ReplyAsync(byte function, Item item)
+        {
+            if (HasReplied) throw new InvalidOperationException($"Replied has already been set: {Message}");
+
+            // Nothing goes on the wire if the sender did not ask for a reply
+            if (Message.ReplyExpected)
+            {
+                await _primary.TryReplyAsync(new SecsMessage(Message.S, function, false) { SecsItem = item });
+            }
             HasReplied = true;
         }
 
+        /// <summary>
+        /// Report a stream 9 error for this message
+        /// </summary>
         public async Task Error(HsmsErrorCode code)
         {
-            var writer = new ByteBufferWriter();
-            Message.Header.Write(writer);
-            var mhead = writer.ToMemory().ToArray().Skip(4).Take(10).ToArray();
+            if (HasReplied) throw new InvalidOperationException($"Replied has already been set: {Message}");
 
-            await ReplyAsync(
-                HsmsMessage.Builder
-                    .Reply(Message)
-                    .Stream(9)
-                    .Func((byte)code)
-                    .Item(new BinDataItem(mhead))
-                    .Build()
-            );
+            var error = new SecsMessage(9, (byte)code, false) { SecsItem = Item.B(GetHeader()) };
+            await _link.SendAsync(error);
+            HasReplied = true;
+        }
+
+        private byte[] GetHeader()
+        {
+            var header = new MessageHeader
+            {
+                DeviceId = _link.DeviceId,
+                ReplyExpected = Message.ReplyExpected,
+                S = Message.S,
+                F = Message.F,
+                MessageType = MessageType.DataMessage,
+                Id = _primary.Id
+            };
+            ReadOnlySpan<byte> bytes = header;
+            return bytes.ToArray();
         }
     }
 }

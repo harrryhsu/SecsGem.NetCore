@@ -1,8 +1,9 @@
+using Secs4Net;
+using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Event.Common;
 using SecsGem.NetCore.Handler.Common;
 using SecsGem.NetCore.Handler.Server;
-using SecsGem.NetCore.Hsms;
 using SecsGem.NetCore.Test.Helper;
 
 namespace SecsGem.NetCore.Test.Test
@@ -19,7 +20,7 @@ namespace SecsGem.NetCore.Test.Test
                 await _client.Function.S10F3TerminalDisplaySingle(1, "Test");
             });
 
-            Assert.That((HsmsErrorCode)exception.HsmsMessage.Header.F, Is.EqualTo(HsmsErrorCode.IllegalData));
+            Assert.That((HsmsErrorCode)exception.SecsMessage.F, Is.EqualTo(HsmsErrorCode.IllegalData));
         }
 
         [Test]
@@ -32,7 +33,7 @@ namespace SecsGem.NetCore.Test.Test
                 await _client.Function.S10F3TerminalDisplaySingle(1, "Test");
             });
 
-            Assert.That((HsmsErrorCode)exception.HsmsMessage.Header.F, Is.EqualTo(HsmsErrorCode.IllegalData));
+            Assert.That((HsmsErrorCode)exception.SecsMessage.F, Is.EqualTo(HsmsErrorCode.IllegalData));
         }
 
         [Test]
@@ -43,21 +44,16 @@ namespace SecsGem.NetCore.Test.Test
                 if (evt is SecsGemServerOrphanMessageEvent nevt)
                 {
                     var context = nevt.Context;
-                    await context.ReplyAsync(
-                        HsmsMessage.Builder
-                            .Reply(context.Message)
-                            .Item(new BinDataItem((byte)(context.Message.Root.GetBin() + 1)))
-                            .Build()
-                    );
+                    await context.ReplyAsync(Item.B((byte)(context.Message.SecsItem.FirstValue<byte>() + 1)));
                 }
             };
 
-            var message = await _client.Function.Send(HsmsMessage.Builder.Stream(11).Func(1).Item(new BinDataItem(1)).Build());
+            var message = await _client.Function.Send(new SecsMessage(11, 1) { SecsItem = Item.B(1) });
 
             byte ret = 0;
             Assert.DoesNotThrow(() =>
             {
-                ret = message.Root.GetBin();
+                ret = message.SecsItem.FirstValue<byte>();
             });
 
             Assert.That(ret, Is.EqualTo(2));

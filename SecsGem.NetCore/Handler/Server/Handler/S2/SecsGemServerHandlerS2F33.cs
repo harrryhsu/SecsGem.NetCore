@@ -1,7 +1,8 @@
+using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Handler.Common;
-using SecsGem.NetCore.Hsms;
+using static Secs4Net.Item;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -11,20 +12,15 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var dataId = Context.Message.Root[0].GetU4();
-            var reports = Context.Message.Root[1].GetListItem();
+            var dataId = Context.Message.SecsItem[0].FirstValue<uint>();
+            var reports = Context.Message.SecsItem[1].Items;
 
-            if (reports.Count == 0)
+            if (reports.Length == 0)
             {
                 Context.Kernel.Feature.CollectionReports.Clear();
                 Context.Kernel.Feature.CollectionEvents.ForEach(x => x.CollectionReports.Clear());
 
-                await Context.ReplyAsync(
-                    HsmsMessage.Builder
-                        .Reply(Context.Message)
-                        .Item(new BinDataItem((byte)SECS_RESPONSE.DRACK.Ok))
-                        .Build()
-                );
+                await Context.ReplyAsync(B((byte)SECS_RESPONSE.DRACK.Ok));
                 return;
             }
 
@@ -33,20 +29,15 @@ namespace SecsGem.NetCore.Handler.Server
 
             foreach (var report in reports)
             {
-                var id = report[0].GetU4();
-                var dvIds = report[1].GetListItem().Select(x => x.GetString());
+                var id = report[0].FirstValue<uint>();
+                var dvIds = report[1].Items.Select(x => x.GetString());
                 var existing = Context.Kernel.Feature.CollectionReports.FirstOrDefault(x => x.Id == id);
 
                 if (dvIds.Count() == 0)
                 {
                     if (existing == null)
                     {
-                        await Context.ReplyAsync(
-                           HsmsMessage.Builder
-                               .Reply(Context.Message)
-                               .Item(new BinDataItem((byte)SECS_RESPONSE.DRACK.InvalidFormat))
-                               .Build()
-                        );
+                        await Context.ReplyAsync(B((byte)SECS_RESPONSE.DRACK.InvalidFormat));
                         return;
                     }
                     else
@@ -58,22 +49,12 @@ namespace SecsGem.NetCore.Handler.Server
                 {
                     if (existing != null)
                     {
-                        await Context.ReplyAsync(
-                           HsmsMessage.Builder
-                               .Reply(Context.Message)
-                               .Item(new BinDataItem((byte)SECS_RESPONSE.DRACK.AlreadyDefined))
-                               .Build()
-                        );
+                        await Context.ReplyAsync(B((byte)SECS_RESPONSE.DRACK.AlreadyDefined));
                         return;
                     }
                     else if (dvIds.Any(x => Context.Kernel.Feature.DataVariables.All(y => y.Id != x)))
                     {
-                        await Context.ReplyAsync(
-                          HsmsMessage.Builder
-                              .Reply(Context.Message)
-                              .Item(new BinDataItem((byte)SECS_RESPONSE.DRACK.InvalidVid))
-                              .Build()
-                        );
+                        await Context.ReplyAsync(B((byte)SECS_RESPONSE.DRACK.InvalidVid));
                         return;
                     }
                     else
@@ -97,12 +78,7 @@ namespace SecsGem.NetCore.Handler.Server
                 Context.Kernel.Feature.CollectionReports.Add(x);
             });
 
-            await Context.ReplyAsync(
-                HsmsMessage.Builder
-                    .Reply(Context.Message)
-                    .Item(new BinDataItem((byte)SECS_RESPONSE.DRACK.Ok))
-                    .Build()
-            );
+            await Context.ReplyAsync(B((byte)SECS_RESPONSE.DRACK.Ok));
         }
     }
 }

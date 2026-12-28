@@ -1,6 +1,7 @@
+using Secs4Net;
 using SecsGem.NetCore.Handler.Common;
-using SecsGem.NetCore.Hsms;
 using SecsGem.NetCore.State.Server;
+using static Secs4Net.Item;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -12,12 +13,7 @@ namespace SecsGem.NetCore.Handler.Server
         {
             var success = await Context.Kernel.State.TriggerAsync(GemServerStateTrigger.GoOnline, false);
             var res = (byte)(success ? 0 : 1);
-            await Context.ReplyAsync(
-                HsmsMessage.Builder
-                    .Reply(Context.Message)
-                    .Item(new BinDataItem(res))
-                    .Build()
-            );
+            await Context.ReplyAsync(B(res));
         }
     }
 }

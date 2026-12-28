@@ -1,6 +1,7 @@
+using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Handler.Common;
-using SecsGem.NetCore.Hsms;
+using static Secs4Net.Item;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -10,22 +11,17 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            if (Context.Message.Root.Count == 0)
+            if (Context.Message.SecsItem.Count == 0)
             {
                 Context.Kernel.Feature.ProcessPrograms.Clear();
             }
             else
             {
-                var pps = Context.Message.Root.GetListItem().Select(x => Context.Kernel.Feature.ProcessPrograms.FirstOrDefault(y => y.Id == x.GetString()));
+                var pps = Context.Message.SecsItem.Items.Select(x => Context.Kernel.Feature.ProcessPrograms.FirstOrDefault(y => y.Id == x.GetString()));
 
                 if (pps.Any(x => x == null))
                 {
-                    await Context.ReplyAsync(
-                        HsmsMessage.Builder
-                            .Reply(Context.Message)
-                            .Item(new BinDataItem((byte)SECS_RESPONSE.ACKC7.PPIDNotFound))
-                            .Build()
-                    );
+                    await Context.ReplyAsync(B((byte)SECS_RESPONSE.ACKC7.PPIDNotFound));
                     return;
                 }
 
@@ -35,12 +31,7 @@ namespace SecsGem.NetCore.Handler.Server
                 }
             }
 
-            await Context.ReplyAsync(
-                HsmsMessage.Builder
-                    .Reply(Context.Message)
-                    .Item(new BinDataItem((byte)SECS_RESPONSE.ACKC7.Accept))
-                    .Build()
-            );
+            await Context.ReplyAsync(B((byte)SECS_RESPONSE.ACKC7.Accept));
         }
     }
 }

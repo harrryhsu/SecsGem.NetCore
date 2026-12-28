@@ -1,6 +1,7 @@
+using Secs4Net;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Handler.Common;
-using SecsGem.NetCore.Hsms;
+using static Secs4Net.Item;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -10,29 +11,24 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var ids = Context.Message.Root.Cast<U4DataItem>();
+            var ids = Context.Message.SecsItem.GetMemory<uint>().ToArray();
             IEnumerable<Alarm> items;
-            if (ids.Count == 0)
+            if (ids.Length == 0)
             {
                 items = Context.Kernel.Feature.Alarms;
             }
             else
             {
-                items = ids.Values.Select(x => Context.Kernel.Feature.Alarms.FirstOrDefault(y => y.Id == x) ?? new Alarm { Id = x }).ToList();
+                items = ids.Select(x => Context.Kernel.Feature.Alarms.FirstOrDefault(y => y.Id == x) ?? new Alarm { Id = x }).ToList();
             }
 
-            await Context.ReplyAsync(
-                HsmsMessage.Builder
-                    .Reply(Context.Message)
-                    .Item(new ListDataItem(
-                        items.Select(x => new ListDataItem(
-                            new BinDataItem((byte)(x.Enabled ? 128 : 0)),
-                            new U4DataItem(x.Id),
-                            new ADataItem(x.Description)
-                        )).ToArray()
-                    ))
-                    .Build()
-            );
+            await Context.ReplyAsync(L(
+                items.Select(x => L(
+                    B((byte)(x.Enabled ? 128 : 0)),
+                    U4(x.Id),
+                    A(x.Description)
+                )).ToArray()
+            ));
         }
     }
 }

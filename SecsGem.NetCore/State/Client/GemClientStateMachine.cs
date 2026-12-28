@@ -33,17 +33,14 @@ namespace SecsGem.NetCore.State.Client
 
             _state.Configure(GemClientStateModel.Selected)
                 .Permit(GemClientStateTrigger.EstablishCommunication, GemClientStateModel.ControlOffLine)
-                .Permit(GemClientStateTrigger.Deselect, GemClientStateModel.Connected)
                 .Permit(GemClientStateTrigger.Disconnect, GemClientStateModel.Disconnected);
 
             _state.Configure(GemClientStateModel.ControlOffLine)
                 .PermitIf(GemClientStateTrigger.GoOnline, GemClientStateModel.ControlOnline)
-                .Permit(GemClientStateTrigger.Deselect, GemClientStateModel.Connected)
                 .Permit(GemClientStateTrigger.Disconnect, GemClientStateModel.Disconnected);
 
             _state.Configure(GemClientStateModel.ControlOnline)
                 .Permit(GemClientStateTrigger.GoOffline, GemClientStateModel.ControlOffLine)
-                .Permit(GemClientStateTrigger.Deselect, GemClientStateModel.Connected)
                 .Permit(GemClientStateTrigger.Disconnect, GemClientStateModel.Disconnected);
 
             foreach (var state in _state.GetInfo().States)
@@ -93,7 +90,7 @@ namespace SecsGem.NetCore.State.Client
                     Force = force
                 });
 
-                if (!res.Accept) return false;
+                if (!res.Accept && !force) return false;
 
                 await _state.FireAsync(trigger);
                 return true;

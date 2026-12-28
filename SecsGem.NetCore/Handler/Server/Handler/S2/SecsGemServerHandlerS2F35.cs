@@ -1,6 +1,7 @@
+using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Handler.Common;
-using SecsGem.NetCore.Hsms;
+using static Secs4Net.Item;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -10,45 +11,30 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var dataId = Context.Message.Root[0].GetU4();
-            var events = Context.Message.Root[1].GetListItem();
+            var dataId = Context.Message.SecsItem[0].FirstValue<uint>();
+            var events = Context.Message.SecsItem[1].Items;
 
-            if (events.Count == 0)
+            if (events.Length == 0)
             {
                 Context.Kernel.Feature.CollectionEvents.ForEach(x => x.CollectionReports.Clear());
-                await Context.ReplyAsync(
-                   HsmsMessage.Builder
-                       .Reply(Context.Message)
-                       .Item(new BinDataItem((byte)SECS_RESPONSE.LRACK.Ok))
-                       .Build()
-                );
+                await Context.ReplyAsync(B((byte)SECS_RESPONSE.LRACK.Ok));
                 return;
             }
 
             foreach (var evt in events)
             {
-                var id = evt[0].GetU4();
-                var rpids = evt[1].GetListItem().Select(x => x.GetU4());
+                var id = evt[0].FirstValue<uint>();
+                var rpids = evt[1].Items.Select(x => x.FirstValue<uint>());
                 var existing = Context.Kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Id == id);
 
                 if (existing == null)
                 {
-                    await Context.ReplyAsync(
-                        HsmsMessage.Builder
-                            .Reply(Context.Message)
-                            .Item(new BinDataItem((byte)SECS_RESPONSE.LRACK.OneOrMoreCeidInvalid))
-                            .Build()
-                    );
+                    await Context.ReplyAsync(B((byte)SECS_RESPONSE.LRACK.OneOrMoreCeidInvalid));
                     return;
                 }
                 else if (rpids.Any(x => Context.Kernel.Feature.CollectionReports.All(y => y.Id != x)))
                 {
-                    await Context.ReplyAsync(
-                        HsmsMessage.Builder
-                            .Reply(Context.Message)
-                            .Item(new BinDataItem((byte)SECS_RESPONSE.LRACK.OneOrMoreRptidInvalid))
-                            .Build()
-                    );
+                    await Context.ReplyAsync(B((byte)SECS_RESPONSE.LRACK.OneOrMoreRptidInvalid));
                     return;
                 }
                 else
@@ -58,12 +44,7 @@ namespace SecsGem.NetCore.Handler.Server
                         var existingReport = existing.CollectionReports.FirstOrDefault(x => x.Id == rpid);
                         if (existingReport != null)
                         {
-                            await Context.ReplyAsync(
-                                HsmsMessage.Builder
-                                    .Reply(Context.Message)
-                                    .Item(new BinDataItem((byte)SECS_RESPONSE.LRACK.OneOrMoreCeidAlreadyDefined))
-                                    .Build()
-                            );
+                            await Context.ReplyAsync(B((byte)SECS_RESPONSE.LRACK.OneOrMoreCeidAlreadyDefined));
                             return;
                         }
                     }
@@ -72,8 +53,8 @@ namespace SecsGem.NetCore.Handler.Server
 
             foreach (var evt in events)
             {
-                var id = evt[0].GetU4();
-                var rpids = evt[1].GetListItem().Select(x => x.GetU4());
+                var id = evt[0].FirstValue<uint>();
+                var rpids = evt[1].Items.Select(x => x.FirstValue<uint>());
                 var existing = Context.Kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Id == id);
 
                 if (rpids.Count() == 0)
@@ -90,12 +71,7 @@ namespace SecsGem.NetCore.Handler.Server
                 }
             }
 
-            await Context.ReplyAsync(
-                HsmsMessage.Builder
-                    .Reply(Context.Message)
-                    .Item(new BinDataItem((byte)SECS_RESPONSE.LRACK.Ok))
-                    .Build()
-            );
+            await Context.ReplyAsync(B((byte)SECS_RESPONSE.LRACK.Ok));
         }
     }
 }

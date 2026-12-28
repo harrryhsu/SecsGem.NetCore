@@ -1,6 +1,7 @@
+using Secs4Net;
 using SecsGem.NetCore.Handler.Common;
-using SecsGem.NetCore.Hsms;
 using System.Globalization;
+using static Secs4Net.Item;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -12,12 +13,7 @@ namespace SecsGem.NetCore.Handler.Server
         {
             var now = DateTime.Now.ToString("o", CultureInfo.InvariantCulture);
 
-            await Context.ReplyAsync(
-                HsmsMessage.Builder
-                    .Reply(Context.Message)
-                    .Item(new ADataItem(now))
-                    .Build()
-            );
+            await Context.ReplyAsync(A(now));
         }
     }
 }

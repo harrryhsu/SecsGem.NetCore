@@ -2,7 +2,7 @@
 
   <PropertyGroup>
 	<IsPackable>true</IsPackable>
-	<TargetFramework>net6.0</TargetFramework>
+	<TargetFramework>net8.0</TargetFramework>
     <Nullable>disable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <OutputType>Library</OutputType>
@@ -13,7 +13,7 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <RepositoryUrl>https://github.com/harrryhsu/SecsGem.NetCore</RepositoryUrl>
     <PackageLicenseFile>LICENSE</PackageLicenseFile>
-	<Version>1.1.0</Version>
+	<Version>2.0.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -28,6 +28,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Secs4Net" Version="3.1.0" />
     <PackageReference Include="Stateless" Version="5.16.0" />
   </ItemGroup>
 

@@ -1,7 +1,8 @@
+using Secs4Net;
 using SecsGem.NetCore.Event.Server;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Handler.Common;
-using SecsGem.NetCore.Hsms;
+using static Secs4Net.Item;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -11,7 +12,7 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var id = Context.Message.Root.GetU4();
+            var id = Context.Message.SecsItem.FirstValue<uint>();
             var ce = Context.Kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Id == id) ?? new CollectionEvent { Id = id };
 
             await Context.Kernel.Emit(new SecsGemGetDataVariableEvent
@@ -19,26 +20,21 @@ namespace SecsGem.NetCore.Handler.Server
                 Params = ce.CollectionReports.SelectMany(x => x.DataVariables)
             });
 
-            await Context.ReplyAsync(
-                HsmsMessage.Builder
-                    .Reply(Context.Message)
-                    .Item(new ListDataItem(
-                        new U4DataItem(0),
-                        new U4DataItem(id),
-                        new ListDataItem(
-                            ce.CollectionReports
-                                .Select(x => new ListDataItem(
-                                    new U4DataItem(x.Id),
-                                    new ListDataItem(
-                                        x.DataVariables
-                                        .Select(x => new ADataItem(x.Value))
-                                        .ToArray()
-                                )
-                            )).ToArray()
+            await Context.ReplyAsync(L(
+                U4(0),
+                U4(id),
+                L(
+                    ce.CollectionReports
+                        .Select(x => L(
+                            U4(x.Id),
+                            L(
+                                x.DataVariables
+                                .Select(x => A(x.Value))
+                                .ToArray()
                         )
-                    ))
-                    .Build()
-            );
+                    )).ToArray()
+                )
+            ));
         }
     }
 }

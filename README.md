@@ -2,7 +2,19 @@
 
 # SecsGem.NetCore
 
-Just a naive implementation of HSMS protocol and certain SecsGem function.
+Just a naive implementation of certain SecsGem function, HSMS and SECS-II are handled by [secs4net](https://github.com/mkjeff/secs4net).
+
+Requires .NET 8.
+
+## Upgrading from 1.x
+
+- `HsmsMessage` and the `DataItem` classes are replaced by `SecsMessage` and `Item` from secs4net, e.g. `new U4DataItem(1)` is now `Item.U4(1)`, `GetU4()` is now `FirstValue<uint>()`
+- Handlers reply with `Context.ReplyAsync(item)`, stream and function are filled in, and nothing is sent if the sender did not ask for a reply
+- `SecsGemTransactionException.HsmsMessage` is now `SecsMessage`, `HsmsErrorCode` moved to `SecsGem.NetCore.Enum`
+- `SecsGemOption.T8` is removed, secs4net does not enforce it
+- `Function.Select` and `Function.Deselect` are removed, select is automatic and secs4net does not support deselect
+- `TcpBufferSize` is now the socket receive buffer and defaults to 65536, remove an explicit 4096 since it makes large messages very slow on Linux
+- Messages with a device id other than `SecsGemOption.DeviceId` (default 0) are rejected with S9F1
 
 Only the below feature is supported and not all function of the below feature is implemented.
 
@@ -209,7 +221,7 @@ All function's spec and naming are from [Hume software](http://www.hume.com/secs
     /// <summary>
     /// Disconnect immediately
     /// </summary>
-    public async Task Separate(CancellationToken ct = default);
+    public Task Separate();
 
     /// <summary>
     /// Transition the local state machine to online remote
@@ -224,10 +236,10 @@ All function's spec and naming are from [Hume software](http://www.hume.com/secs
     public async Task<bool> GoOnlineLocal();
 
     /// <summary>
-    /// Send user provided HSMS message to host
+    /// Send user provided message to host
     /// </summary>
-    /// <returns>HSMS message response</returns>
-    public async Task<HsmsMessage> Send(HsmsMessage message, CancellationToken ct = default);
+    /// <returns>Reply, or null if the message does not expect one</returns>
+    public Task<SecsMessage> Send(SecsMessage message, CancellationToken ct = default);
 
 ## SecsGemClient Usage
 
@@ -237,8 +249,10 @@ Client interface is developed for testing purpose, but the actual usage is also 
     {
         // Network target
         Target = new IPEndPoint(IPAddress.Parse(ip), port),
-        // Tcp receive buffer size
-        TcpBufferSize = 4096,
+        // Device id, has to match the equipment
+        DeviceId = 0,
+        // Tcp receive buffer size, does not limit the message size
+        TcpBufferSize = 65536,
         // Enable debug log through Logger 
         Debug = false,
         // If client should initiate S1F13
@@ -248,10 +262,10 @@ Client interface is developed for testing purpose, but the actual usage is also 
         Logger = (msg) => Console.WriteLine(msg),
         // Default message timeout
         T3 = 3000,
-        // Not selected timeout, only has effect for SecsGemServer
+        // Control message (select, link test) reply timeout
+        T6 = 5000,
+        // Not selected timeout
         T7 = 3000,
-        // Byte receive timeout
-        T8 = 500,
     });
 
      _client.OnEvent += async (sender, evt) =>
@@ -266,18 +280,14 @@ Client interface is developed for testing purpose, but the actual usage is also 
 
 ## Message handler override
 
-HsmsMessage that is not handled by the default handler included in the package can be handled by the OrphanMessage event
+Message that is not handled by the default handler included in the package can be handled by the OrphanMessage event
 
     public async Task OrphanMessage(SecsGemServerOrphanMessageEvent evt)
     {
         var message = evt.Context.Message;
-        if (message.Header.SType == HsmsMessageType.DataMessage && message.Header.S == 11 && message.Header.F == 1)
+        if (message.S == 11 && message.F == 1)
         {
-            await evt.Context.ReplyAsync(
-                HsmsMessage.Builder
-                    .Reply(message)
-                    .Item(new BinDataItem(1)).Build()
-            );
+            await evt.Context.ReplyAsync(Item.B(1));
         }
     }
 
@@ -289,11 +299,7 @@ Or an additional handler can be registered to the kernel
     {
         public override async Task Execute()
         {
-            await Context.ReplyAsync(
-                HsmsMessage.Builder
-                    .Reply(Context.Message)
-                    .Item(new BinDataItem(1)).Build()
-            );
+            await Context.ReplyAsync(Item.B(1));
         }
     }
 

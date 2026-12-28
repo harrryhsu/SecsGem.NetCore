@@ -1,8 +1,9 @@
+using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Event.Server;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Handler.Common;
-using SecsGem.NetCore.Hsms;
+using static Secs4Net.Item;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -13,40 +14,25 @@ namespace SecsGem.NetCore.Handler.Server
         public override async Task Execute()
         {
             List<EquipmentConstant> ecs = new();
-            foreach (var item in Context.Message.Root.GetListItem())
+            foreach (var item in Context.Message.SecsItem.Items)
             {
-                var id = item[0].GetU4();
+                var id = item[0].FirstValue<uint>();
                 if (!int.TryParse(item[1].GetString(), out var intVal))
                 {
-                    await Context.ReplyAsync(
-                        HsmsMessage.Builder
-                            .Reply(Context.Message)
-                            .Item(new BinDataItem((byte)SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange))
-                            .Build()
-                    );
+                    await Context.ReplyAsync(B((byte)SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
                     return;
                 }
 
                 var ec = Context.Kernel.Feature.EquipmentConstants.FirstOrDefault(x => x.Id == id);
                 if (ec == null)
                 {
-                    await Context.ReplyAsync(
-                        HsmsMessage.Builder
-                            .Reply(Context.Message)
-                            .Item(new BinDataItem((byte)SECS_RESPONSE.EAC.OneOrMoreConstantDoNotExist))
-                            .Build()
-                    );
+                    await Context.ReplyAsync(B((byte)SECS_RESPONSE.EAC.OneOrMoreConstantDoNotExist));
                     return;
                 }
 
                 if (intVal > ec.Max || intVal < ec.Min)
                 {
-                    await Context.ReplyAsync(
-                        HsmsMessage.Builder
-                            .Reply(Context.Message)
-                            .Item(new BinDataItem((byte)SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange))
-                            .Build()
-                    );
+                    await Context.ReplyAsync(B((byte)SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
                     return;
                 }
 
@@ -59,12 +45,7 @@ namespace SecsGem.NetCore.Handler.Server
                 Params = ecs
             });
 
-            await Context.ReplyAsync(
-                HsmsMessage.Builder
-                    .Reply(Context.Message)
-                    .Item(new BinDataItem((byte)SECS_RESPONSE.EAC.Ok))
-                    .Build()
-            );
+            await Context.ReplyAsync(B((byte)SECS_RESPONSE.EAC.Ok));
         }
     }
 }

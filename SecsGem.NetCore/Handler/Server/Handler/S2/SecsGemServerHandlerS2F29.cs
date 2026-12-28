@@ -1,6 +1,7 @@
+using Secs4Net;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Handler.Common;
-using SecsGem.NetCore.Hsms;
+using static Secs4Net.Item;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -11,33 +12,28 @@ namespace SecsGem.NetCore.Handler.Server
         public override async Task Execute()
         {
             IEnumerable<EquipmentConstant> items;
-            if (Context.Message.Root.Count == 0)
+            if (Context.Message.SecsItem.Count == 0)
             {
                 items = Context.Kernel.Feature.EquipmentConstants;
             }
             else
             {
-                items = Context.Message.Root.GetListItem().Select(x =>
-                    Context.Kernel.Feature.EquipmentConstants.FirstOrDefault(y => y.Id == x.GetU4())
-                    ?? new EquipmentConstant { Id = x.GetU4() }
+                items = Context.Message.SecsItem.Items.Select(x =>
+                    Context.Kernel.Feature.EquipmentConstants.FirstOrDefault(y => y.Id == x.FirstValue<uint>())
+                    ?? new EquipmentConstant { Id = x.FirstValue<uint>() }
                 ).ToList();
             }
 
-            await Context.ReplyAsync(
-                HsmsMessage.Builder
-                    .Reply(Context.Message)
-                    .Item(new ListDataItem(
-                        items.Select(x => new ListDataItem(
-                            new U4DataItem(x.Id),
-                            new ADataItem(x.Name),
-                            new ADataItem(x.Min.ToString()),
-                            new ADataItem(x.Max.ToString()),
-                            new ADataItem(x.Default.ToString()),
-                            new ADataItem(x.Unit)
-                        )).ToArray()
-                    ))
-                    .Build()
-            );
+            await Context.ReplyAsync(L(
+                items.Select(x => L(
+                    U4(x.Id),
+                    A(x.Name),
+                    A(x.Min.ToString()),
+                    A(x.Max.ToString()),
+                    A(x.Default.ToString()),
+                    A(x.Unit)
+                )).ToArray()
+            ));
         }
     }
 }

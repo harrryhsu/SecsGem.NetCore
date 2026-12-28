@@ -1,10 +1,10 @@
-﻿using SecsGem.NetCore.Connection;
+﻿using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Event.Common;
 using SecsGem.NetCore.Feature.Server;
-using SecsGem.NetCore.Hsms;
 using SecsGem.NetCore.State.Client;
+using static Secs4Net.Item;
 
 namespace SecsGem.NetCore.Function
 {
@@ -12,79 +12,24 @@ namespace SecsGem.NetCore.Function
     {
         private readonly SecsGemClient _kernel;
 
-        private readonly SecsGemTcpClient _tcp;
-
         public GemClientFunction(SecsGemClient kernel)
         {
             _kernel = kernel;
-            _tcp = kernel._tcp;
         }
 
-        public async Task<bool> Select(CancellationToken ct = default)
+        /// <summary>
+        /// Send Separate.req and disconnect immediately
+        /// </summary>
+        public Task Separate()
         {
-            var msg = await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Type(HsmsMessageType.SelectReq)
-                    .Build(),
-                ct
-            );
-
-            if (msg.Header.SType != HsmsMessageType.SelectRsp || msg.Header.F != 0)
-            {
-                await _kernel.Emit(new SecsGemErrorEvent
-                {
-                    Message = "Server rejected select Contextuest",
-                });
-                return false;
-            }
-            else
-            {
-                await _kernel.State.TriggerAsync(GemClientStateTrigger.Select, true);
-                return true;
-            }
-        }
-
-        public async Task<bool> Deselect(CancellationToken ct = default)
-        {
-            var res = await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Type(HsmsMessageType.DeselectReq)
-                    .Build(),
-                ct
-            );
-
-            return res.Header.SType == HsmsMessageType.DeselectRsp;
-        }
-
-        public async Task Separate(CancellationToken ct = default)
-        {
-            try
-            {
-                if (_tcp.Online)
-                {
-                    await _tcp.SendAsync(
-                       HsmsMessage.Builder
-                           .Type(HsmsMessageType.SeparateReq)
-                           .Build(),
-                       ct
-                    );
-                    await _kernel.State.TriggerAsync(GemClientStateTrigger.Disconnect, true);
-                }
-            }
-            catch { }
+            return _kernel.Disconnect();
         }
 
         public async Task<bool> S1F13EstablishCommunicationsRequest(CancellationToken ct = default)
         {
-            var msg = await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(1)
-                    .Func(13)
-                    .Build(),
-                ct
-            );
+            var msg = await _kernel.SendAsync(1, 13, null, ct);
 
-            var ack = msg.Root[0].GetBin();
+            var ack = msg.SecsItem[0].FirstValue<byte>();
             if (ack == 1)
             {
                 await _kernel.Emit(new SecsGemErrorEvent
@@ -96,8 +41,8 @@ namespace SecsGem.NetCore.Function
             else
             {
                 await _kernel.State.TriggerAsync(GemClientStateTrigger.EstablishCommunication, true);
-                _kernel.Device.Model = msg.Root[1][0].GetString();
-                _kernel.Device.Revision = msg.Root[1][1].GetString();
+                _kernel.Device.Model = msg.SecsItem[1][0].GetString();
+                _kernel.Device.Revision = msg.SecsItem[1][1].GetString();
                 return true;
             }
         }
@@ -106,13 +51,7 @@ namespace SecsGem.NetCore.Function
         {
             try
             {
-                await _tcp.SendAndWaitForReplyAsync(
-                   HsmsMessage.Builder
-                       .Stream(1)
-                       .Func(1)
-                       .Build(),
-                   ct
-                );
+                await _kernel.SendAsync(1, 1, null, ct);
             }
             catch (SecsGemTransactionException)
             {
@@ -124,27 +63,15 @@ namespace SecsGem.NetCore.Function
 
         public async Task S1F15RequestOffLine(CancellationToken ct = default)
         {
-            await _tcp.SendAndWaitForReplyAsync(
-               HsmsMessage.Builder
-                   .Stream(1)
-                   .Func(15)
-                   .Build(),
-               ct
-            );
+            await _kernel.SendAsync(1, 15, null, ct);
 
             await _kernel.State.TriggerAsync(GemClientStateTrigger.GoOffline, true);
         }
 
         public async Task<bool> S1F17RequestOnline(CancellationToken ct = default)
         {
-            var msg = await _tcp.SendAndWaitForReplyAsync(
-               HsmsMessage.Builder
-                   .Stream(1)
-                   .Func(17)
-                   .Build(),
-               ct
-            );
-            var ack = msg.Root.GetBin() != 1;
+            var msg = await _kernel.SendAsync(1, 17, null, ct);
+            var ack = msg.SecsItem.FirstValue<byte>() != 1;
 
             if (ack)
             {
@@ -158,23 +85,16 @@ namespace SecsGem.NetCore.Function
         {
             ids ??= Array.Empty<uint>();
 
-            var msg = await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(1)
-                    .Func(11)
-                    .Item(new ListDataItem(ids.Select(x => new U4DataItem(x)).ToArray()))
-                    .Build(),
-                ct
-            );
+            var msg = await _kernel.SendAsync(1, 11, L(ids.Select(x => U4(x)).ToArray()), ct);
 
             List<StatusVariable> svs = new();
-            for (var i = 0; i < msg.Root.Count; i++)
+            for (var i = 0; i < msg.SecsItem.Count; i++)
             {
                 svs.Add(new StatusVariable
                 {
-                    Id = msg.Root[i][0].GetU4(),
-                    Name = msg.Root[i][1].GetString(),
-                    Unit = msg.Root[i][2].GetString(),
+                    Id = msg.SecsItem[i][0].FirstValue<uint>(),
+                    Name = msg.SecsItem[i][1].GetString(),
+                    Unit = msg.SecsItem[i][2].GetString(),
                 });
             }
 
@@ -183,19 +103,12 @@ namespace SecsGem.NetCore.Function
 
         public async Task<Dictionary<uint, string>> S1F3SelectedEquipmentStatusRequest(IEnumerable<uint> ids, CancellationToken ct = default)
         {
-            var msg = await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(1)
-                    .Func(3)
-                    .Item(new ListDataItem(ids.Select(x => new U4DataItem((uint)x)).ToArray()))
-                    .Build(),
-                ct
-            );
+            var msg = await _kernel.SendAsync(1, 3, L(ids.Select(x => U4((uint)x)).ToArray()), ct);
 
             Dictionary<uint, string> values = new();
-            for (var i = 0; i < msg.Root.Count; i++)
+            for (var i = 0; i < msg.SecsItem.Count; i++)
             {
-                values[ids.ElementAt(i)] = msg.Root[i].GetString();
+                values[ids.ElementAt(i)] = msg.SecsItem[i].GetString();
             }
 
             return values;
@@ -205,23 +118,16 @@ namespace SecsGem.NetCore.Function
         {
             if (ids == null) ids = Array.Empty<string>();
 
-            var msg = await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(1)
-                    .Func(21)
-                    .Item(new ListDataItem(ids.Select(x => new ADataItem(x)).ToArray()))
-                    .Build(),
-                ct
-            );
+            var msg = await _kernel.SendAsync(1, 21, L(ids.Select(x => A(x)).ToArray()), ct);
 
             List<DataVariable> dvs = new();
-            for (var i = 0; i < msg.Root.Count; i++)
+            for (var i = 0; i < msg.SecsItem.Count; i++)
             {
                 dvs.Add(new DataVariable
                 {
-                    Id = msg.Root[i][0].GetString(),
-                    Description = msg.Root[i][1].GetString(),
-                    Unit = msg.Root[i][2].GetString(),
+                    Id = msg.SecsItem[i][0].GetString(),
+                    Description = msg.SecsItem[i][1].GetString(),
+                    Unit = msg.SecsItem[i][2].GetString(),
                 });
             }
 
@@ -232,47 +138,33 @@ namespace SecsGem.NetCore.Function
         {
             if (!ecs.Any()) return 0;
 
-            var msg = await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(2)
-                    .Func(15)
-                    .Item(new ListDataItem(
-                        ecs.Select(ec => new ListDataItem(
-                            new U4DataItem(ec.Id),
-                            new ADataItem(ec.Value.ToString())
-                        )).ToArray()
-                    ))
-                    .Build(),
-                ct
-            );
+            var msg = await _kernel.SendAsync(2, 15, L(
+                ecs.Select(ec => L(
+                    U4(ec.Id),
+                    A(ec.Value.ToString())
+                )).ToArray()
+            ), ct);
 
-            return (SECS_RESPONSE.EAC)msg.Root.GetBin();
+            return (SECS_RESPONSE.EAC)msg.SecsItem.FirstValue<byte>();
         }
 
         public async Task<IEnumerable<EquipmentConstant>> S2F29EquipmentConstantNamelistRequest(IEnumerable<uint> ids = null, CancellationToken ct = default)
         {
             if (ids == null) ids = Array.Empty<uint>();
 
-            var msg = await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(2)
-                    .Func(29)
-                    .Item(new ListDataItem(ids.Select(x => new U4DataItem(x)).ToArray()))
-                    .Build(),
-                ct
-            );
+            var msg = await _kernel.SendAsync(2, 29, L(ids.Select(x => U4(x)).ToArray()), ct);
 
             List<EquipmentConstant> svs = new();
-            for (var i = 0; i < msg.Root.Count; i++)
+            for (var i = 0; i < msg.SecsItem.Count; i++)
             {
                 svs.Add(new EquipmentConstant
                 {
-                    Id = msg.Root[i][0].GetU4(),
-                    Name = msg.Root[i][1].GetString(),
-                    Min = int.Parse(msg.Root[i][2].GetString()),
-                    Max = int.Parse(msg.Root[i][3].GetString()),
-                    Default = int.Parse(msg.Root[i][4].GetString()),
-                    Unit = msg.Root[i][5].GetString(),
+                    Id = msg.SecsItem[i][0].FirstValue<uint>(),
+                    Name = msg.SecsItem[i][1].GetString(),
+                    Min = int.Parse(msg.SecsItem[i][2].GetString()),
+                    Max = int.Parse(msg.SecsItem[i][3].GetString()),
+                    Default = int.Parse(msg.SecsItem[i][4].GetString()),
+                    Unit = msg.SecsItem[i][5].GetString(),
                 });
             }
 
@@ -283,19 +175,12 @@ namespace SecsGem.NetCore.Function
         {
             if (ids == null) ids = Array.Empty<uint>();
 
-            var msg = await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(2)
-                    .Func(13)
-                    .Item(new ListDataItem(ids.Select(x => new U4DataItem(x)).ToArray()))
-                    .Build(),
-                ct
-            );
+            var msg = await _kernel.SendAsync(2, 13, L(ids.Select(x => U4(x)).ToArray()), ct);
 
             Dictionary<uint, int> values = new();
-            for (var i = 0; i < msg.Root.Count; i++)
+            for (var i = 0; i < msg.SecsItem.Count; i++)
             {
-                values[ids.ElementAt(i)] = int.Parse(msg.Root[i].GetString());
+                values[ids.ElementAt(i)] = int.Parse(msg.SecsItem[i].GetString());
             }
 
             return values;
@@ -305,28 +190,21 @@ namespace SecsGem.NetCore.Function
         {
             if (ids == null) ids = Array.Empty<uint>();
 
-            var msg = await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(1)
-                    .Func(23)
-                    .Item(new ListDataItem(ids.Select(x => new U4DataItem(x)).ToArray()))
-                    .Build(),
-                ct
-            );
+            var msg = await _kernel.SendAsync(1, 23, L(ids.Select(x => U4(x)).ToArray()), ct);
 
             List<CollectionEvent> dvs = new();
-            for (var i = 0; i < msg.Root.Count; i++)
+            for (var i = 0; i < msg.SecsItem.Count; i++)
             {
                 dvs.Add(new CollectionEvent
                 {
-                    Id = msg.Root[i][0].GetU4(),
-                    Name = msg.Root[i][1].GetString(),
+                    Id = msg.SecsItem[i][0].FirstValue<uint>(),
+                    Name = msg.SecsItem[i][1].GetString(),
                     CollectionReports = new()
                     {
                         new CollectionReport
                         {
-                            DataVariables = msg.Root[i][2]
-                                .GetListItem()
+                            DataVariables = msg.SecsItem[i][2]
+                                .Items
                                 .Select(x => new DataVariable { Id = x.GetString() })
                                 .ToList()
                         }
@@ -339,63 +217,45 @@ namespace SecsGem.NetCore.Function
 
         public async Task<SECS_RESPONSE.DRACK> S2F33DefineReport(uint dataId, IEnumerable<CollectionReport> report, CancellationToken ct = default)
         {
-            var msg = await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(2)
-                    .Func(33)
-                    .Item(
-                        new ListDataItem(
-                            new U4DataItem(dataId),
-                            new ListDataItem(
-                                report
-                                    .Select(
-                                        x => new ListDataItem(
-                                            new U4DataItem(x.Id),
-                                            new ListDataItem(
-                                                x.DataVariables.Select(dv => new ADataItem(dv.Id)).ToArray()
-                                            )
-                                        )
-                                    )
-                                    .ToArray()
+            var msg = await _kernel.SendAsync(2, 33, L(
+                U4(dataId),
+                L(
+                    report
+                        .Select(
+                            x => L(
+                                U4(x.Id),
+                                L(
+                                    x.DataVariables.Select(dv => A(dv.Id)).ToArray()
+                                )
                             )
                         )
-                    )
-                    .Build(),
-                ct
-            );
+                        .ToArray()
+                )
+            ), ct);
 
-            var ack = (SECS_RESPONSE.DRACK)msg.Root.GetBin();
+            var ack = (SECS_RESPONSE.DRACK)msg.SecsItem.FirstValue<byte>();
             return ack;
         }
 
         public async Task<SECS_RESPONSE.LRACK> S2F35LinkEventReport(uint dataId, IEnumerable<CollectionEvent> ces, CancellationToken ct = default)
         {
-            var msg = await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(2)
-                    .Func(35)
-                    .Item(
-                        new ListDataItem(
-                            new U4DataItem(dataId),
-                            new ListDataItem(
-                                ces
-                                    .Select(
-                                        x => new ListDataItem(
-                                            new U4DataItem(x.Id),
-                                            new ListDataItem(
-                                                x.CollectionReports.Select(report => new U4DataItem(report.Id)).ToArray()
-                                            )
-                                        )
-                                    )
-                                    .ToArray()
+            var msg = await _kernel.SendAsync(2, 35, L(
+                U4(dataId),
+                L(
+                    ces
+                        .Select(
+                            x => L(
+                                U4(x.Id),
+                                L(
+                                    x.CollectionReports.Select(report => U4(report.Id)).ToArray()
+                                )
                             )
                         )
-                    )
-                    .Build(),
-                ct
-            );
+                        .ToArray()
+                )
+            ), ct);
 
-            var ack = (SECS_RESPONSE.LRACK)msg.Root.GetBin();
+            var ack = (SECS_RESPONSE.LRACK)msg.SecsItem.FirstValue<byte>();
             return ack;
         }
 
@@ -403,23 +263,16 @@ namespace SecsGem.NetCore.Function
         {
             if (ids == null) ids = Array.Empty<uint>();
 
-            var msg = await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(2)
-                    .Func(55)
-                    .Item(new ListDataItem(
-                        ids.Select(x => new U4DataItem(x)).ToArray()
-                    ))
-                    .Build(),
-                ct
-            );
+            var msg = await _kernel.SendAsync(2, 55, L(
+                ids.Select(x => U4(x)).ToArray()
+            ), ct);
 
-            var res = msg.Root.GetListItem().Select(x => new CollectionEvent
+            var res = msg.SecsItem.Items.Select(x => new CollectionEvent
             {
-                Id = x[0].GetU4(),
+                Id = x[0].FirstValue<uint>(),
                 Name = x[1].GetString(),
-                CollectionReports = x[2].GetListItem()
-                    .Select(report => new CollectionReport { Id = report.GetU4() })
+                CollectionReports = x[2].Items
+                    .Select(report => new CollectionReport { Id = report.FirstValue<uint>() })
                     .ToList(),
             }).ToList();
 
@@ -428,53 +281,32 @@ namespace SecsGem.NetCore.Function
 
         public async Task<bool> S2F37EnableDisableEventReport(bool active, IEnumerable<uint> ids, CancellationToken ct = default)
         {
-            var msg = await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(2)
-                    .Func(37)
-                    .Item(
-                        new ListDataItem(
-                            new BoolDataItem(active),
-                            new ListDataItem(
-                                ids
-                                    .Select(id => new U4DataItem(id))
-                                    .ToArray()
-                            )
-                        )
-                    )
-                    .Build(),
-                ct
-            );
+            var msg = await _kernel.SendAsync(2, 37, L(
+                Boolean(active),
+                L(
+                    ids
+                        .Select(id => U4(id))
+                        .ToArray()
+                )
+            ), ct);
 
-            var ack = msg.Root[0].GetBin() == 0;
+            var ack = msg.SecsItem[0].FirstValue<byte>() == 0;
             return ack;
         }
 
         public async Task<IEnumerable<uint>> S2F57RequestEnabledEvents(CancellationToken ct = default)
         {
-            var msg = await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(2)
-                    .Func(57)
-                    .Build(),
-                ct
-            );
+            var msg = await _kernel.SendAsync(2, 57, null, ct);
 
-            var res = msg.Root.GetListItem().Select(x => x.GetU4()).ToList();
+            var res = msg.SecsItem.Items.Select(x => x.FirstValue<uint>()).ToList();
             return res;
         }
 
         public async Task<IEnumerable<uint>> S2F51RequestReportIdentifiers(CancellationToken ct = default)
         {
-            var msg = await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(2)
-                    .Func(51)
-                    .Build(),
-                ct
-            );
+            var msg = await _kernel.SendAsync(2, 51, null, ct);
 
-            var res = msg.Root.GetListItem().Select(x => x.GetU4()).ToList();
+            var res = msg.SecsItem.Items.Select(x => x.FirstValue<uint>()).ToList();
             return res;
         }
 
@@ -482,22 +314,15 @@ namespace SecsGem.NetCore.Function
         {
             if (ids == null) ids = Array.Empty<uint>();
 
-            var msg = await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(2)
-                    .Func(53)
-                    .Item(new ListDataItem(
-                        ids.Select(x => new U4DataItem(x)).ToArray()
-                    ))
-                    .Build(),
-                ct
-            );
+            var msg = await _kernel.SendAsync(2, 53, L(
+                ids.Select(x => U4(x)).ToArray()
+            ), ct);
 
-            var res = msg.Root.GetListItem().Select(x => new CollectionReport
+            var res = msg.SecsItem.Items.Select(x => new CollectionReport
             {
-                Id = x[0].GetU4(),
+                Id = x[0].FirstValue<uint>(),
                 DataVariables = x[1]
-                    .GetListItem()
+                    .Items
                     .Select(dv => new DataVariable { Id = dv.GetString() })
                     .ToList()
             }).ToList();
@@ -507,40 +332,25 @@ namespace SecsGem.NetCore.Function
 
         public async Task<SECS_RESPONSE.HCACK> S2F41HostCommandSend(string name, Dictionary<string, string> param, CancellationToken ct = default)
         {
-            var msg = await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(2)
-                    .Func(41)
-                    .Item(
-                        new ListDataItem(
-                            new ADataItem(name),
-                            new ListDataItem(
-                                param.Select(x => new ListDataItem(
-                                    new ADataItem(x.Key),
-                                    new ADataItem(x.Value)
-                                )).ToArray()
-                            )
-                        )
-                    )
-                    .Build(),
-                ct
-            );
+            var msg = await _kernel.SendAsync(2, 41, L(
+                A(name),
+                L(
+                    param.Select(x => L(
+                        A(x.Key),
+                        A(x.Value)
+                    )).ToArray()
+                )
+            ), ct);
 
-            var ack = (SECS_RESPONSE.HCACK)msg.Root[0].GetBin();
+            var ack = (SECS_RESPONSE.HCACK)msg.SecsItem[0].FirstValue<byte>();
             return ack;
         }
 
         public async Task<string> S2F17DateAndTimeRequest(CancellationToken ct = default)
         {
-            var msg = await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(2)
-                    .Func(17)
-                    .Build(),
-                ct
-            );
+            var msg = await _kernel.SendAsync(2, 17, null, ct);
 
-            return msg.Root.GetString();
+            return msg.SecsItem.GetString();
         }
 
         public async Task<bool> S2F31DateAndTimeSetRequest(DateTime time, CancellationToken ct = default)
@@ -550,51 +360,30 @@ namespace SecsGem.NetCore.Function
 
         public async Task<bool> S2F31DateAndTimeSetRequest(string time, CancellationToken ct = default)
         {
-            var msg = await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(2)
-                    .Func(31)
-                    .Item(new ADataItem(time))
-                    .Build(),
-                ct
-            );
+            var msg = await _kernel.SendAsync(2, 31, A(time), ct);
 
-            var ack = msg.Root.GetBin() == 0;
+            var ack = msg.SecsItem.FirstValue<byte>() == 0;
             return ack;
         }
 
         public async Task S5F3EnableDisableAlarmSend(uint id, bool active, CancellationToken ct = default)
         {
-            await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(5)
-                    .Func(3)
-                    .Item(new ListDataItem(
-                        new BinDataItem((byte)(active ? 128 : 0)),
-                        new U4DataItem(id)
-                    ))
-                    .Build(),
-                ct
-            );
+            await _kernel.SendAsync(5, 3, L(
+                B((byte)(active ? 128 : 0)),
+                U4(id)
+            ), ct);
         }
 
         public async Task<IEnumerable<Alarm>> S5F5ListAlarmsRequest(IEnumerable<uint> ids = null, CancellationToken ct = default)
         {
             if (ids == null) ids = Array.Empty<uint>();
 
-            var msg = await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(5)
-                    .Func(5)
-                    .Item(new U4DataItem(ids.ToArray()))
-                    .Build(),
-                ct
-            );
+            var msg = await _kernel.SendAsync(5, 5, U4(ids.ToArray()), ct);
 
-            var alarms = msg.Root.GetListItem().Select(x => new Alarm
+            var alarms = msg.SecsItem.Items.Select(x => new Alarm
             {
-                Id = x[1].GetU4(),
-                Enabled = x[0].GetBin() >= 128,
+                Id = x[1].FirstValue<uint>(),
+                Enabled = x[0].FirstValue<byte>() >= 128,
                 Description = x[2].GetString(),
             });
 
@@ -603,18 +392,12 @@ namespace SecsGem.NetCore.Function
 
         public async Task<IEnumerable<Alarm>> S5F7ListEnabledAlarmRequest(CancellationToken ct = default)
         {
-            var msg = await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(5)
-                    .Func(7)
-                    .Build(),
-                ct
-            );
+            var msg = await _kernel.SendAsync(5, 7, null, ct);
 
-            var alarms = msg.Root.GetListItem().Select(x => new Alarm
+            var alarms = msg.SecsItem.Items.Select(x => new Alarm
             {
-                Id = x[1].GetU4(),
-                Enabled = x[0].GetBin() >= 128,
+                Id = x[1].FirstValue<uint>(),
+                Enabled = x[0].FirstValue<byte>() >= 128,
                 Description = x[2].GetString(),
             });
 
@@ -623,61 +406,34 @@ namespace SecsGem.NetCore.Function
 
         public async Task<SECS_RESPONSE.PPGNT> S7F1ProcessProgramLoadInquire(string id, uint length, CancellationToken ct = default)
         {
-            var msg = await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(7)
-                    .Func(1)
-                    .Item(
-                        new ListDataItem(
-                            new ADataItem(id),
-                            new U4DataItem(length)
-                        )
-                    )
-                    .Build(),
-                ct
-            );
+            var msg = await _kernel.SendAsync(7, 1, L(
+                A(id),
+                U4(length)
+            ), ct);
 
-            var ack = (SECS_RESPONSE.PPGNT)msg.Root.GetBin();
+            var ack = (SECS_RESPONSE.PPGNT)msg.SecsItem.FirstValue<byte>();
             return ack;
         }
 
         public async Task<SECS_RESPONSE.ACKC7> S7F3ProcessProgramSend(string id, byte[] body, CancellationToken ct = default)
         {
-            var msg = await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(7)
-                    .Func(3)
-                    .Item(
-                        new ListDataItem(
-                            new ADataItem(id),
-                            new BinDataItem(body)
-                        )
-                    )
-                    .Build(),
-                ct
-            );
+            var msg = await _kernel.SendAsync(7, 3, L(
+                A(id),
+                B(body)
+            ), ct);
 
-            var ack = (SECS_RESPONSE.ACKC7)msg.Root.GetBin();
+            var ack = (SECS_RESPONSE.ACKC7)msg.SecsItem.FirstValue<byte>();
             return ack;
         }
 
         public async Task<ProcessProgram> S7F5ProcessProgramRequest(string id, CancellationToken ct = default)
         {
-            var msg = await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(7)
-                    .Func(5)
-                    .Item(
-                        new ADataItem(id)
-                    )
-                    .Build(),
-                ct
-            );
+            var msg = await _kernel.SendAsync(7, 5, A(id), ct);
 
             var pp = new ProcessProgram
             {
-                Id = msg.Root[0].GetString(),
-                Body = msg.Root[1].GetBins(),
+                Id = msg.SecsItem[0].GetString(),
+                Body = msg.SecsItem[1].GetMemory<byte>().ToArray(),
             };
 
             return pp;
@@ -685,15 +441,9 @@ namespace SecsGem.NetCore.Function
 
         public async Task<IEnumerable<string>> S7F19CurrentProcessProgramDirRequest(CancellationToken ct = default)
         {
-            var msg = await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(7)
-                    .Func(19)
-                    .Build(),
-                ct
-            );
+            var msg = await _kernel.SendAsync(7, 19, null, ct);
 
-            var ppids = msg.Root.GetListItem().Select(x => x.GetString()).ToList();
+            var ppids = msg.SecsItem.Items.Select(x => x.GetString()).ToList();
             return ppids;
         }
 
@@ -701,80 +451,47 @@ namespace SecsGem.NetCore.Function
         {
             if (ids == null) ids = Array.Empty<string>();
 
-            var msg = await _tcp.SendAndWaitForReplyAsync(
-                HsmsMessage.Builder
-                    .Stream(7)
-                    .Func(17)
-                    .Item(
-                        new ListDataItem(ids.Select(x => new ADataItem(x)).ToArray())
-                    )
-                    .Build(),
-                ct
-            );
+            var msg = await _kernel.SendAsync(7, 17, L(ids.Select(x => A(x)).ToArray()), ct);
 
-            var ack = (SECS_RESPONSE.ACKC7)msg.Root.GetBin();
+            var ack = (SECS_RESPONSE.ACKC7)msg.SecsItem.FirstValue<byte>();
             return ack;
         }
 
         public async Task<SECS_RESPONSE.ACKC10> S10F3TerminalDisplaySingle(byte id, string text, CancellationToken ct = default)
         {
-            var reply = await _tcp.SendAndWaitForReplyAsync(
-                  HsmsMessage.Builder
-                      .Stream(10)
-                      .Func(3)
-                      .ReplyExpected()
-                      .Item(new ListDataItem(
-                          new BinDataItem(id),
-                          new ADataItem(text)
-                      ))
-                      .Build(),
-                  ct
-               );
+            var reply = await _kernel.SendAsync(10, 3, L(
+                B(id),
+                A(text)
+            ), ct);
 
-            var code = reply.Root.GetBin();
+            var code = reply.SecsItem.FirstValue<byte>();
             return (SECS_RESPONSE.ACKC10)code;
         }
 
         public async Task<SECS_RESPONSE.ACKC10> S10F5TerminalDisplayMultiBlock(byte id, IEnumerable<string> texts, CancellationToken ct = default)
         {
-            var reply = await _tcp.SendAndWaitForReplyAsync(
-                  HsmsMessage.Builder
-                      .Stream(10)
-                      .Func(5)
-                      .ReplyExpected()
-                      .Item(new ListDataItem(
-                          new BinDataItem(id),
-                          new ListDataItem(texts.Select(text => new ADataItem(text)))
-                      ))
-                      .Build(),
-                  ct
-               );
+            var reply = await _kernel.SendAsync(10, 5, L(
+                B(id),
+                L(texts.Select(text => A(text)))
+            ), ct);
 
-            var code = reply.Root.GetBin();
+            var code = reply.SecsItem.FirstValue<byte>();
             return (SECS_RESPONSE.ACKC10)code;
         }
 
         public async Task<SECS_RESPONSE.ACKC10> S10F9Broadcast(string text, CancellationToken ct = default)
         {
-            var reply = await _tcp.SendAndWaitForReplyAsync(
-                  HsmsMessage.Builder
-                      .Stream(10)
-                      .Func(9)
-                      .ReplyExpected()
-                      .Item(new ListDataItem(
-                          new ADataItem(text)
-                      ))
-                      .Build(),
-                  ct
-               );
+            var reply = await _kernel.SendAsync(10, 9, L(
+                A(text)
+            ), ct);
 
-            var code = reply.Root.GetBin();
+            var code = reply.SecsItem.FirstValue<byte>();
             return (SECS_RESPONSE.ACKC10)code;
         }
 
-        public Task<HsmsMessage> Send(HsmsMessage message, CancellationToken ct = default)
+        public Task<SecsMessage> Send(SecsMessage message, CancellationToken ct = default)
         {
-            return _tcp.SendAndWaitForReplyAsync(message, ct);
+            return _kernel.SendAsync(message, ct);
         }
     }
 }

@@ -1,6 +1,7 @@
+using Secs4Net;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Handler.Common;
-using SecsGem.NetCore.Hsms;
+using static Secs4Net.Item;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -10,18 +11,13 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var id = Context.Message.Root.GetString();
+            var id = Context.Message.SecsItem.GetString();
             var pp = Context.Kernel.Feature.ProcessPrograms.FirstOrDefault(x => x.Id == id) ?? new ProcessProgram { Id = id };
 
-            await Context.ReplyAsync(
-                HsmsMessage.Builder
-                    .Reply(Context.Message)
-                    .Item(new ListDataItem(
-                        new ADataItem(id),
-                        new BinDataItem(pp.Body)
-                    ))
-                    .Build()
-            );
+            await Context.ReplyAsync(L(
+                A(id),
+                B(pp.Body)
+            ));
         }
     }
 }
