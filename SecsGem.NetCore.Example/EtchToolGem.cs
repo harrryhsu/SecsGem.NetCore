@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Hosting;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Feature.Common;
@@ -29,9 +30,10 @@ namespace SecsGem.NetCore.Example
     }
 
     /// <summary>
-    /// Connects the machine to the library: what the host wants goes to the machine, what the machine does is reported to the host
+    /// Connects the machine to the library: what the host wants goes to the machine, what the machine does is reported to the host.
+    /// A hosted service, so it listens to the machine from the start and not only once the host asks for something.
     /// </summary>
-    public class EtchToolGem : ISecsGemEquipment
+    public class EtchToolGem : BackgroundService, ISecsGemEquipment
     {
         private readonly EtchTool _tool;
 
@@ -53,7 +55,6 @@ namespace SecsGem.NetCore.Example
             tool.WaferDone += (lot, wafer, temperature) => Report(Ids.WaferDone, (Ids.LotId, lot), (Ids.WaferNumber, wafer), (Ids.WaferTemperature, temperature));
             tool.LotFinished += (lot, completed) => Report(completed ? Ids.LotCompleted : Ids.LotAborted, (Ids.LotId, lot));
             tool.OverheatChanged += x => _reports.Writer.TryWrite(() => _gem.Function.S5F1AlarmReportSend(Ids.Overheat, x));
-            _ = SendReports();
         }
 
         /// <summary>
@@ -164,9 +165,9 @@ namespace SecsGem.NetCore.Example
             });
         }
 
-        private async Task SendReports()
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
-            await foreach (var send in _reports.Reader.ReadAllAsync())
+            await foreach (var send in _reports.Reader.ReadAllAsync(stoppingToken))
             {
                 try
                 {

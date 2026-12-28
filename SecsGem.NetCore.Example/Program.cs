@@ -26,6 +26,8 @@ builder.Services.AddSecsGem(option =>
     // Keeps what the host set up, run the example twice and the constant is still there
     option.StoragePath = Path.Combine(AppContext.BaseDirectory, "etch-tool.db");
 });
+// After AddSecsGem, so it stops before the server
+builder.Services.AddHostedService(x => x.GetRequiredService<EtchToolGem>());
 using var app = builder.Build();
 app.UseSecsGem<EtchToolGem>(EtchToolGem.Setup);
 
