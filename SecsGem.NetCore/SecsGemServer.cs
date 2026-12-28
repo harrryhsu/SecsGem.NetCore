@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Hosting;
 using Secs4Net;
 using SecsGem.NetCore.Connection;
 using SecsGem.NetCore.Enum;

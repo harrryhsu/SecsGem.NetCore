@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using SecsGem.NetCore.Feature.Server;
 
 namespace SecsGem.NetCore.Extension
@@ -14,7 +16,7 @@ namespace SecsGem.NetCore.Extension
 
         /// <typeparam name="TEquipment">Service that is called for everything the equipment has to do, every call has its own scope</typeparam>
         /// <param name="setup">Adds what the equipment has, runs right away and before the server starts</param>
-        public static void UseSecsGem<TEquipment>(this WebApplication app, Action<SecsGemServerFeature> setup = null) where TEquipment : ISecsGemEquipment
+        public static void UseSecsGem<TEquipment>(this IHost app, Action<SecsGemServerFeature> setup = null) where TEquipment : ISecsGemEquipment
         {
             var server = app.Services.GetRequiredService<SecsGemServer>();
             if (setup != null) server.Feature.Edit(setup);

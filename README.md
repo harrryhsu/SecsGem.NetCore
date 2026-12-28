@@ -14,6 +14,7 @@ Requires .NET 8.
 - `T3` and `T7` default to the 45 and 10 seconds of the standard instead of 1 second
 - `ConnectAsync` returns once communication is established and not when TCP is connected. It throws if that takes longer than `T3`. Do not await it inside of a method of `ISecsGemHost`, start it with `Task.Run` there
 - The client answers a message it does not know or can not read with SxF0, only the equipment sends stream 9
+- ASP.NET Core is not needed anymore, `UseSecsGem` works on every `IHost`. A project that used ASP.NET Core only through this package has to reference it itself
 - `SecsGemOption.T8` is removed, secs4net does not enforce it
 - `SecsGemOption.ActiveConnect` is removed, both sides always send S1F13 once selected and repeat it until communication is established
 - `S6F11EventReportSend` does nothing for a disabled collection event, set `Enabled = true` or let the host enable it with S2F37
@@ -85,7 +86,7 @@ Not supported: limits monitoring, S9F11, process program transfer started by the
 
 ## SecsGemServer Usage
 
-The library was designed to be used with Asp.NetCore Web Application.
+Works with every .NET host, such as an ASP.NET Core application, a worker service or `Host.CreateApplicationBuilder`.
 
     var builder = WebApplication.CreateBuilder(args);
     builder.Services.AddScoped<MyEquipment>();
@@ -111,7 +112,7 @@ The library was designed to be used with Asp.NetCore Web Application.
     });
     app.Run();
 
-Without ASP.NET create it directly:
+Without a host create it directly:
 
     var secsgem = new SecsGemServer(new SecsGemOption { Target = new(IPAddress.Any, 5000) });
     secsgem.Equipment = new MyEquipment(equipment);
