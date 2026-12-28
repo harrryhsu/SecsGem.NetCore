@@ -39,7 +39,7 @@ await client.State.WaitForState(GemClientStateModel.ControlOnline);
 await client.Function.S2F15NewEquipmentConstantSend(new List<EquipmentConstant>
 {
     new() {
-        Id = 1,
+        Id = 2,
         Value = 20
     }
 });
@@ -47,12 +47,12 @@ Console.WriteLine($"Equipment.Arg: {equipment.Arg}");
 //Equipment.Arg: 20
 
 await client.Function.S2F41HostCommandSend("START", new());
-var sv = await client.Function.S1F3SelectedEquipmentStatusRequest(new uint[] { 1 });
+var sv = await client.Function.S1F3SelectedEquipmentStatusRequest(new SecsId[] { 1 });
 Console.WriteLine($"Equipment.Running: {sv.FirstOrDefault().Value}");
 //Equipment.Running: true
 
 await client.Function.S2F41HostCommandSend("STOP", new());
-sv = await client.Function.S1F3SelectedEquipmentStatusRequest(new uint[] { 1 });
+sv = await client.Function.S1F3SelectedEquipmentStatusRequest(new SecsId[] { 1 });
 Console.WriteLine($"Equipment.Running: {sv.FirstOrDefault().Value}");
 //Equipment.Running: false
 

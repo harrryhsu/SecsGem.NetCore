@@ -114,16 +114,5 @@ namespace SecsGem.NetCore.Test.Test
             for (var i = 0; i < 40; i++) item = L(item);
             Assert.Throws<FormatException>(() => item.ToValue());
         }
-
-        [TestCase("LOT", SecsFormat.ASCII)]
-        [TestCase("1000", SecsFormat.U4)]
-        [TestCase("0100", SecsFormat.ASCII)]
-        [TestCase("-1", SecsFormat.ASCII)]
-        [TestCase("99999999999", SecsFormat.ASCII)]
-        public void Variable_Id(string id, SecsFormat format)
-        {
-            Assert.That(id.ToVid().Format, Is.EqualTo(format));
-            Assert.That(id.ToVid().ToText(), Is.EqualTo(id));
-        }
     }
 }

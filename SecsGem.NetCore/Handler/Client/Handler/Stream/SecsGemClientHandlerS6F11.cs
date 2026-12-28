@@ -13,8 +13,7 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var dataId = Context.Message.SecsItem[0].ToUInt();
-            var ceid = Context.Message.SecsItem[1].ToUInt();
+            var ceid = Context.Message.SecsItem[1].ToId();
 
             var ce = new CollectionEvent
             {
@@ -23,10 +22,10 @@ namespace SecsGem.NetCore.Handler.Server
                     .Items
                     .Select(report => new CollectionReport
                     {
-                        Id = report[0].ToUInt(),
-                        DataVariables = report[1]
+                        Id = report[0].ToId(),
+                        Variables = report[1]
                             .Items
-                            .Select(dv => new DataVariable
+                            .Select(dv => new Variable
                             {
                                 Value = dv.ToValue(),
                             })

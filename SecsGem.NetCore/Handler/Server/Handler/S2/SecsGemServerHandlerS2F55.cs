@@ -12,7 +12,7 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            List<CollectionEvent> items;
+            IEnumerable<CollectionEvent> items;
             if (Context.Message.SecsItem.Count == 0)
             {
                 items = Context.Kernel.Feature.CollectionEvents;
@@ -20,17 +20,17 @@ namespace SecsGem.NetCore.Handler.Server
             else
             {
                 items = Context.Message.SecsItem.Items.Select(x =>
-                    Context.Kernel.Feature.CollectionEvents.FirstOrDefault(y => y.Id == x.ToUInt())
-                    ?? new CollectionEvent { Id = x.ToUInt() }
+                    Context.Kernel.Feature.CollectionEvents.FirstOrDefault(y => y.Id == x.ToId())
+                    ?? new CollectionEvent { Id = x.ToId() }
                 ).ToList();
             }
 
             await Context.ReplyAsync(L(
                 items.Select(x => L(
-                    U4(x.Id),
+                    x.Id.ToItem(),
                     A(x.Name),
                     L(
-                        x.CollectionReports.Select(x => U4(x.Id)).ToArray())
+                        x.CollectionReports.Select(x => x.Id.ToItem()).ToArray())
                     )
                 ).ToArray()
             ));

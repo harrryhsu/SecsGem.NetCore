@@ -23,7 +23,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Get_Status_Variable()
         {
             var svs = await _client.Function.S1F11StatusVariableNamelistRequest();
-            var values = await _client.Function.S1F3SelectedEquipmentStatusRequest(new uint[] { 1 });
+            var values = await _client.Function.S1F3SelectedEquipmentStatusRequest(new SecsId[] { 1 });
 
             Assert.That(svs.Count(), Is.EqualTo(1));
             Assert.That(values.Count(), Is.EqualTo(1));
@@ -55,7 +55,7 @@ namespace SecsGem.NetCore.Test.Test
             };
 
             var svs = await _client.Function.S1F11StatusVariableNamelistRequest();
-            var values = await _client.Function.S1F3SelectedEquipmentStatusRequest(new uint[] { 1 });
+            var values = await _client.Function.S1F3SelectedEquipmentStatusRequest(new SecsId[] { 1 });
 
             Assert.That(svs.Count(), Is.EqualTo(1));
             Assert.That(values.Count(), Is.EqualTo(1));
@@ -75,8 +75,8 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Get_All_Status_Variables_With_No_Id()
         {
-            var values = await _client.Function.S1F3SelectedEquipmentStatusRequest(Array.Empty<uint>());
-            Assert.That(values.Keys, Is.EqualTo(new uint[] { SV.Id }));
+            var values = await _client.Function.S1F3SelectedEquipmentStatusRequest(Array.Empty<SecsId>());
+            Assert.That(values.Keys, Is.EqualTo(new SecsId[] { SV.Id }));
         }
 
         [Test]

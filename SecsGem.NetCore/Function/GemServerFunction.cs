@@ -4,6 +4,7 @@ using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Event.Common;
 using SecsGem.NetCore.Event.Server;
+using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.State.Server;
 using static Secs4Net.Item;
 
@@ -103,12 +104,12 @@ namespace SecsGem.NetCore.Function
         }
 
         /// <summary>
-        /// S6F11 Send collection event, message is only sent if the event is enabled, SecsGemGetDataVariableEvent is triggered to populate the collection event data variables
+        /// S6F11 Send collection event, message is only sent if the event is enabled, the Get events of the variables in the linked reports are triggered to populate them
         /// </summary>
         /// <exception cref="SecsGemInvalidOperationException"></exception>
         /// <exception cref="SecsGemConnectionException"></exception>
         /// <exception cref="SecsGemTransactionException"></exception>
-        public async Task S6F11EventReportSend(uint id, CancellationToken ct = default)
+        public async Task S6F11EventReportSend(SecsId id, CancellationToken ct = default)
         {
             if (!_kernel.State.IsReadable) throw new SecsGemInvalidOperationException();
 
@@ -116,26 +117,31 @@ namespace SecsGem.NetCore.Function
             if (ce == null) throw new SecsGemException("Id not found");
             if (!ce.Enabled) return;
 
-            await _kernel.Emit(new SecsGemGetDataVariableEvent
-            {
-                Params = ce.CollectionReports.SelectMany(x => x.DataVariables)
-            });
-
             await _kernel.SendAsync(6, 11, L(
                 U4(0),
-                U4(ce.Id),
-                L(
-                    ce.CollectionReports
-                        .Select(x => L(
-                            U4(x.Id),
-                            L(
-                                x.DataVariables
-                                    .Select(x => x.Value.ToItem())
-                                    .ToArray()
-                            )
-                        )).ToArray()
-                )
+                ce.Id.ToItem(),
+                await GetReports(ce)
             ), ct);
+        }
+
+        /// <summary>
+        /// Refresh the variables of the linked reports and build the report list of S6F11 and S6F16
+        /// </summary>
+        internal async Task<Item> GetReports(CollectionEvent ce)
+        {
+            var variables = ce.CollectionReports.SelectMany(x => x.Variables).Distinct().ToList();
+            var statusVariables = variables.OfType<StatusVariable>().ToList();
+            var equipmentConstants = variables.OfType<EquipmentConstant>().ToList();
+
+            await _kernel.Emit(new SecsGemGetDataVariableEvent { Params = variables.OfType<DataVariable>().ToList() });
+            if (statusVariables.Count > 0) await _kernel.Emit(new SecsGemGetStatusVariableEvent { Params = statusVariables });
+            if (equipmentConstants.Count > 0) await _kernel.Emit(new SecsGemGetEquipmentConstantEvent { Params = equipmentConstants });
+
+            return L(ce.CollectionReports
+                .Select(x => L(
+                    x.Id.ToItem(),
+                    L(x.Variables.Select(y => y.Value.ToItem()).ToArray())
+                )).ToArray());
         }
 
         /// <summary>

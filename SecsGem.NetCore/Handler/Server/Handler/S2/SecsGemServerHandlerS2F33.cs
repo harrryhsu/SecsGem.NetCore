@@ -18,7 +18,7 @@ namespace SecsGem.NetCore.Handler.Server
             if (reports.Length == 0)
             {
                 Context.Kernel.Feature.CollectionReports.Clear();
-                Context.Kernel.Feature.CollectionEvents.ForEach(x => x.CollectionReports.Clear());
+                foreach (var x in Context.Kernel.Feature.CollectionEvents) x.CollectionReports.Clear();
 
                 await Context.ReplyAsync(B((byte)SECS_RESPONSE.DRACK.Ok));
                 return;
@@ -29,11 +29,11 @@ namespace SecsGem.NetCore.Handler.Server
 
             foreach (var report in reports)
             {
-                var id = report[0].ToUInt();
-                var dvIds = report[1].Items.Select(x => x.ToText());
+                var id = report[0].ToId();
+                var vids = report[1].Items.Select(x => x.ToId()).ToList();
                 var existing = Context.Kernel.Feature.CollectionReports.FirstOrDefault(x => x.Id == id);
 
-                if (dvIds.Count() == 0)
+                if (vids.Count == 0)
                 {
                     if (existing == null)
                     {
@@ -47,12 +47,12 @@ namespace SecsGem.NetCore.Handler.Server
                 }
                 else
                 {
-                    if (existing != null)
+                    if (existing != null || add.Any(x => x.Id == id))
                     {
                         await Context.ReplyAsync(B((byte)SECS_RESPONSE.DRACK.AlreadyDefined));
                         return;
                     }
-                    else if (dvIds.Any(x => Context.Kernel.Feature.DataVariables.All(y => y.Id != x)))
+                    else if (vids.Any(x => Context.Kernel.Feature.FindVariable(x) == null))
                     {
                         await Context.ReplyAsync(B((byte)SECS_RESPONSE.DRACK.InvalidVid));
                         return;
@@ -62,7 +62,7 @@ namespace SecsGem.NetCore.Handler.Server
                         add.Add(new CollectionReport
                         {
                             Id = id,
-                            DataVariables = dvIds.Select(x => Context.Kernel.Feature.DataVariables.First(y => y.Id == x)).ToList()
+                            Variables = vids.Select(x => Context.Kernel.Feature.FindVariable(x)).ToList()
                         });
                     }
                 }
@@ -71,7 +71,7 @@ namespace SecsGem.NetCore.Handler.Server
             remove.ForEach(x =>
             {
                 Context.Kernel.Feature.CollectionReports.Remove(x);
-                Context.Kernel.Feature.CollectionEvents.ForEach(ce => ce.CollectionReports.RemoveAll(y => y.Id == x.Id));
+                foreach (var ce in Context.Kernel.Feature.CollectionEvents) ce.CollectionReports.RemoveAll(y => y.Id == x.Id);
             });
 
             add.ForEach(x =>

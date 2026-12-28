@@ -17,7 +17,7 @@ namespace SecsGem.NetCore.Handler.Server
             List<(EquipmentConstant Constant, object Value)> changes = new();
             foreach (var item in Context.Message.SecsItem.Items)
             {
-                var id = item[0].ToUInt();
+                var id = item[0].ToId();
                 var ec = Context.Kernel.Feature.EquipmentConstants.FirstOrDefault(x => x.Id == id);
                 if (ec == null)
                 {

@@ -11,7 +11,7 @@ namespace SecsGem.NetCore.Handler.Server
         public override async Task Execute()
         {
             await Context.ReplyAsync(L(
-                Context.Kernel.Feature.CollectionEvents.Where(x => x.Enabled).Select(x => U4(x.Id)).ToArray()
+                Context.Kernel.Feature.CollectionEvents.Where(x => x.Enabled).Select(x => x.Id.ToItem()).ToArray()
             ));
         }
     }

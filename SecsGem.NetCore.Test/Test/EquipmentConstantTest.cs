@@ -27,7 +27,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Get_Equipment_Constant()
         {
             var vs = await _client.Function.S2F29EquipmentConstantNamelistRequest();
-            var values = await _client.Function.S2F13EquipmentConstantRequest(new uint[] { EC.Id });
+            var values = await _client.Function.S2F13EquipmentConstantRequest(new SecsId[] { EC.Id });
 
             Assert.That(vs.Count(), Is.EqualTo(1));
             Assert.That(values.Count(), Is.EqualTo(1));
@@ -62,7 +62,7 @@ namespace SecsGem.NetCore.Test.Test
             };
 
             var vs = await _client.Function.S2F29EquipmentConstantNamelistRequest();
-            var values = await _client.Function.S2F13EquipmentConstantRequest(new uint[] { EC.Id });
+            var values = await _client.Function.S2F13EquipmentConstantRequest(new SecsId[] { EC.Id });
 
             Assert.That(vs.Count(), Is.EqualTo(1));
             Assert.That(values.Count(), Is.EqualTo(1));
@@ -91,7 +91,7 @@ namespace SecsGem.NetCore.Test.Test
             ack = await _client.Function.S2F15NewEquipmentConstantSend(new List<EquipmentConstant> { new() { Id = EC.Id, Value = 205 } });
             Assert.That(ack, Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
 
-            ack = await _client.Function.S2F15NewEquipmentConstantSend(new List<EquipmentConstant> { new() { Id = EC.Id + 1, Value = 10 } });
+            ack = await _client.Function.S2F15NewEquipmentConstantSend(new List<EquipmentConstant> { new() { Id = 2, Value = 10 } });
             Assert.That(ack, Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreConstantDoNotExist));
 
             ack = await _client.Function.S2F15NewEquipmentConstantSend(new List<EquipmentConstant> { new() { Id = EC.Id, Value = 50 } });
@@ -105,7 +105,7 @@ namespace SecsGem.NetCore.Test.Test
             _server.Feature.EquipmentConstants.Add(new EquipmentConstant { Id = 7, Value = 70 });
 
             var values = await _client.Function.S2F13EquipmentConstantRequest();
-            Assert.That(values, Is.EqualTo(new Dictionary<uint, object> { [EC.Id] = EC.Value, [7] = 70 }));
+            Assert.That(values, Is.EqualTo(new Dictionary<SecsId, object> { [EC.Id] = EC.Value, [7] = 70 }));
         }
 
         [Test]
@@ -118,8 +118,8 @@ namespace SecsGem.NetCore.Test.Test
                 return Task.CompletedTask;
             };
 
-            var values = await _client.Function.S2F13EquipmentConstantRequest(new uint[] { 99, EC.Id });
-            Assert.That(values, Is.EqualTo(new Dictionary<uint, object> { [EC.Id] = EC.Value }));
+            var values = await _client.Function.S2F13EquipmentConstantRequest(new SecsId[] { 99, EC.Id });
+            Assert.That(values, Is.EqualTo(new Dictionary<SecsId, object> { [EC.Id] = EC.Value }));
             Assert.That(nullSeen, Is.False);
         }
 
@@ -144,7 +144,7 @@ namespace SecsGem.NetCore.Test.Test
             var recipe = new EquipmentConstant { Id = 3, Name = "Recipe", Value = "A" };
             _server.Feature.EquipmentConstants.AddRange(new[] { ratio, recipe });
 
-            Task<SECS_RESPONSE.EAC> Set(uint id, object value) => _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = id, Value = value } });
+            Task<SECS_RESPONSE.EAC> Set(SecsId id, object value) => _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = id, Value = value } });
 
             // The host may send another format, the constant keeps its own
             Assert.That(await Set(2, "1.25"), Is.EqualTo(SECS_RESPONSE.EAC.Ok));
@@ -160,7 +160,7 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(await Set(1, new[] { 1, 2 }), Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
             Assert.That(await Set(1, null), Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
 
-            Assert.That(await _client.Function.S2F13EquipmentConstantRequest(), Is.EqualTo(new Dictionary<uint, object> { [1] = 60, [2] = 1.25, [3] = "B" }));
+            Assert.That(await _client.Function.S2F13EquipmentConstantRequest(), Is.EqualTo(new Dictionary<SecsId, object> { [1] = 60, [2] = 1.25, [3] = "B" }));
         }
 
         [Test]
@@ -171,7 +171,7 @@ namespace SecsGem.NetCore.Test.Test
             var text = new EquipmentConstant { Id = 4, Value = "5", Min = 0, Max = 10 };
             _server.Feature.EquipmentConstants.AddRange(new[] { untyped, array, text });
 
-            var rejected = new (uint Id, object Value)[]
+            var rejected = new (SecsId Id, object Value)[]
             {
                 (2, "many"), (2, 11), (2, null), (2, new[] { 1, 2 }), (2, new object[] { 99 }),
                 (3, new[] { 1, 99 }), (3, 5),
@@ -183,7 +183,7 @@ namespace SecsGem.NetCore.Test.Test
                 Assert.That(ack, Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange), $"{id} {value}");
             }
 
-            foreach (var (id, value) in new (uint, object)[] { (2, 10), (3, new[] { 3, 4 }), (4, "10") })
+            foreach (var (id, value) in new (SecsId, object)[] { (2, 10), (3, new[] { 3, 4 }), (4, "10") })
             {
                 var ack = await _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = id, Value = value } });
                 Assert.That(ack, Is.EqualTo(SECS_RESPONSE.EAC.Ok), $"{id} {value}");

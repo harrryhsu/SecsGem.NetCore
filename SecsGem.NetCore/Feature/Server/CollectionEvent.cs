@@ -2,7 +2,7 @@
 {
     public class CollectionEvent
     {
-        public uint Id { get; set; }
+        public SecsId Id { get; init; }
 
         public string Name { get; set; }
 

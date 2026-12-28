@@ -21,8 +21,8 @@ namespace SecsGem.NetCore.Handler.Server
             else
             {
                 items = Context.Message.SecsItem.Items.Select(x =>
-                    Context.Kernel.Feature.StatusVariables.FirstOrDefault(y => y.Id == x.ToUInt())
-                    ?? new StatusVariable { Id = x.ToUInt() }
+                    Context.Kernel.Feature.StatusVariables.FirstOrDefault(y => y.Id == x.ToId())
+                    ?? new StatusVariable { Id = x.ToId() }
                 ).ToList();
             }
 

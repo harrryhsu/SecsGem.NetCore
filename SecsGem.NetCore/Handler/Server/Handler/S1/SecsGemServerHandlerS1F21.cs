@@ -20,14 +20,14 @@ namespace SecsGem.NetCore.Handler.Server
             else
             {
                 items = Context.Message.SecsItem.Items.Select(x =>
-                    Context.Kernel.Feature.DataVariables.FirstOrDefault(y => y.Id == x.ToText())
-                    ?? new DataVariable { Id = x.ToText() }
+                    Context.Kernel.Feature.DataVariables.FirstOrDefault(y => y.Id == x.ToId())
+                    ?? new DataVariable { Id = x.ToId() }
                 ).ToList();
             }
 
             await Context.ReplyAsync(L(
                 items.Select(x => L(
-                    x.Id.ToVid(),
+                    x.Id.ToItem(),
                     A(x.Description),
                     A(x.Unit)
                 )).ToArray()

@@ -2,19 +2,28 @@
 {
     public class SecsGemServerFeature
     {
-        public List<Alarm> Alarms { get; } = new();
+        private readonly Dictionary<SecsId, object> _variables = new();
 
-        public List<CollectionEvent> CollectionEvents { get; } = new();
+        public SecsGemServerFeature()
+        {
+            DataVariables = new(x => x.Id, _variables);
+            EquipmentConstants = new(x => x.Id, _variables);
+            StatusVariables = new(x => x.Id, _variables);
+        }
 
-        public List<CollectionReport> CollectionReports { get; } = new();
+        public UniqueList<Alarm> Alarms { get; } = new(x => x.Id);
+
+        public UniqueList<CollectionEvent> CollectionEvents { get; } = new(x => x.Id);
+
+        public UniqueList<CollectionReport> CollectionReports { get; } = new(x => x.Id);
 
         public List<Command> Commands { get; } = new();
 
-        public List<DataVariable> DataVariables { get; } = new();
+        public UniqueList<DataVariable> DataVariables { get; }
 
-        public List<EquipmentConstant> EquipmentConstants { get; } = new();
+        public UniqueList<EquipmentConstant> EquipmentConstants { get; }
 
-        public List<StatusVariable> StatusVariables { get; } = new();
+        public UniqueList<StatusVariable> StatusVariables { get; }
 
         public List<ProcessProgram> ProcessPrograms { get; } = new();
 
@@ -26,5 +35,7 @@
         public List<Terminal> Terminals { get; } = new();
 
         public GemServerDevice Device { get; } = new();
+
+        internal Variable FindVariable(SecsId id) => _variables.TryGetValue(id, out var variable) ? (Variable)variable : null;
     }
 }

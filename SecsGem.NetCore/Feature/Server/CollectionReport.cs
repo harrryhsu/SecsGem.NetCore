@@ -2,8 +2,11 @@
 {
     public class CollectionReport
     {
-        public uint Id { get; set; }
+        public SecsId Id { get; init; }
 
-        public List<DataVariable> DataVariables { get; set; } = new();
+        /// <summary>
+        /// Status variables, data variables and equipment constants
+        /// </summary>
+        public List<Variable> Variables { get; set; } = new();
     }
 }

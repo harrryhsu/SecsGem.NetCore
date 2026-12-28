@@ -11,7 +11,18 @@ namespace SecsGem.NetCore.Helper
         private const int MaxDepth = 32;
 
         /// <summary>
-        /// Id in any integer format
+        /// Id of a variable, collection event or report
+        /// </summary>
+        public static SecsId ToId(this Item item) => SecsId.From(item);
+
+        public static ulong ToULong(this Item item)
+        {
+            if (item.Format is SecsFormat.Binary or SecsFormat.F4 or SecsFormat.F8) throw new NotSupportedException($"{item.Format} is not an id");
+            return Convert.ToUInt64(item.Numbers().Single());
+        }
+
+        /// <summary>
+        /// Alarm id in any integer format
         /// </summary>
         public static uint ToUInt(this Item item) => Convert.ToUInt32(item.Numbers().Single());
 
@@ -96,16 +107,6 @@ namespace SecsGem.NetCore.Helper
         {
             var values = item.GetMemory<T>().ToArray();
             return values.Length == 1 ? values[0] : values;
-        }
-
-        /// <summary>
-        /// Variable id, numbers are sent as such since hosts usually do not use text ids
-        /// </summary>
-        public static Item ToVid(this string id)
-        {
-            return uint.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number.ToString(CultureInfo.InvariantCulture) == id
-                ? Item.U4(number)
-                : Item.A(id);
         }
 
         /// <summary>

@@ -16,8 +16,8 @@ namespace SecsGem.NetCore.Handler.Server
 
             // No id means every event
             var events = ids.Length == 0
-                ? Context.Kernel.Feature.CollectionEvents
-                : ids.Select(x => Context.Kernel.Feature.CollectionEvents.FirstOrDefault(y => y.Id == x.ToUInt())).ToList();
+                ? Context.Kernel.Feature.CollectionEvents.ToList()
+                : ids.Select(x => Context.Kernel.Feature.CollectionEvents.FirstOrDefault(y => y.Id == x.ToId())).ToList();
 
             var valid = !events.Any(x => x == null);
             if (valid)

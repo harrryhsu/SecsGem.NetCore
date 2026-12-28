@@ -23,8 +23,8 @@ namespace SecsGem.NetCore.Example
             _kernel.Feature.Device.Model = "Test Model";
             _kernel.Feature.Device.Revision = "Test Revision";
             _kernel.Feature.StatusVariables.Add(new StatusVariable { Id = 1, Name = "Test SV 1", Unit = "Test Unit 1" });
-            _kernel.Feature.EquipmentConstants.Add(new EquipmentConstant { Id = 1, Name = "ARG", Unit = "Test Unit 1", Min = 0, Max = 1000, Default = 0, Value = 0 });
-            _kernel.Feature.DataVariables.Add(new DataVariable { Id = "RUNNING", Description = "Equipment running status", Unit = "boolean" });
+            _kernel.Feature.EquipmentConstants.Add(new EquipmentConstant { Id = 2, Name = "ARG", Unit = "Test Unit 1", Min = 0, Max = 1000, Default = 0, Value = 0 });
+            _kernel.Feature.DataVariables.Add(new DataVariable { Id = 3, Description = "Equipment running status", Unit = "boolean" });
             _kernel.Feature.Alarms.Add(new Alarm { Id = 1, Description = "Test Alarm", Enabled = false });
             _kernel.Feature.CollectionEvents.Add(new CollectionEvent { Id = 1, Name = "Test CE 1", Enabled = true });
             _kernel.Feature.Terminals.Add(new Terminal { Id = 1, Name = "Main Display", });
@@ -70,9 +70,9 @@ namespace SecsGem.NetCore.Example
         {
             foreach (var sv in evt.Params)
             {
-                switch (sv.Id)
+                switch (sv.Name)
                 {
-                    case 1:
+                    case "Test SV 1":
                         sv.Value = _equipment.Running;
                         break;
 

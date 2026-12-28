@@ -36,7 +36,7 @@ namespace SecsGem.NetCore.Test.E2E
             {
                 if (evt is SecsGemCollectionEventEvent ce)
                 {
-                    var values = ce.CollectionEvent.CollectionReports.SelectMany(x => x.DataVariables).Select(x => x.Value);
+                    var values = ce.CollectionEvent.CollectionReports.SelectMany(x => x.Variables).Select(x => x.Value);
                     _received.Enqueue($"event {ce.CollectionEvent.Id} {string.Join(",", values)}");
                 }
                 if (evt is SecsGemAlarmEvent alarm) _received.Enqueue($"alarm {alarm.Alarm.Id} {alarm.Alarm.Active} {alarm.Alarm.Code} {alarm.Alarm.Description}");
@@ -91,19 +91,19 @@ namespace SecsGem.NetCore.Test.E2E
         [Test]
         public async Task Status_Variables()
         {
-            var names = await _client.Function.S1F11StatusVariableNamelistRequest(new uint[] { 1, 300 });
+            var names = await _client.Function.S1F11StatusVariableNamelistRequest(new SecsId[] { 1, 300 });
             Assert.That(names.Select(x => $"{x.Id} {x.Name}"), Is.EqualTo(new[] { "1 State", "300 Temperature" }));
 
-            var values = await _client.Function.S1F3SelectedEquipmentStatusRequest(new uint[] { 1, 300 });
-            Assert.That(values, Is.EqualTo(new Dictionary<uint, object> { [1] = "IDLE", [300] = 250u }));
+            var values = await _client.Function.S1F3SelectedEquipmentStatusRequest(new SecsId[] { 1, 300 });
+            Assert.That(values, Is.EqualTo(new Dictionary<SecsId, object> { [1] = "IDLE", [300] = 250u }));
         }
 
         [Test]
         public async Task Equipment_Constants()
         {
-            var info = (await _client.Function.S2F29EquipmentConstantNamelistRequest(new uint[] { 20 })).Single();
+            var info = (await _client.Function.S2F29EquipmentConstantNamelistRequest(new SecsId[] { 20 })).Single();
             Assert.That($"{info.Id} {info.Name} {info.Min} {info.Max} {info.Default} {info.Unit}", Is.EqualTo("20 Speed 0 500 50 rpm"));
-            Assert.That(await _client.Function.S2F13EquipmentConstantRequest(new uint[] { 20 }), Is.EqualTo(new Dictionary<uint, object> { [20] = 50u }));
+            Assert.That(await _client.Function.S2F13EquipmentConstantRequest(new SecsId[] { 20 }), Is.EqualTo(new Dictionary<SecsId, object> { [20] = 50u }));
         }
 
         [Test]
@@ -121,7 +121,7 @@ namespace SecsGem.NetCore.Test.E2E
             Task<SECS_RESPONSE.EAC> Set(object value) => _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = 20, Value = value } });
             Assert.That(await Set(60u), Is.EqualTo(SECS_RESPONSE.EAC.Ok));
             Assert.That(await Set(501u), Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
-            Assert.That((await _client.Function.S2F13EquipmentConstantRequest(new uint[] { 20 }))[20], Is.EqualTo(60));
+            Assert.That((await _client.Function.S2F13EquipmentConstantRequest(new SecsId[] { 20 }))[20], Is.EqualTo(60));
         }
 
         [Test]
@@ -141,16 +141,27 @@ namespace SecsGem.NetCore.Test.E2E
         [Test]
         public async Task Rejections()
         {
-            Assert.That(await _client.Function.S2F37EnableDisableEventReport(true, new uint[] { 9 }), Is.False);
+            Assert.That(await _client.Function.S2F37EnableDisableEventReport(true, new SecsId[] { 9 }), Is.False);
             Assert.That(await _client.Function.S2F41HostCommandSend("NOPE", new()), Is.EqualTo(SECS_RESPONSE.HCACK.InvalidCommand));
         }
 
         private async Task Subscribe()
         {
-            var report = new CollectionReport { Id = 1000, DataVariables = new() { new DataVariable { Id = "LOT" }, new DataVariable { Id = "COUNT" } } };
+            var report = new CollectionReport { Id = 1000, Variables = new() { new() { Id = "LOT" }, new() { Id = "COUNT" } } };
             Assert.That(await _client.Function.S2F33DefineReport(1, new[] { report }), Is.EqualTo(SECS_RESPONSE.DRACK.Ok));
             Assert.That(await _client.Function.S2F35LinkEventReport(1, new[] { new CollectionEvent { Id = 100, CollectionReports = new() { report } } }), Is.EqualTo(SECS_RESPONSE.LRACK.Ok));
-            Assert.That(await _client.Function.S2F37EnableDisableEventReport(true, new uint[] { 100 }), Is.True);
+            Assert.That(await _client.Function.S2F37EnableDisableEventReport(true, new SecsId[] { 100 }), Is.True);
+        }
+
+        [Test]
+        public async Task Status_Variable_In_Report_Of_Text_Ids()
+        {
+            var report = new CollectionReport { Id = "RPT", Variables = new() { new() { Id = 300 }, new() { Id = "LOT" } } };
+            Assert.That(await _client.Function.S2F33DefineReport(1, new[] { report }), Is.EqualTo(SECS_RESPONSE.DRACK.Ok));
+            Assert.That(await _client.Function.S2F35LinkEventReport(1, new[] { new CollectionEvent { Id = "DONE", CollectionReports = new() { report } } }), Is.EqualTo(SECS_RESPONSE.LRACK.Ok));
+            Assert.That(await _client.Function.S2F37EnableDisableEventReport(true, new SecsId[] { "DONE" }), Is.True);
+            await _equipment.Call("trigger", "DONE");
+            Assert.That(await Received(), Is.EqualTo("event DONE 250,LOT-1"));
         }
 
         [Test]
@@ -163,7 +174,7 @@ namespace SecsGem.NetCore.Test.E2E
             var ack = await _client.Function.S2F41HostCommandSend("START", new() { ["LOT"] = "LOT-42" });
             Assert.That((int)ack, Is.EqualTo(4));
             Assert.That(await Received(), Is.EqualTo("event 100 LOT-42,25"));
-            Assert.That((await _client.Function.S1F3SelectedEquipmentStatusRequest(new uint[] { 1 }))[1], Is.EqualTo("RUNNING"));
+            Assert.That((await _client.Function.S1F3SelectedEquipmentStatusRequest(new SecsId[] { 1 }))[1], Is.EqualTo("RUNNING"));
 
             await _equipment.Call("set_alarm", 7);
             Assert.That(await Received(), Is.EqualTo("alarm 7 True 4 Chamber too hot"));

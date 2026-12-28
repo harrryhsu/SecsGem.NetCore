@@ -84,7 +84,7 @@ class EquipmentHandler(secsgem.gem.GemEquipmentHandler):
         self.data_values["LOT"].value = "LOT-1"
         self.data_values["COUNT"] = gem.DataValue("COUNT", "Wafer count", v.U4, False)
         self.data_values["COUNT"].value = 25
-        for ceid, name in ((100, "Started"), (101, "Stopped"), (110, "Alarm on"), (111, "Alarm off")):
+        for ceid, name in ((100, "Started"), (101, "Stopped"), (110, "Alarm on"), (111, "Alarm off"), ("DONE", "Done")):
             self.collection_events[ceid] = gem.CollectionEvent(ceid, name, ["LOT", "COUNT"])
         self.alarms[7] = gem.Alarm(7, "Overheat", "Chamber too hot", 4, 110, 111)
         self.remote_commands["START"] = gem.RemoteCommand("START", "Start", ["LOT"], 100)

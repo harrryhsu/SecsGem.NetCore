@@ -85,18 +85,18 @@ namespace SecsGem.NetCore.Function
             return ack;
         }
 
-        public async Task<IEnumerable<StatusVariable>> S1F11StatusVariableNamelistRequest(IEnumerable<uint> ids = null, CancellationToken ct = default)
+        public async Task<IEnumerable<StatusVariable>> S1F11StatusVariableNamelistRequest(IEnumerable<SecsId> ids = null, CancellationToken ct = default)
         {
-            ids ??= Array.Empty<uint>();
+            ids ??= Array.Empty<SecsId>();
 
-            var msg = await _kernel.SendAsync(1, 11, L(ids.Select(x => U4(x)).ToArray()), ct);
+            var msg = await _kernel.SendAsync(1, 11, L(ids.Select(x => x.ToItem()).ToArray()), ct);
 
             List<StatusVariable> svs = new();
             for (var i = 0; i < msg.SecsItem.Count; i++)
             {
                 svs.Add(new StatusVariable
                 {
-                    Id = msg.SecsItem[i][0].ToUInt(),
+                    Id = msg.SecsItem[i][0].ToId(),
                     Name = msg.SecsItem[i][1].ToText(),
                     Unit = msg.SecsItem[i][2].ToText(),
                 });
@@ -105,15 +105,15 @@ namespace SecsGem.NetCore.Function
             return svs;
         }
 
-        public async Task<Dictionary<uint, object>> S1F3SelectedEquipmentStatusRequest(IEnumerable<uint> ids, CancellationToken ct = default)
+        public async Task<Dictionary<SecsId, object>> S1F3SelectedEquipmentStatusRequest(IEnumerable<SecsId> ids, CancellationToken ct = default)
         {
             // The reply has no id, so ask for the names first when everything is requested
             var requested = ids.ToList();
             if (requested.Count == 0) requested = (await S1F11StatusVariableNamelistRequest(null, ct)).Select(x => x.Id).ToList();
 
-            var msg = await _kernel.SendAsync(1, 3, L(requested.Select(x => U4(x)).ToArray()), ct);
+            var msg = await _kernel.SendAsync(1, 3, L(requested.Select(x => x.ToItem()).ToArray()), ct);
 
-            Dictionary<uint, object> values = new();
+            Dictionary<SecsId, object> values = new();
             for (var i = 0; i < msg.SecsItem.Count; i++)
             {
                 values[requested[i]] = msg.SecsItem[i].ToValue();
@@ -122,18 +122,18 @@ namespace SecsGem.NetCore.Function
             return values;
         }
 
-        public async Task<IEnumerable<DataVariable>> S1F21DataVariableNamelistRequest(IEnumerable<string> ids = null, CancellationToken ct = default)
+        public async Task<IEnumerable<DataVariable>> S1F21DataVariableNamelistRequest(IEnumerable<SecsId> ids = null, CancellationToken ct = default)
         {
-            if (ids == null) ids = Array.Empty<string>();
+            if (ids == null) ids = Array.Empty<SecsId>();
 
-            var msg = await _kernel.SendAsync(1, 21, L(ids.Select(x => x.ToVid()).ToArray()), ct);
+            var msg = await _kernel.SendAsync(1, 21, L(ids.Select(x => x.ToItem()).ToArray()), ct);
 
             List<DataVariable> dvs = new();
             for (var i = 0; i < msg.SecsItem.Count; i++)
             {
                 dvs.Add(new DataVariable
                 {
-                    Id = msg.SecsItem[i][0].ToText(),
+                    Id = msg.SecsItem[i][0].ToId(),
                     Description = msg.SecsItem[i][1].ToText(),
                     Unit = msg.SecsItem[i][2].ToText(),
                 });
@@ -148,7 +148,7 @@ namespace SecsGem.NetCore.Function
 
             var msg = await _kernel.SendAsync(2, 15, L(
                 ecs.Select(ec => L(
-                    U4(ec.Id),
+                    ec.Id.ToItem(),
                     ec.Value.ToItem()
                 )).ToArray()
             ), ct);
@@ -156,18 +156,18 @@ namespace SecsGem.NetCore.Function
             return (SECS_RESPONSE.EAC)msg.SecsItem.FirstValue<byte>();
         }
 
-        public async Task<IEnumerable<EquipmentConstant>> S2F29EquipmentConstantNamelistRequest(IEnumerable<uint> ids = null, CancellationToken ct = default)
+        public async Task<IEnumerable<EquipmentConstant>> S2F29EquipmentConstantNamelistRequest(IEnumerable<SecsId> ids = null, CancellationToken ct = default)
         {
-            if (ids == null) ids = Array.Empty<uint>();
+            if (ids == null) ids = Array.Empty<SecsId>();
 
-            var msg = await _kernel.SendAsync(2, 29, L(ids.Select(x => U4(x)).ToArray()), ct);
+            var msg = await _kernel.SendAsync(2, 29, L(ids.Select(x => x.ToItem()).ToArray()), ct);
 
             List<EquipmentConstant> svs = new();
             for (var i = 0; i < msg.SecsItem.Count; i++)
             {
                 svs.Add(new EquipmentConstant
                 {
-                    Id = msg.SecsItem[i][0].ToUInt(),
+                    Id = msg.SecsItem[i][0].ToId(),
                     Name = msg.SecsItem[i][1].ToText(),
                     Min = msg.SecsItem[i][2].ToValue(),
                     Max = msg.SecsItem[i][3].ToValue(),
@@ -179,15 +179,15 @@ namespace SecsGem.NetCore.Function
             return svs;
         }
 
-        public async Task<Dictionary<uint, object>> S2F13EquipmentConstantRequest(IEnumerable<uint> ids = null, CancellationToken ct = default)
+        public async Task<Dictionary<SecsId, object>> S2F13EquipmentConstantRequest(IEnumerable<SecsId> ids = null, CancellationToken ct = default)
         {
             // The reply has no id, so ask for the names first when everything is requested
             var requested = ids?.ToList() ?? new();
             if (requested.Count == 0) requested = (await S2F29EquipmentConstantNamelistRequest(null, ct)).Select(x => x.Id).ToList();
 
-            var msg = await _kernel.SendAsync(2, 13, L(requested.Select(x => U4(x)).ToArray()), ct);
+            var msg = await _kernel.SendAsync(2, 13, L(requested.Select(x => x.ToItem()).ToArray()), ct);
 
-            Dictionary<uint, object> values = new();
+            Dictionary<SecsId, object> values = new();
             for (var i = 0; i < msg.SecsItem.Count; i++)
             {
                 // Unknown ids are returned as an empty list
@@ -198,26 +198,26 @@ namespace SecsGem.NetCore.Function
             return values;
         }
 
-        public async Task<IEnumerable<CollectionEvent>> S1F23CollectionEventNamelistRequest(IEnumerable<uint> ids = null, CancellationToken ct = default)
+        public async Task<IEnumerable<CollectionEvent>> S1F23CollectionEventNamelistRequest(IEnumerable<SecsId> ids = null, CancellationToken ct = default)
         {
-            if (ids == null) ids = Array.Empty<uint>();
+            if (ids == null) ids = Array.Empty<SecsId>();
 
-            var msg = await _kernel.SendAsync(1, 23, L(ids.Select(x => U4(x)).ToArray()), ct);
+            var msg = await _kernel.SendAsync(1, 23, L(ids.Select(x => x.ToItem()).ToArray()), ct);
 
             List<CollectionEvent> dvs = new();
             for (var i = 0; i < msg.SecsItem.Count; i++)
             {
                 dvs.Add(new CollectionEvent
                 {
-                    Id = msg.SecsItem[i][0].ToUInt(),
+                    Id = msg.SecsItem[i][0].ToId(),
                     Name = msg.SecsItem[i][1].ToText(),
                     CollectionReports = new()
                     {
                         new CollectionReport
                         {
-                            DataVariables = msg.SecsItem[i][2]
+                            Variables = msg.SecsItem[i][2]
                                 .Items
-                                .Select(x => new DataVariable { Id = x.ToText() })
+                                .Select(x => new Variable { Id = x.ToId() })
                                 .ToList()
                         }
                     }
@@ -235,9 +235,9 @@ namespace SecsGem.NetCore.Function
                     report
                         .Select(
                             x => L(
-                                U4(x.Id),
+                                x.Id.ToItem(),
                                 L(
-                                    x.DataVariables.Select(dv => dv.Id.ToVid()).ToArray()
+                                    x.Variables.Select(dv => dv.Id.ToItem()).ToArray()
                                 )
                             )
                         )
@@ -257,9 +257,9 @@ namespace SecsGem.NetCore.Function
                     ces
                         .Select(
                             x => L(
-                                U4(x.Id),
+                                x.Id.ToItem(),
                                 L(
-                                    x.CollectionReports.Select(report => U4(report.Id)).ToArray()
+                                    x.CollectionReports.Select(report => report.Id.ToItem()).ToArray()
                                 )
                             )
                         )
@@ -271,33 +271,33 @@ namespace SecsGem.NetCore.Function
             return ack;
         }
 
-        public async Task<IEnumerable<CollectionEvent>> S2F55RequestEventReportLinks(IEnumerable<uint> ids = null, CancellationToken ct = default)
+        public async Task<IEnumerable<CollectionEvent>> S2F55RequestEventReportLinks(IEnumerable<SecsId> ids = null, CancellationToken ct = default)
         {
-            if (ids == null) ids = Array.Empty<uint>();
+            if (ids == null) ids = Array.Empty<SecsId>();
 
             var msg = await _kernel.SendAsync(2, 55, L(
-                ids.Select(x => U4(x)).ToArray()
+                ids.Select(x => x.ToItem()).ToArray()
             ), ct);
 
             var res = msg.SecsItem.Items.Select(x => new CollectionEvent
             {
-                Id = x[0].ToUInt(),
+                Id = x[0].ToId(),
                 Name = x[1].ToText(),
                 CollectionReports = x[2].Items
-                    .Select(report => new CollectionReport { Id = report.ToUInt() })
+                    .Select(report => new CollectionReport { Id = report.ToId() })
                     .ToList(),
             }).ToList();
 
             return res;
         }
 
-        public async Task<bool> S2F37EnableDisableEventReport(bool active, IEnumerable<uint> ids, CancellationToken ct = default)
+        public async Task<bool> S2F37EnableDisableEventReport(bool active, IEnumerable<SecsId> ids, CancellationToken ct = default)
         {
             var msg = await _kernel.SendAsync(2, 37, L(
                 Boolean(active),
                 L(
                     ids
-                        .Select(id => U4(id))
+                        .Select(id => id.ToItem())
                         .ToArray()
                 )
             ), ct);
@@ -306,36 +306,36 @@ namespace SecsGem.NetCore.Function
             return ack;
         }
 
-        public async Task<IEnumerable<uint>> S2F57RequestEnabledEvents(CancellationToken ct = default)
+        public async Task<IEnumerable<SecsId>> S2F57RequestEnabledEvents(CancellationToken ct = default)
         {
             var msg = await _kernel.SendAsync(2, 57, null, ct);
 
-            var res = msg.SecsItem.Items.Select(x => x.ToUInt()).ToList();
+            var res = msg.SecsItem.Items.Select(x => x.ToId()).ToList();
             return res;
         }
 
-        public async Task<IEnumerable<uint>> S2F51RequestReportIdentifiers(CancellationToken ct = default)
+        public async Task<IEnumerable<SecsId>> S2F51RequestReportIdentifiers(CancellationToken ct = default)
         {
             var msg = await _kernel.SendAsync(2, 51, null, ct);
 
-            var res = msg.SecsItem.Items.Select(x => x.ToUInt()).ToList();
+            var res = msg.SecsItem.Items.Select(x => x.ToId()).ToList();
             return res;
         }
 
-        public async Task<IEnumerable<CollectionReport>> S2F53RequestReportDefinitions(IEnumerable<uint> ids = null, CancellationToken ct = default)
+        public async Task<IEnumerable<CollectionReport>> S2F53RequestReportDefinitions(IEnumerable<SecsId> ids = null, CancellationToken ct = default)
         {
-            if (ids == null) ids = Array.Empty<uint>();
+            if (ids == null) ids = Array.Empty<SecsId>();
 
             var msg = await _kernel.SendAsync(2, 53, L(
-                ids.Select(x => U4(x)).ToArray()
+                ids.Select(x => x.ToItem()).ToArray()
             ), ct);
 
             var res = msg.SecsItem.Items.Select(x => new CollectionReport
             {
-                Id = x[0].ToUInt(),
-                DataVariables = x[1]
+                Id = x[0].ToId(),
+                Variables = x[1]
                     .Items
-                    .Select(dv => new DataVariable { Id = dv.ToText() })
+                    .Select(dv => new Variable { Id = dv.ToId() })
                     .ToList()
             }).ToList();
 

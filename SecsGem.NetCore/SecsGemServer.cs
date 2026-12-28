@@ -209,7 +209,8 @@ namespace SecsGem.NetCore
 
         public async Task StartAsync(CancellationToken ct)
         {
-            await Emit(new SecsGemInitEvent());
+            // Not Emit, a server with half of its variables is worse than one that does not start
+            if (OnEvent != null) await OnEvent.Invoke(this, new SecsGemInitEvent());
             Listen();
         }
 

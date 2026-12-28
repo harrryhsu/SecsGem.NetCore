@@ -20,14 +20,14 @@ namespace SecsGem.NetCore.Handler.Server
             else
             {
                 items = Context.Message.SecsItem.Items.Select(x =>
-                    Context.Kernel.Feature.EquipmentConstants.FirstOrDefault(y => y.Id == x.ToUInt())
-                    ?? new EquipmentConstant { Id = x.ToUInt() }
+                    Context.Kernel.Feature.EquipmentConstants.FirstOrDefault(y => y.Id == x.ToId())
+                    ?? new EquipmentConstant { Id = x.ToId() }
                 ).ToList();
             }
 
             await Context.ReplyAsync(L(
                 items.Select(x => L(
-                    U4(x.Id),
+                    x.Id.ToItem(),
                     A(x.Name),
                     (x.Min ?? "").ToItem(),
                     (x.Max ?? "").ToItem(),

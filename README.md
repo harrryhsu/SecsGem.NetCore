@@ -17,7 +17,11 @@ Requires .NET 8.
 - S1F3 is refused while offline like the other read functions
 - Values of status variables, data variables, equipment constants and command parameters are `object` and sent in the format of their type, e.g. `Value = 250` is I4, `250u` is U4, `25.5` is F8, `"250"` is text as before. The client returns them the same way
 - S2F15 converts to the type of the current `Value` or `Default` of the constant, so set one of them. Values that do not fit are rejected
-- `DataVariable.Id` is sent as U4 if it is a number, e.g. `"1000"`
+- Ids of variables, collection events and reports are `SecsId`, a number or text: `Id = 1000` is sent as U4, `Id = "LOT"` as text. `DataVariable.Id = "1000"` is now sent as text, use `1000`. SECS-II allows text ids but GEM hosts may not accept them, prefer numbers
+- Client functions take and return `SecsId`, e.g. `new SecsId[] { 1, 2 }` instead of `new uint[] { 1, 2 }`
+- Status variables, data variables and equipment constants share one id space, adding an id that is already used throws. Alarms, collection events and reports have to be unique in their own list. Ids can not be changed after creation
+- `CollectionReport.DataVariables` is now `Variables`, a report can also contain status variables and equipment constants
+- `StartAsync` throws if the `Init` handler throws, before the error was only logged
 - `S5F1AlarmReportSend(id, false)` clears an alarm, see `Alarm.Active`. S5F5 reports if an alarm is set and not if it is enabled, `S5F5ListAlarmsRequest` sends S5F7 for that
 - S7F1 only grants the upload, the process program exists after S7F3
 - Text is sent as UTF-8, set `SecsGemOption.TextEncoding` if the other side uses something else
@@ -80,8 +84,8 @@ The event handler will define all interation the equipment needed to operate Sec
             _kernel.Feature.Device.Revision = "Test Revision";
             _kernel.Feature.StatusVariables.Add(new StatusVariable { Id = 1, Name = "Test SV 1", Unit = "Test Unit 1" });
             _kernel.Feature.StatusVariables.Add(new StatusVariable { Id = 2, Name = "Test SV 2", Unit = "Test Unit 2" });
-            _kernel.Feature.EquipmentConstants.Add(new EquipmentConstant { Id = 1, Name = "Test EC 1", Unit = "Test Unit 1", Min = 0, Max = 1000, Default = 0 });
-            _kernel.Feature.DataVariables.Add(new DataVariable { Id = "1", Description = "Test DV 1", Unit = "Test Unit 1" });
+            _kernel.Feature.EquipmentConstants.Add(new EquipmentConstant { Id = 3, Name = "Test EC 1", Unit = "Test Unit 1", Min = 0, Max = 1000, Default = 0 });
+            _kernel.Feature.DataVariables.Add(new DataVariable { Id = 4, Description = "Test DV 1", Unit = "Test Unit 1" });
             _kernel.Feature.Commands.Add(new Command { Name = "START", Description = "Start Production", });
             _kernel.Feature.Alarms.Add(new Alarm { Id = 1, Description = "Test Alarm", Enabled = false });
             _kernel.Feature.CollectionEvents.Add(new CollectionEvent { Id = 1, Name = "Test CE 1", Enabled = true });
@@ -98,7 +102,7 @@ The event handler will define all interation the equipment needed to operate Sec
 
         /// <summary>
         /// Request to populate Status Variables in evt.Params
-        /// Triggered by S1F3
+        /// Triggered by S1F3, or by S6F15 and SendCollectionEvent if a report contains them
         /// </summary>
         /// <param name="evt"></param>
         public async Task GetStatusVariable(SecsGemGetStatusVariableEvent evt)
@@ -115,7 +119,8 @@ The event handler will define all interation the equipment needed to operate Sec
         }
 
         /// <summary>
-        /// Request to populate Equipment Constants in evt.Params, Triggered by S2F13
+        /// Request to populate Equipment Constants in evt.Params
+        /// Triggered by S2F13, or by S6F15 and SendCollectionEvent if a report contains them
         /// </summary>
         /// <param name="evt"></param>
         public async Task GetEquipmentConstant(SecsGemGetEquipmentConstantEvent evt)
@@ -226,9 +231,9 @@ All function's spec and naming are from [Hume software](http://www.hume.com/secs
     public async Task<SECS_RESPONSE.ACKC10> S10F1TerminalRequest(byte id, string text, CancellationToken ct = default);
 
     /// <summary>
-    /// S6F11 Send collection event, message is only sent if the event is enabled, SecsGemGetDataVariableEvent is triggered to populate the collection event data variables
+    /// S6F11 Send collection event, message is only sent if the event is enabled, the Get events of the variables in the linked reports are triggered to populate them
     /// </summary>
-    public async Task S6F11EventReportSend(uint id, CancellationToken ct = default);
+    public async Task S6F11EventReportSend(SecsId id, CancellationToken ct = default);
 
     /// <summary>
     /// S5F9 Notify host of an equipment exception

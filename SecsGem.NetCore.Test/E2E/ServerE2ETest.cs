@@ -41,7 +41,7 @@ namespace SecsGem.NetCore.Test.E2E
             f.EquipmentConstants.Add(new EquipmentConstant { Id = 20, Name = "Speed", Min = 0, Max = 500, Default = 50, Value = 50, Unit = "rpm" });
             f.DataVariables.Add(new DataVariable { Id = "LOT", Description = "Lot id", Unit = "" });
             f.DataVariables.Add(new DataVariable { Id = "COUNT", Description = "Wafer count", Unit = "pcs" });
-            f.DataVariables.Add(new DataVariable { Id = "1000", Description = "Pressure", Unit = "Pa", Value = 1.5 });
+            f.DataVariables.Add(new DataVariable { Id = 1000, Description = "Pressure", Unit = "Pa", Value = 1.5 });
             f.CollectionEvents.Add(new CollectionEvent { Id = 100, Name = "Started" });
             f.Alarms.Add(new Alarm { Id = 7, Description = "Chamber too hot" });
             f.Commands.Add(new Command { Name = "START" });
@@ -82,6 +82,8 @@ namespace SecsGem.NetCore.Test.E2E
         [TestCase(2, 29, "[20]", "['S2F30',[{'ECID':20,'ECNAME':'Speed','ECMIN':0,'ECMAX':500,'ECDEF':50,'UNITS':'rpm'}]]")]
         [TestCase(2, 33, "{'DATAID':0,'DATA':[{'RPTID':1,'VID':['LOT']}]}", "['S2F34',0]")]
         [TestCase(2, 33, "{'DATAID':0,'DATA':[{'RPTID':1,'VID':['NOPE']}]}", "['S2F34',4]")]
+        [TestCase(2, 33, "{'DATAID':0,'DATA':[{'RPTID':1,'VID':['LOT',300,20]}]}", "['S2F34',0]")]
+        [TestCase(2, 33, "{'DATAID':0,'DATA':[{'RPTID':1,'VID':[1]},{'RPTID':1,'VID':[1]}]}", "['S2F34',3]")]
         [TestCase(2, 35, "{'DATAID':0,'DATA':[{'CEID':100,'RPTID':[9]}]}", "['S2F36',5]")]
         [TestCase(2, 35, "{'DATAID':0,'DATA':[{'CEID':9,'RPTID':[]}]}", "['S2F36',4]")]
         [TestCase(2, 37, "{'CEED':true,'CEID':[100]}", "['S2F38',0]")]
@@ -125,6 +127,16 @@ namespace SecsGem.NetCore.Test.E2E
             await _host.Call("wait_communicating");
             await GoOnline();
             Assert.That(await _host.Send(1, 11, "[1]"), Does.Contain("\"UNITS\":\"\u00B0C\""));
+        }
+
+        [Test]
+        public async Task Report_With_Every_Kind_Of_Variable()
+        {
+            _server.Feature.DataVariables[0].Value = "LOT-1";
+            await GoOnline();
+            await _host.Call("subscribe", 100, new object[] { 300, 20, "LOT" }, "RPT");
+            await _server.Function.S6F11EventReportSend(100);
+            Assert.That(await _host.Call("events"), Is.EqualTo("[[\"event\",100,\"RPT\",{\"300\":25.5,\"20\":50,\"LOT\":\"LOT-1\"}]]"));
         }
 
         [Test]

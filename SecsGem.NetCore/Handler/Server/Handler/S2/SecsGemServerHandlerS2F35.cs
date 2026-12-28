@@ -16,15 +16,15 @@ namespace SecsGem.NetCore.Handler.Server
 
             if (events.Length == 0)
             {
-                Context.Kernel.Feature.CollectionEvents.ForEach(x => x.CollectionReports.Clear());
+                foreach (var x in Context.Kernel.Feature.CollectionEvents) x.CollectionReports.Clear();
                 await Context.ReplyAsync(B((byte)SECS_RESPONSE.LRACK.Ok));
                 return;
             }
 
             foreach (var evt in events)
             {
-                var id = evt[0].ToUInt();
-                var rpids = evt[1].Items.Select(x => x.ToUInt());
+                var id = evt[0].ToId();
+                var rpids = evt[1].Items.Select(x => x.ToId());
                 var existing = Context.Kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Id == id);
 
                 if (existing == null)
@@ -53,8 +53,8 @@ namespace SecsGem.NetCore.Handler.Server
 
             foreach (var evt in events)
             {
-                var id = evt[0].ToUInt();
-                var rpids = evt[1].Items.Select(x => x.ToUInt());
+                var id = evt[0].ToId();
+                var rpids = evt[1].Items.Select(x => x.ToId());
                 var existing = Context.Kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Id == id);
 
                 if (rpids.Count() == 0)
