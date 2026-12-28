@@ -49,12 +49,6 @@ app.UseSecsGem<MyEquipment>(feature =>
 app.Run();
 ```
 
-`MyEquipment` is only created once the library calls it. If it listens to events of the machine, make it a hosted service too, otherwise it misses what happens before that:
-
-```csharp
-builder.Services.AddHostedService(x => x.GetRequiredService<MyEquipment>());
-```
-
 This works with any `IHost`, ASP.NET Core too. Without one, create a `SecsGemServer`, set `Equipment`, fill it with `Feature.Edit` and call `StartAsync`.
 
 `MyEquipment` is where the host reaches your machine:
