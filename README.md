@@ -4,7 +4,7 @@
 
 Just a naive implementation of certain SecsGem function, HSMS and SECS-II are handled by [secs4net](https://github.com/mkjeff/secs4net).
 
-Requires .NET 8.
+Requires .NET 10.
 
 ## Upgrading from 1.x
 
