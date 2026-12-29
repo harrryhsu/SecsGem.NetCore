@@ -255,10 +255,11 @@ namespace SecsGem.NetCore
         }
 
         /// <summary>
-        /// Current value of a standard status variable, as the library knows it. Empty for data variables, they only have a value with their event.
-        /// Call it in ReadVariables for the ones you added, or use your own value.
+        /// Current value of a standard status variable, as the library tracks it, such as ControlState, Clock or AlarmsSet.
+        /// Use it in ReadVariables for the standard variables you added, or give your own value instead. It does not call ReadVariables.
+        /// Empty for the standard data variables, they only have a value with their event.
         /// </summary>
-        public SecsValue ReadVariableValue(GemVariable standard)
+        public SecsValue ReadStandardVariableValue(GemVariable standard)
         {
             static SecsValue Ids(IEnumerable<SecsId> ids) => SecsValue.L(ids.Select(x => x.ToValue()));
 
@@ -283,12 +284,6 @@ namespace SecsGem.NetCore
                 _ => default
             };
         }
-
-        /// <summary>
-        /// What the library knows of a variable: ReadVariableValue(variable.Standard) for a standard one, its Value in Feature for the others.
-        /// Does not call ReadVariables, so it can be used in there.
-        /// </summary>
-        public SecsValue ReadVariableValue(IVariable variable) => variable.Standard is GemVariable standard ? ReadVariableValue(standard) : variable.Value;
 
         /// <summary>
         /// The operator confirmed a terminal message

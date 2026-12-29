@@ -24,7 +24,7 @@ namespace SecsGem.NetCore
         public SecsGemServerRequestHandler Handler { get; } = new();
 
         /// <summary>
-        /// Spooling, read only. Function.ReadVariableValue gives it in the format of the standard variables.
+        /// Spooling, read only. Function.ReadStandardVariableValue gives it in the format of the standard variables.
         /// </summary>
         public ISpoolState Spooling => Spool;
 

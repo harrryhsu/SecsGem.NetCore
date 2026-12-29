@@ -123,7 +123,7 @@ namespace SecsGem.NetCore.Example
             foreach (var x in variables)
             {
                 // What the library knows, a tool could also use its own value here
-                if (x.Standard != null) x.Value = _gem.Function.ReadVariableValue(x);
+                if (x.Standard is GemVariable standard) x.Value = _gem.Function.ReadStandardVariableValue(standard);
                 else if (x.Id == Ids.Temperature) x.Value = _tool.Temperature;
                 else if (x.Id == Ids.Pressure) x.Value = _tool.Pressure;
             }

@@ -1,7 +1,7 @@
 namespace SecsGem.NetCore
 {
     /// <summary>
-    /// Variables GEM requires. Add the ones you have with GemStandards, with any id, and fill the status variables with Function.ReadVariableValue.
+    /// Variables GEM requires. Add the ones you have with GemStandards, with any id, and fill the status variables with Function.ReadStandardVariableValue.
     /// The library gives the data variables a value with their event.
     /// </summary>
     public enum GemVariable

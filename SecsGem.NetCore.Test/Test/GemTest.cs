@@ -483,9 +483,7 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(asked, Is.EqualTo(new SecsId[] { 1, Id(GemVariable.ControlState), Id(GemVariable.Model) }));
             Assert.That(values[Id(GemVariable.ControlState)].ToInt32(), Is.EqualTo(5));
             Assert.That(values[Id(GemVariable.Model)].ToText(), Is.EqualTo("Own"));
-            Assert.That(_server.Function.ReadVariableValue(GemVariable.ControlState).ToInt32(), Is.EqualTo(5));
-            Assert.That(_server.Function.ReadVariableValue(_server.Feature.FindVariable(1)).ToInt32(), Is.EqualTo(20));
-            Assert.That(_server.Function.ReadVariableValue(_server.Feature.FindVariable(2)).ToInt32(), Is.EqualTo(50));
+            Assert.That(_server.Function.ReadStandardVariableValue(GemVariable.ControlState).ToInt32(), Is.EqualTo(5));
         }
 
         [Test]

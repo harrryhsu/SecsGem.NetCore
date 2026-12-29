@@ -3,7 +3,7 @@ namespace SecsGem.NetCore
 {
     /// <summary>
     /// Builds the variables and events GEM requires, with the ids you choose. Add the ones you want in the setup of the server,
-    /// fill the values of the status variables with Function.ReadVariableValue in ReadVariables.
+    /// fill the values of the status variables with Function.ReadStandardVariableValue in ReadVariables.
     /// </summary>
     public static class GemStandards
     {

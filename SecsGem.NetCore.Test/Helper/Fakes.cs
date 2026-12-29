@@ -52,7 +52,7 @@ namespace SecsGem.NetCore.Test.Helper
 
         public async Task ReadVariables(IReadOnlyList<Variable> variables) => await Later(() =>
         {
-            if (Server != null) foreach (var x in variables.Where(x => x.Standard != null)) x.Value = Server.Function.ReadVariableValue(x);
+            if (Server != null) foreach (var x in variables.Where(x => x.Standard != null)) x.Value = Server.Function.ReadStandardVariableValue(x.Standard.Value);
             OnRead(variables);
             return 0;
         });
