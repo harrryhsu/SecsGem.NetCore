@@ -20,16 +20,11 @@ namespace SecsGem.NetCore
         private readonly AsyncExecutionLock _lock = new();
 
         /// <summary>
-        /// Only read by CallAsync, so every call into the code of the user gets its scope and its error handling
+        /// Only read by CallAsync, so every call into the code of the user gets its error handling
         /// </summary>
         private readonly THandler _handler;
 
         private protected HsmsLink _link;
-
-        /// <summary>
-        /// Provides the handler of a single call instead of UserHandler, a service with its own scope
-        /// </summary>
-        internal Func<Func<THandler, Task>, Task> HandlerScope { get; set; }
 
         internal SecsGemPeer(SecsGemOption option, THandler handler)
         {
@@ -149,13 +144,7 @@ namespace SecsGem.NetCore
         /// <summary>
         /// Call the code of the user, throws what it throws
         /// </summary>
-        private protected async Task<T> CallAsync<T>(Func<THandler, Task<T>> call)
-        {
-            T result = default;
-            async Task Run(THandler x) => result = await call(x);
-            await (HandlerScope == null ? Run(_handler) : HandlerScope(Run));
-            return result;
-        }
+        private protected Task<T> CallAsync<T>(Func<THandler, Task<T>> call) => call(_handler);
 
         /// <summary>
         /// Call the code of the user, a failure is reported and answered with the fallback

@@ -7,31 +7,27 @@ namespace SecsGem.NetCore.Test.Test
 {
     public class HostingTest
     {
-        /// <summary>
-        /// Development validates scopes, resolving a scoped service outside of one throws
-        /// </summary>
         [Test]
-        public async Task Scoped_Equipment_In_Development()
+        public async Task Equipment_From_The_Host()
         {
-            var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
-            builder.Services.AddScoped<ScopedEquipment>();
+            var builder = WebApplication.CreateBuilder();
+            builder.Services.AddSingleton<HostedEquipment>();
             var logger = new TestLogger<SecsGemServer>();
             builder.Services.AddSingleton<ILogger<SecsGemServer>>(logger);
-            builder.Services.AddSecsGem<ScopedEquipment>(setup: feature => feature.Alarms.Add(new Alarm { Id = 1 }));
+            builder.Services.AddSecsGem<HostedEquipment>(setup: feature => feature.Alarms.Add(new Alarm { Id = 1 }));
             await using var app = builder.Build();
             var server = app.Services.GetRequiredService<SecsGemServer>();
             Assert.That(server.Feature.Alarms, Has.Count.EqualTo(1));
 
-            ScopedEquipment.Calls.Clear();
             // Not possible without a connection, the caller is told and Error is not called
             await AssertEx.ThrowAsync<SecsGemConnectionException>(() => server.Function.Send(new SecsMessage(1, 1)));
-            Assert.That(ScopedEquipment.Calls, Is.Empty);
+            var equipment = app.Services.GetRequiredService<HostedEquipment>();
+            Assert.That(equipment.Errors, Is.Empty);
 
-            // Each report gets its own scope
+            // The one registered instance is called, and the logger of the host is used
             await server.ReportAsync(new SecsGemException("first"));
             await server.ReportAsync(new SecsGemException("second"));
-            Assert.That(ScopedEquipment.Calls, Is.EqualTo(new[] { "Error", "Dispose", "Error", "Dispose" }));
-            // Also logged with the logger of the host
+            Assert.That(equipment.Errors, Is.EqualTo(new[] { "first", "second" }));
             Assert.That(logger.Errors, Has.Count.EqualTo(2));
         }
 
@@ -39,8 +35,8 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Setup_Mistake_Stops_The_Start()
         {
             var builder = WebApplication.CreateBuilder();
-            builder.Services.AddScoped<ScopedEquipment>();
-            builder.Services.AddSecsGem<ScopedEquipment>(setup: feature =>
+            builder.Services.AddSingleton<HostedEquipment>();
+            builder.Services.AddSecsGem<HostedEquipment>(setup: feature =>
             {
                 feature.Alarms.Add(new Alarm { Id = 1 });
                 feature.Alarms.Add(new Alarm { Id = 1 });
@@ -50,13 +46,11 @@ namespace SecsGem.NetCore.Test.Test
             Assert.ThrowsAsync<ArgumentException>(() => app.StartAsync());
         }
 
-        public sealed class ScopedEquipment : ISecsGemEquipment, IAsyncDisposable
+        public sealed class HostedEquipment : ISecsGemEquipment
         {
-            public static List<string> Calls { get; } = new();
+            public List<string> Errors { get; } = new();
 
-            public async Task Error(SecsGemException error) => Calls.Add("Error");
-
-            public async ValueTask DisposeAsync() => Calls.Add("Dispose");
+            public async Task Error(SecsGemException error) => Errors.Add(error.Message);
         }
     }
 }
