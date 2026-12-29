@@ -1,5 +1,4 @@
 using Secs4Net;
-using SecsGem.NetCore.Helper;
 using static SecsGem.NetCore.SecsValue;
 
 namespace SecsGem.NetCore.Test.Test

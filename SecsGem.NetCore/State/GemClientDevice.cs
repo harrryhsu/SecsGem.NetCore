@@ -1,4 +1,3 @@
-using SecsGem.NetCore.Helper;
 
 namespace SecsGem.NetCore.State
 {

@@ -1,6 +1,5 @@
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Feature;
-using SecsGem.NetCore.Helper;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 

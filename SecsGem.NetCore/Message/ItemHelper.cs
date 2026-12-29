@@ -3,10 +3,10 @@ using SecsGem.NetCore.Standard;
 using System.Buffers;
 using System.Globalization;
 
-namespace SecsGem.NetCore.Helper
+namespace SecsGem.NetCore
 {
     // Only SecsValue and SecsId read items, the rest of the library reads SecsValue
-    using SecsFormat = Secs4Net.SecsFormat;
+    using RawFormat = Secs4Net.SecsFormat;
 
     /// <summary>
     /// SEMI E5 lets the sender choose the format of ids and values, Item.FirstValue only reads the exact one
@@ -17,7 +17,7 @@ namespace SecsGem.NetCore.Helper
 
         public static IEnumerable<ulong> ToULongs(this Item item)
         {
-            if (item.Format is SecsFormat.Binary or SecsFormat.F4 or SecsFormat.F8) throw new NotSupportedException($"{item.Format} is not an id");
+            if (item.Format is RawFormat.Binary or RawFormat.F4 or RawFormat.F8) throw new NotSupportedException($"{item.Format} is not an id");
             return item.Numbers().Select(x => Convert.ToUInt64(x));
         }
 
@@ -28,9 +28,9 @@ namespace SecsGem.NetCore.Helper
         {
             return item.Format switch
             {
-                SecsFormat.ASCII or SecsFormat.JIS8 => item.GetString(),
-                SecsFormat.List when item.Count == 0 => null,
-                SecsFormat.Boolean => string.Join(' ', item.GetMemory<bool>().ToArray()),
+                RawFormat.ASCII or RawFormat.JIS8 => item.GetString(),
+                RawFormat.List when item.Count == 0 => null,
+                RawFormat.Boolean => string.Join(' ', item.GetMemory<bool>().ToArray()),
                 _ => string.Join(' ', item.Numbers().Select(x => Convert.ToString(x, CultureInfo.InvariantCulture)))
             };
         }
@@ -40,7 +40,7 @@ namespace SecsGem.NetCore.Helper
         /// </summary>
         public static byte[] ToBytes(this Item item)
         {
-            if (item.Format != SecsFormat.ASCII) return item.GetMemory<byte>().ToArray();
+            if (item.Format != RawFormat.ASCII) return item.GetMemory<byte>().ToArray();
 
             // Better refused than stored damaged, the original bytes are already lost here
             var text = item.GetString();
@@ -75,16 +75,16 @@ namespace SecsGem.NetCore.Helper
         {
             return item.Format switch
             {
-                SecsFormat.Binary or SecsFormat.U1 => item.GetMemory<byte>().ToArray().Cast<object>(),
-                SecsFormat.U2 => item.GetMemory<ushort>().ToArray().Cast<object>(),
-                SecsFormat.U4 => item.GetMemory<uint>().ToArray().Cast<object>(),
-                SecsFormat.U8 => item.GetMemory<ulong>().ToArray().Cast<object>(),
-                SecsFormat.I1 => item.GetMemory<sbyte>().ToArray().Cast<object>(),
-                SecsFormat.I2 => item.GetMemory<short>().ToArray().Cast<object>(),
-                SecsFormat.I4 => item.GetMemory<int>().ToArray().Cast<object>(),
-                SecsFormat.I8 => item.GetMemory<long>().ToArray().Cast<object>(),
-                SecsFormat.F4 => item.GetMemory<float>().ToArray().Cast<object>(),
-                SecsFormat.F8 => item.GetMemory<double>().ToArray().Cast<object>(),
+                RawFormat.Binary or RawFormat.U1 => item.GetMemory<byte>().ToArray().Cast<object>(),
+                RawFormat.U2 => item.GetMemory<ushort>().ToArray().Cast<object>(),
+                RawFormat.U4 => item.GetMemory<uint>().ToArray().Cast<object>(),
+                RawFormat.U8 => item.GetMemory<ulong>().ToArray().Cast<object>(),
+                RawFormat.I1 => item.GetMemory<sbyte>().ToArray().Cast<object>(),
+                RawFormat.I2 => item.GetMemory<short>().ToArray().Cast<object>(),
+                RawFormat.I4 => item.GetMemory<int>().ToArray().Cast<object>(),
+                RawFormat.I8 => item.GetMemory<long>().ToArray().Cast<object>(),
+                RawFormat.F4 => item.GetMemory<float>().ToArray().Cast<object>(),
+                RawFormat.F8 => item.GetMemory<double>().ToArray().Cast<object>(),
                 _ => throw new NotSupportedException($"{item.Format} is not a number")
             };
         }
