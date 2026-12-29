@@ -1,7 +1,6 @@
 using SecsGem.NetCore.Test.Helper;
 using SecsGem.NetCore.Standard;
-using SecsGem.NetCore.Feature.Server;
-using SecsGem.NetCore.Feature.Client;
+using SecsGem.NetCore.Feature;
 
 namespace SecsGem.NetCore.Test.Test
 {

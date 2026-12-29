@@ -1,6 +1,6 @@
 using SecsGem.NetCore.Helper;
 
-namespace SecsGem.NetCore.Feature.Client
+namespace SecsGem.NetCore.State
 {
     public class GemClientDevice
     {

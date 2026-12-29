@@ -3,7 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Extension;
-using SecsGem.NetCore.Feature.Server;
+using SecsGem.NetCore.Feature;
 using SecsGem.NetCore.Test.Helper;
 
 namespace SecsGem.NetCore.Test.Test

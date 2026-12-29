@@ -1,6 +1,5 @@
 using SecsGem.NetCore.Connection;
 using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Feature.Client;
 using SecsGem.NetCore.Function;
 using SecsGem.NetCore.Handler.Client;
 using SecsGem.NetCore.Handler.Common;

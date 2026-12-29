@@ -2,7 +2,7 @@ using static SecsGem.NetCore.SecsValue;
 using Secs4Net;
 using SecsGem.NetCore.Standard;
 using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Feature.Server;
+using SecsGem.NetCore.Feature;
 using SecsGem.NetCore.Handler.Common;
 using SecsGem.NetCore.Handler.Server;
 using SecsGem.NetCore.State;

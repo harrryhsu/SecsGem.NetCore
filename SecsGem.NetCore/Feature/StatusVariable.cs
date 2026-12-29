@@ -1,4 +1,4 @@
-namespace SecsGem.NetCore.Feature.Server
+namespace SecsGem.NetCore.Feature
 {
     public class StatusVariable : Variable, IStatusVariable
     { }

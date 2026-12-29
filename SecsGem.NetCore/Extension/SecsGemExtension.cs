@@ -1,7 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using SecsGem.NetCore.Feature.Server;
+using SecsGem.NetCore.Feature;
 
 namespace SecsGem.NetCore.Extension
 {

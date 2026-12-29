@@ -1,4 +1,4 @@
-namespace SecsGem.NetCore.Feature.Client
+namespace SecsGem.NetCore
 {
     public class TraceData
     {

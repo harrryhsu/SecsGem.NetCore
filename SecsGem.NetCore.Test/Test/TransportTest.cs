@@ -1,6 +1,6 @@
 using static SecsGem.NetCore.SecsValue;
 using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Feature.Server;
+using SecsGem.NetCore.Feature;
 using SecsGem.NetCore.State;
 using SecsGem.NetCore.Test.Helper;
 using System.Buffers.Binary;

@@ -1,8 +1,7 @@
 using Microsoft.Extensions.Hosting;
 using SecsGem.NetCore.Standard;
 using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Feature.Common;
-using SecsGem.NetCore.Feature.Server;
+using SecsGem.NetCore.Feature;
 using System.Threading.Channels;
 
 namespace SecsGem.NetCore.Example

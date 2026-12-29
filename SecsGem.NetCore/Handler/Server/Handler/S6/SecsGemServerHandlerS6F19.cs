@@ -1,4 +1,4 @@
-using SecsGem.NetCore.Feature.Server;
+using SecsGem.NetCore.Feature;
 using SecsGem.NetCore.Handler.Common;
 using SecsGem.NetCore.Helper;
 using static SecsGem.NetCore.SecsValue;

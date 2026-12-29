@@ -1,6 +1,6 @@
 using SecsGem.NetCore.Standard;
 
-namespace SecsGem.NetCore.Feature.Server
+namespace SecsGem.NetCore.Feature
 {
     /// <summary>
     /// What the equipment has. Reading needs no lock and never waits: what you got does not change anymore, read again to see a later edit.

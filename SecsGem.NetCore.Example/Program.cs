@@ -6,7 +6,7 @@ using SecsGem.NetCore.Standard;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Example;
 using SecsGem.NetCore.Extension;
-using SecsGem.NetCore.Feature.Server;
+using SecsGem.NetCore.Feature;
 using SecsGem.NetCore.Storage;
 using System.Net;
 using System.Text;

@@ -1,5 +1,5 @@
 using SecsGem.NetCore.Standard;
-using SecsGem.NetCore.Feature.Server;
+using SecsGem.NetCore.Feature;
 using SecsGem.NetCore.State;
 
 namespace SecsGem.NetCore
@@ -59,39 +59,5 @@ namespace SecsGem.NetCore
         /// use GoOffline to keep the host from going online. Messages wait until this returns if the host caused it.
         /// </summary>
         Task ControlChanged(GemControlState from, GemControlState to) => Task.CompletedTask;
-    }
-
-    /// <summary>
-    /// Answer to a command. A plain HCACK is enough unless the host should know which parameter is wrong:
-    /// new CommandResult(HCACK.ParameterError, ("LOT", CPACK.InvalidValue))
-    /// </summary>
-    public sealed class CommandResult
-    {
-        public SECS_RESPONSE.HCACK Code { get; }
-
-        /// <summary>
-        /// Parameters that are wrong
-        /// </summary>
-        public IReadOnlyList<(string Name, SECS_RESPONSE.CPACK Error)> Parameters { get; }
-
-        public CommandResult(SECS_RESPONSE.HCACK code, params (string Name, SECS_RESPONSE.CPACK Error)[] parameters)
-        {
-            Code = code;
-            Parameters = parameters;
-        }
-
-        public static implicit operator CommandResult(SECS_RESPONSE.HCACK code) => new(code);
-    }
-
-    public class CommandRequest
-    {
-        public ICommand Command { get; init; }
-
-        public IReadOnlyDictionary<string, SecsValue> Params { get; init; }
-
-        /// <summary>
-        /// Part of the equipment the command is for (OBJSPEC of S2F49), null for S2F41
-        /// </summary>
-        public string Target { get; init; }
     }
 }

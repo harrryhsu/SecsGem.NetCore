@@ -1,4 +1,3 @@
-using SecsGem.NetCore.Feature.Client;
 using SecsGem.NetCore.Helper;
 using SecsGem.NetCore.Handler.Common;
 

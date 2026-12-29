@@ -1,8 +1,7 @@
 using SecsGem.NetCore.Helper;
 using SecsGem.NetCore.Standard;
 using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Feature.Client;
-using SecsGem.NetCore.Feature.Server;
+using SecsGem.NetCore.Feature;
 using static SecsGem.NetCore.SecsValue;
 
 namespace SecsGem.NetCore.Function

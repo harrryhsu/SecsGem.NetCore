@@ -1,6 +1,6 @@
 using SecsGem.NetCore.Standard;
 
-namespace SecsGem.NetCore.Feature.Server
+namespace SecsGem.NetCore.Feature
 {
     /// <summary>
     /// Builds the variables and events GEM requires, with the ids you choose. Add the ones you want with Feature.Edit,

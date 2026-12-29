@@ -1,6 +1,6 @@
-using SecsGem.NetCore.Feature.Server;
+using SecsGem.NetCore.Feature;
 
-namespace SecsGem.NetCore.Feature.Client
+namespace SecsGem.NetCore
 {
     /// <summary>
     /// One S6F11 the equipment sent, a new one for every event

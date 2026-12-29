@@ -1,7 +1,6 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Feature.Client;
-using SecsGem.NetCore.Feature.Server;
+using SecsGem.NetCore.Feature;
 using System.Collections.Concurrent;
 using System.Net;
 

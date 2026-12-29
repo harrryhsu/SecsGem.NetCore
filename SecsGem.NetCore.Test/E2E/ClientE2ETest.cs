@@ -1,6 +1,6 @@
 using SecsGem.NetCore.Standard;
 using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Feature.Server;
+using SecsGem.NetCore.Feature;
 using SecsGem.NetCore.Test.Helper;
 
 namespace SecsGem.NetCore.Test.E2E

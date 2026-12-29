@@ -2,9 +2,7 @@ using Microsoft.Extensions.Logging;
 using Secs4Net;
 using SecsGem.NetCore.Standard;
 using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Feature.Client;
-using SecsGem.NetCore.Feature.Common;
-using SecsGem.NetCore.Feature.Server;
+using SecsGem.NetCore.Feature;
 using SecsGem.NetCore.State;
 
 namespace SecsGem.NetCore.Test.Helper

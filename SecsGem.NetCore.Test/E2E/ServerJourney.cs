@@ -1,5 +1,5 @@
 using SecsGem.NetCore.Standard;
-using SecsGem.NetCore.Feature.Server;
+using SecsGem.NetCore.Feature;
 using SecsGem.NetCore.State;
 using SecsGem.NetCore.Test.Helper;
 using System.Net;

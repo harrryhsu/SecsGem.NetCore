@@ -1,6 +1,6 @@
 using System.Collections.ObjectModel;
 
-namespace SecsGem.NetCore.Feature.Server
+namespace SecsGem.NetCore.Feature
 {
     /// <summary>
     /// List that throws when an id is already used, lists that share an id space share the dictionary

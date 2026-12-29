@@ -1,4 +1,4 @@
-namespace SecsGem.NetCore.Feature.Common
+namespace SecsGem.NetCore
 {
     public class TerminalText
     {

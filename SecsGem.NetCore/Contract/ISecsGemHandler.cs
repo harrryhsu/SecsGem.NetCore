@@ -1,6 +1,5 @@
 using SecsGem.NetCore.Standard;
 using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Feature.Common;
 
 namespace SecsGem.NetCore
 {

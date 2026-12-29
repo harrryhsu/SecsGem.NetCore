@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 using SecsGem.NetCore.Connection;
 using SecsGem.NetCore.Standard;
 using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Feature.Server;
+using SecsGem.NetCore.Feature;
 using SecsGem.NetCore.Function;
 using SecsGem.NetCore.Handler.Common;
 using SecsGem.NetCore.Handler.Server;

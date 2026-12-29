@@ -1,6 +1,6 @@
 using SecsGem.NetCore.Standard;
 
-namespace SecsGem.NetCore.Feature.Client
+namespace SecsGem.NetCore.Function
 {
     /// <summary>
     /// Answer to S2F43
