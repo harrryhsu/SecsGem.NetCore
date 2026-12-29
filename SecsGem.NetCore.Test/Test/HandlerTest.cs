@@ -1,4 +1,5 @@
 using Secs4Net;
+using SecsGem.NetCore.Connection;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Feature.Server;
@@ -252,61 +253,146 @@ namespace SecsGem.NetCore.Test.Test
         }
 
         /// <summary>
-        /// More than the limit of replies that are still to come
+        /// More than the limit at once, nothing waits and every message gets an answer
         /// </summary>
         [Test]
         public async Task Many_Slow_Messages_Are_All_Answered()
         {
             Equipment.Target = new FakeEquipment { OnUnknown = x => new SecsMessage(11, 2, false) };
-            var replies = await Task.WhenAll(Enumerable.Range(0, 300).Select(_ => _client.Function.Send(new SecsMessage(11, 1))));
-            Assert.That(replies.Select(x => x.F), Is.All.EqualTo(2));
+            var replies = await Task.WhenAll(Enumerable.Range(0, 300).Select(async _ =>
+            {
+                try
+                {
+                    return (await _client.Function.Send(new SecsMessage(11, 1))).F;
+                }
+                catch (SecsGemTransactionException ex)
+                {
+                    return ex.SecsMessage.F;
+                }
+            }));
+            Assert.That(replies, Is.All.EqualTo(2).Or.EqualTo(0));
+            Assert.That(replies, Has.Some.EqualTo(2));
         }
 
         /// <summary>
-        /// The message line is full, the command waits behind it
+        /// A host that keeps sending does not stall the equipment, what is over the limit is refused right away
         /// </summary>
         [Test]
-        public async Task Waiting_Command_Does_Not_Start_After_The_Operator_Took_Control()
+        public async Task Too_Many_Pending_Replies_Are_Refused()
         {
             using var release = new ManualResetEventSlim();
             var started = 0;
-            var commands = 0;
             ThreadPool.GetMinThreads(out var workers, out var io);
-            ThreadPool.SetMinThreads(150, io);
+            ThreadPool.SetMinThreads(50, io);
             try
             {
                 Equipment.Target = new FakeEquipment
                 {
-                    OnUnknown = _ =>
+                    OnCommand = x =>
                     {
+                        if (x.Command.Name != "START") return SECS_RESPONSE.HCACK.Ok;
                         Interlocked.Increment(ref started);
-                        release.Wait(5000);
-                        return null;
-                    },
-                    OnCommand = _ =>
-                    {
-                        commands++;
+                        release.Wait(10000);
                         return SECS_RESPONSE.HCACK.Ok;
                     }
                 };
-                for (var i = 0; i < 100; i++) await _client.Function.Send(new SecsMessage(11, 1, false));
-                for (var i = 0; i < 100 && started < 100; i++) await Task.Delay(20);
-                Assert.That(started, Is.EqualTo(100));
+                var running = Enumerable.Range(0, HsmsLink.MaxPendingReplies).Select(_ => _client.Function.S2F41HostCommandSend("START", new())).ToList();
+                for (var i = 0; i < 200 && Volatile.Read(ref started) < running.Count; i++) await Task.Delay(20);
+                Assert.That(started, Is.EqualTo(running.Count));
 
-                var command = _client.Function.S2F41HostCommandSend("START", new());
-                await Task.Delay(100);
-                Assert.That(command.IsCompleted, Is.False);
-                await _server.Function.GoOffline();
+                Assert.That((await _client.Function.S2F41HostCommandSend("STOP", new())).Code, Is.EqualTo(SECS_RESPONSE.HCACK.CannotDoNow));
+                Assert.That(await _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = 2, Value = 60 } }), Is.EqualTo(SECS_RESPONSE.EAC.Busy));
+                var read = await AssertEx.ThrowAsync<SecsGemTransactionException>(() => _client.Function.S1F3SelectedEquipmentStatusRequest(new SecsId[] { 1 }));
+                Assert.That(read.SecsMessage.F, Is.EqualTo(0));
+                // Answered right away, it never waited
+                Assert.That(await _client.Function.S1F1AreYouOnline(), Is.True);
+
                 release.Set();
-                var ex = await AssertEx.ThrowAsync<SecsGemTransactionException>(() => command);
-                Assert.That(ex.SecsMessage.F, Is.EqualTo(0));
-                Assert.That(commands, Is.EqualTo(0));
+                foreach (var x in running) Assert.That((await x).Code, Is.EqualTo(SECS_RESPONSE.HCACK.Ok));
+                Assert.That((await _client.Function.S2F41HostCommandSend("STOP", new())).Code, Is.EqualTo(SECS_RESPONSE.HCACK.Ok));
             }
             finally
             {
                 release.Set();
                 ThreadPool.SetMinThreads(workers, io);
             }
+        }
+
+        /// <summary>
+        /// What the last connection left running does not count for the next one
+        /// </summary>
+        [Test]
+        public async Task New_Session_Has_Its_Own_Limit()
+        {
+            using var release = new ManualResetEventSlim();
+            var started = 0;
+            ThreadPool.GetMinThreads(out var workers, out var io);
+            ThreadPool.SetMinThreads(50, io);
+            try
+            {
+                Equipment.Target = new FakeEquipment
+                {
+                    OnCommand = x =>
+                    {
+                        if (x.Command.Name != "START") return SECS_RESPONSE.HCACK.Ok;
+                        Interlocked.Increment(ref started);
+                        release.Wait(10000);
+                        return SECS_RESPONSE.HCACK.Ok;
+                    }
+                };
+                var lost = Enumerable.Range(0, HsmsLink.MaxPendingReplies).Select(_ => _client.Function.S2F41HostCommandSend("START", new())).ToList();
+                for (var i = 0; i < 200 && Volatile.Read(ref started) < lost.Count; i++) await Task.Delay(20);
+                await _client.DisposeAsync();
+                foreach (var x in lost) await AssertEx.ThrowAsync<SecsGemConnectionException>(() => x);
+                await _server.State.WaitForConnection(GemConnectionState.Disconnected, 3000);
+
+                _client = new(new SecsGemOption { Target = Target, T3 = 5000 }, Host.Self);
+                await _client.ConnectAsync();
+                await _client.State.WaitForConnection(GemConnectionState.Communicating, 3000);
+                await _client.Function.S1F17RequestOnline();
+                Assert.That((await _client.Function.S2F41HostCommandSend("STOP", new())).Code, Is.EqualTo(SECS_RESPONSE.HCACK.Ok));
+            }
+            finally
+            {
+                release.Set();
+                ThreadPool.SetMinThreads(workers, io);
+            }
+        }
+
+        /// <summary>
+        /// The change waits for its turn behind another one
+        /// </summary>
+        [Test]
+        public async Task Waiting_Change_Does_Not_Start_After_The_Operator_Took_Control()
+        {
+            using var release = new ManualResetEventSlim();
+            using var entered = new ManualResetEventSlim();
+            var calls = 0;
+            Equipment.Target = new FakeEquipment
+            {
+                OnConstants = _ =>
+                {
+                    if (Interlocked.Increment(ref calls) == 1)
+                    {
+                        entered.Set();
+                        release.Wait(5000);
+                    }
+                    return SECS_RESPONSE.EAC.Ok;
+                }
+            };
+            EquipmentConstant[] Speed(int value) => new[] { new EquipmentConstant { Id = 2, Value = value } };
+
+            var first = _client.Function.S2F15NewEquipmentConstantSend(Speed(60));
+            Assert.That(entered.Wait(3000));
+            var second = _client.Function.S2F15NewEquipmentConstantSend(Speed(70));
+            await Task.Delay(100);
+            Assert.That(second.IsCompleted, Is.False);
+            await _server.Function.GoOffline();
+            release.Set();
+            Assert.That(await first, Is.EqualTo(SECS_RESPONSE.EAC.Ok));
+            var ex = await AssertEx.ThrowAsync<SecsGemTransactionException>(() => second);
+            Assert.That(ex.SecsMessage.F, Is.EqualTo(0));
+            Assert.That(calls, Is.EqualTo(1));
         }
 
         [Test]

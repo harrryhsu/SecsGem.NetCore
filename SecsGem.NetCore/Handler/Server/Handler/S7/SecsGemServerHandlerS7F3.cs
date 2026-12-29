@@ -38,7 +38,7 @@ namespace SecsGem.NetCore.Handler.Server
                 }
 
                 await Context.ReplyAsync(B((byte)result));
-            });
+            }, B((byte)SECS_RESPONSE.ACKC7.PermissionNotGranted));
         }
     }
 }

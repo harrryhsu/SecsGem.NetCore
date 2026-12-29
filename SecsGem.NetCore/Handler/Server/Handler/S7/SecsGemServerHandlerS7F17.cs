@@ -13,7 +13,7 @@ namespace SecsGem.NetCore.Handler.Server
         public override async Task Execute()
         {
             var ids = Context.Message.SecsItem.Items.Select(x => x.ToText()).ToList();
-            Context.ReplyLater(Context.Kernel.ProcessProgramsTurn, async () => await Context.ReplyAsync(B((byte)await Delete(ids))));
+            Context.ReplyLater(Context.Kernel.ProcessProgramsTurn, async () => await Context.ReplyAsync(B((byte)await Delete(ids))), B((byte)SECS_RESPONSE.ACKC7.PermissionNotGranted));
         }
 
         private async Task<SECS_RESPONSE.ACKC7> Delete(List<string> ids)

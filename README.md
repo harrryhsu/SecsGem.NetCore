@@ -102,7 +102,7 @@ Every method is optional:
 | `ConnectionChanged`, `ControlChanged` | It already changed | | |
 | `Error` | Something failed. Not a lost connection, that is `ConnectionChanged` | | |
 
-They can run at the same time, so STOP gets through while START is busy. Several commands and `ReadVariables` run at once. The constants methods, `ChangeProcessProgram`, `DisplayText` and `SetTime` get one call each at a time. What `ExecuteCommand` returns is the reply, and the host waits for it no longer than its T3. For long work start it, return `AsyncCompletion` and send an event when it is done.
+They can run at the same time, so STOP gets through while START is busy. Several commands and `ReadVariables` run at once. The constants methods, `ChangeProcessProgram`, `DisplayText` and `SetTime` get one call each at a time. What `ExecuteCommand` returns is the reply, and the host waits for it no longer than its T3. For long work start it, return `AsyncCompletion` and send an event when it is done. A host gets at most 16 of these replies coming at once, with more it gets busy right away (`CannotDoNow`, `Busy`, SxF0 for reads), so a host that keeps sending can not stall the equipment.
 
 ### What you have to check
 
@@ -302,7 +302,7 @@ public class S64F1 : SecsGemServerStreamHandler
 gem.Handler.Register<S64F1>();
 ```
 
-Use `Context.ReplyLater` for something slow, so other messages do not wait for it.
+Use `Context.ReplyLater` for something slow, so other messages do not wait for it. Give it the reply that says busy, for when the host has too many coming already, otherwise the host gets SxF0.
 
 ## Tests
 

@@ -46,7 +46,8 @@ namespace SecsGem.NetCore.Handler.Server
 
             var request = new CommandRequest { Command = command, Params = values, Target = target };
             // On another thread, so STOP gets through while START is busy. What the equipment returns is sent as it is.
-            context.ReplyLater(async () => await Reply(await kernel.CallAsync(x => x.ExecuteCommand(request), (CommandResult)SECS_RESPONSE.HCACK.CannotDoNow)));
+            context.ReplyLater(async () => await Reply(await kernel.CallAsync(x => x.ExecuteCommand(request), (CommandResult)SECS_RESPONSE.HCACK.CannotDoNow)),
+                L(B((byte)SECS_RESPONSE.HCACK.CannotDoNow), L()));
         }
     }
 }

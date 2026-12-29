@@ -20,7 +20,7 @@ namespace SecsGem.NetCore.Handler.Server
             {
                 var result = await Context.Kernel.CallAsync(x => x.DisplayText(display), SECS_RESPONSE.ACKC10.WillNotBeDisplayed);
                 await Context.ReplyAsync(B((byte)result));
-            });
+            }, B((byte)SECS_RESPONSE.ACKC10.WillNotBeDisplayed));
         }
     }
 }

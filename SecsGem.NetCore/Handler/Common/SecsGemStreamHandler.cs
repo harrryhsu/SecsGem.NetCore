@@ -22,13 +22,18 @@ namespace SecsGem.NetCore.Handler.Common
 
         public SecsMessage Message => _primary.PrimaryMessage;
 
-        public bool HasReplied { get; private set; }
+        private int _replied;
+
+        public bool HasReplied => Volatile.Read(ref _replied) != 0;
 
         internal bool IsClosed => _link.IsClosed;
 
-        internal CancellationToken Closed => _link.Closed;
-
         internal Func<Task> Later { get; private set; }
+
+        /// <summary>
+        /// The reply when the host has too many coming already, null for SxF0
+        /// </summary>
+        internal Item Busy { get; private set; }
 
         /// <summary>
         /// Lock for Later, null if it can run at any time
@@ -43,17 +48,34 @@ namespace SecsGem.NetCore.Handler.Common
         }
 
         /// <summary>
-        /// For everything slow: the action runs once Execute returned and has to reply, other messages are handled meanwhile
+        /// For everything slow: the action runs once Execute returned and has to reply, other messages are handled meanwhile.
+        /// If the host has too many replies coming already, the action does not run and the host gets busy right away.
         /// </summary>
-        public void ReplyLater(Func<Task> action) => ReplyLater(null, action);
+        /// <param name="busy">The reply that says busy, SxF0 if null</param>
+        public void ReplyLater(Func<Task> action, Item busy = null) => ReplyLater(null, action, busy);
 
         /// <param name="turn">Actions with the same one run one after the other in the order of the messages</param>
-        internal void ReplyLater(AsyncExecutionLock turn, Func<Task> action)
+        internal void ReplyLater(AsyncExecutionLock turn, Func<Task> action, Item busy = null)
         {
             ArgumentNullException.ThrowIfNull(action);
             if (HasReplied || Later != null) throw new InvalidOperationException($"Replied has already been set: {Message}");
             Turn = turn;
             Later = action;
+            Busy = busy;
+        }
+
+        internal bool TryStartReply() => _link.TryStartReply();
+
+        internal void EndReply() => _link.EndReply();
+
+        internal Task RefuseAsync() => Busy == null ? AbortAsync() : ReplyAsync(Busy);
+
+        /// <summary>
+        /// The one place that decides a message is answered, so it never is twice
+        /// </summary>
+        private void Claim()
+        {
+            if (Interlocked.Exchange(ref _replied, 1) != 0) throw new InvalidOperationException($"Replied has already been set: {Message}");
         }
 
         /// <summary>
@@ -74,14 +96,12 @@ namespace SecsGem.NetCore.Handler.Common
 
         internal async Task ReplyAsync(SecsMessage reply)
         {
-            if (HasReplied) throw new InvalidOperationException($"Replied has already been set: {Message}");
-
+            Claim();
             // Nothing goes on the wire if the sender did not ask for a reply
             if (Message.ReplyExpected)
             {
                 await _primary.TryReplyAsync(new SecsMessage(reply.S, reply.F, false) { SecsItem = reply.SecsItem });
             }
-            HasReplied = true;
         }
 
         /// <summary>
@@ -89,16 +109,15 @@ namespace SecsGem.NetCore.Handler.Common
         /// </summary>
         public async Task Error(HsmsErrorCode code)
         {
-            if (HasReplied) throw new InvalidOperationException($"Replied has already been set: {Message}");
             if (_link.IsHost)
             {
                 await AbortAsync();
                 return;
             }
 
+            Claim();
             var error = new SecsMessage(9, (byte)code, false) { SecsItem = Item.B(_link.GetHeader(Message, _primary.Id)) };
             await _link.SendAsync(error);
-            HasReplied = true;
         }
     }
 }

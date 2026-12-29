@@ -14,11 +14,6 @@ namespace SecsGem.NetCore.Handler.Common
     {
         private readonly List<SecsGemStreamHandlerCache> _handlers = new();
 
-        /// <summary>
-        /// Replies that are still to come. The other side decides how much it sends without waiting, at the limit the next message waits.
-        /// </summary>
-        private readonly SemaphoreSlim _later = new(100);
-
         private protected SecsGemRequestHandler()
         {
             foreach (var x in Assembly.GetExecutingAssembly().GetTypes())
@@ -73,14 +68,11 @@ namespace SecsGem.NetCore.Handler.Common
             // Failed after ReplyLater, that is already answered
             if (context.Later == null || context.HasReplied) return;
 
-            try
+            // Never waits here: the next message, the link test and the end of the connection come after this one
+            if (!context.TryStartReply())
             {
-                // Waits under the lock of the messages, so the end of the connection could not be handled meanwhile
-                await _later.WaitAsync(context.Closed);
-            }
-            catch (OperationCanceledException)
-            {
-                return; // Nobody to answer anymore
+                await Answer(context, context.RefuseAsync);
+                return;
             }
             // Queued here to keep the order of the messages, but nobody waits for it here
             _ = context.Turn == null ? RunLater(context, handler) : context.Turn.ExecuteAsync(() => RunLater(context, handler));
@@ -111,7 +103,7 @@ namespace SecsGem.NetCore.Handler.Common
             }
             finally
             {
-                _later.Release();
+                context.EndReply();
             }
         });
 

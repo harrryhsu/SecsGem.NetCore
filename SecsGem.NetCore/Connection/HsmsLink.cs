@@ -57,6 +57,23 @@ namespace SecsGem.NetCore.Connection
         public bool IsClosed => _disposed != 0;
 
         /// <summary>
+        /// Replies the host can have coming at once, a host that sends more gets refused instead of piling up work
+        /// </summary>
+        internal const int MaxPendingReplies = 16;
+
+        private int _replying;
+
+        /// <returns>False if the host already has as many coming as it may</returns>
+        public bool TryStartReply()
+        {
+            if (Interlocked.Increment(ref _replying) <= MaxPendingReplies) return true;
+            Interlocked.Decrement(ref _replying);
+            return false;
+        }
+
+        public void EndReply() => Interlocked.Decrement(ref _replying);
+
+        /// <summary>
         /// Cancelled when the link is closed
         /// </summary>
         public CancellationToken Closed => _cts.Token;
