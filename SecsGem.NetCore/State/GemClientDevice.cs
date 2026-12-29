@@ -12,7 +12,7 @@ namespace SecsGem.NetCore
         /// </summary>
         internal void Set(SecsValue? body)
         {
-            if (body is not { Format: SecsFormat.List, Count: 2 } item) return;
+            if (body is not { Format: ItemFormat.List, Count: 2 } item) return;
             Model = item[0].ReadText();
             Revision = item[1].ReadText();
         }

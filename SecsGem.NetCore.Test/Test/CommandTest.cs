@@ -57,7 +57,7 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(reply.Root[0].ToByte(), Is.EqualTo((byte)SECS_RESPONSE.HCACK.ParameterError));
             var parameter = reply.Root[1].Items.Single();
             Assert.That(parameter[0].ToText(), Is.EqualTo("LOT"));
-            Assert.That(parameter[1].Format, Is.EqualTo(function == 41 ? SecsFormat.Binary : SecsFormat.U1));
+            Assert.That(parameter[1].Format, Is.EqualTo(function == 41 ? ItemFormat.Binary : ItemFormat.U1));
             Assert.That(parameter[1].ToByte(), Is.EqualTo((byte)SECS_RESPONSE.CPACK.InvalidValue));
         }
     }

@@ -132,7 +132,7 @@ namespace SecsGem.NetCore
             _traces.TryRemove(new(id, cts));
         }
 
-        private static int CountItems(SecsValue item) => item.Format == SecsFormat.List ? 1 + item.Items.Sum(CountItems) : 1;
+        private static int CountItems(SecsValue item) => item.Format == ItemFormat.List ? 1 + item.Items.Sum(CountItems) : 1;
 
         private static ulong Number(SecsValue item) => ulong.Parse(item.ReadText() ?? "", CultureInfo.InvariantCulture);
 

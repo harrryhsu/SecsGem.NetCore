@@ -52,9 +52,9 @@ namespace SecsGem.NetCore.Test.Test
         public void Every_Format_Is_Covered()
         {
             var covered = Items.SelectMany(Flatten).Select(x => x.Format).ToHashSet();
-            Assert.That(covered, Is.EquivalentTo(System.Enum.GetValues<SecsFormat>()));
+            Assert.That(covered, Is.EquivalentTo(System.Enum.GetValues<ItemFormat>()));
 
-            static IEnumerable<SecsValue> Flatten(SecsValue x) => x.Format == SecsFormat.List ? x.Items.SelectMany(Flatten).Prepend(x) : new[] { x };
+            static IEnumerable<SecsValue> Flatten(SecsValue x) => x.Format == ItemFormat.List ? x.Items.SelectMany(Flatten).Prepend(x) : new[] { x };
         }
 
         [TestCaseSource(nameof(Items))]

@@ -82,12 +82,12 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(reply.Root.ToByte(), Is.Not.EqualTo(0));
         }
 
-        [TestCase(SecsFormat.U4)]
-        [TestCase(SecsFormat.ASCII)]
-        public async Task Empty_Alid_Toggles_Every_Alarm(SecsFormat format)
+        [TestCase(ItemFormat.U4)]
+        [TestCase(ItemFormat.ASCII)]
+        public async Task Empty_Alid_Toggles_Every_Alarm(ItemFormat format)
         {
             _server.Feature.Edit(f => f.Alarms.Add(new Alarm { Id = 2, Description = "second", Enabled = true }));
-            var empty = format == SecsFormat.U4 ? U4() : A("");
+            var empty = format == ItemFormat.U4 ? U4() : A("");
 
             var reply = await _client.Function.Send(new SecsMessage(5, 3) { Body = L(B(0), empty) });
             Assert.That(reply.Root.ToByte(), Is.EqualTo(0));

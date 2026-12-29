@@ -159,7 +159,7 @@ namespace SecsGem.NetCore.Test.Test
             })
             {
                 var reply = await _client.Function.Send(new SecsMessage(s, f) { Body = item });
-                Assert.That(reply.Root.Format, Is.EqualTo(SecsFormat.Binary), $"S{s}F{f}");
+                Assert.That(reply.Root.Format, Is.EqualTo(ItemFormat.Binary), $"S{s}F{f}");
                 Assert.That(reply.Root.Count, Is.EqualTo(1), $"S{s}F{f}");
             }
         }

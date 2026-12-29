@@ -3,7 +3,7 @@ namespace SecsGem.NetCore
     /// <summary>
     /// Format of a SECS-II item, the numbers are the format codes of SEMI E5
     /// </summary>
-    public enum SecsFormat
+    public enum ItemFormat
     {
         List = 0,
         Binary = 8,

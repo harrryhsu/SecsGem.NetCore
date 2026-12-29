@@ -188,7 +188,7 @@ namespace SecsGem.NetCore
             for (var i = 0; i < msg.Root.Count; i++)
             {
                 // Unknown ids are returned as an empty list
-                if (msg.Root[i].Format == SecsFormat.List) continue;
+                if (msg.Root[i].Format == ItemFormat.List) continue;
                 values[requested[i]] = msg.Root[i];
             }
 
@@ -355,7 +355,7 @@ namespace SecsGem.NetCore
         // CPVAL is the one value that can not be a float
         private static SecsValue ToParameter(SecsValue value)
         {
-            return value.Format is SecsFormat.F4 or SecsFormat.F8 ? A(value.ToText()) : value;
+            return value.Format is ItemFormat.F4 or ItemFormat.F8 ? A(value.ToText()) : value;
         }
 
         /// <returns>Code, and the parameters that are wrong if the equipment names them</returns>

@@ -58,7 +58,7 @@ namespace SecsGem.NetCore.Test.Test
             async Task<string[]> Read()
             {
                 var reply = await _client.Function.Send(new SecsMessage(1, 3) { Body = L(U4(1), U4(5)) });
-                return reply.Root.Items.Select(x => x.Format == SecsFormat.List ? "empty" : x.Format == SecsFormat.ASCII ? x.ToText() : x.ToByte().ToString()).ToArray();
+                return reply.Root.Items.Select(x => x.Format == ItemFormat.List ? "empty" : x.Format == ItemFormat.ASCII ? x.ToText() : x.ToByte().ToString()).ToArray();
             }
 
             // Standard ones too, the equipment fills them

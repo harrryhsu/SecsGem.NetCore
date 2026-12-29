@@ -12,9 +12,9 @@ namespace SecsGem.NetCore
     {
         private readonly string _text;
 
-        private readonly SecsFormat _format;
+        private readonly ItemFormat _format;
 
-        private SecsId(string text, SecsFormat format)
+        private SecsId(string text, ItemFormat format)
         {
             if (string.IsNullOrEmpty(text)) throw new ArgumentException("Id is empty", nameof(text));
             _text = text;
@@ -26,9 +26,9 @@ namespace SecsGem.NetCore
         /// </summary>
         public bool IsEmpty => _text == null;
 
-        public static implicit operator SecsId(uint id) => new(id.ToString(CultureInfo.InvariantCulture), SecsFormat.U4);
+        public static implicit operator SecsId(uint id) => new(id.ToString(CultureInfo.InvariantCulture), ItemFormat.U4);
 
-        public static implicit operator SecsId(string id) => new(id, SecsFormat.ASCII);
+        public static implicit operator SecsId(string id) => new(id, ItemFormat.ASCII);
 
         public static bool operator ==(SecsId left, SecsId right) => left.Equals(right);
 
@@ -36,9 +36,9 @@ namespace SecsGem.NetCore
 
         internal static SecsId From(Item item)
         {
-            var format = (SecsFormat)(int)item.Format;
-            return format is SecsFormat.ASCII or SecsFormat.JIS8
-                ? new(item.GetString(), SecsFormat.ASCII)
+            var format = (ItemFormat)(int)item.Format;
+            return format is ItemFormat.ASCII or ItemFormat.JIS8
+                ? new(item.GetString(), ItemFormat.ASCII)
                 : new(item.ToULongs().Single().ToString(CultureInfo.InvariantCulture), format);
         }
 
@@ -47,10 +47,10 @@ namespace SecsGem.NetCore
         /// </summary>
         internal static List<SecsId> FromMany(Item item)
         {
-            var format = (SecsFormat)(int)item.Format;
-            if (format == SecsFormat.List) return item.Items.Select(From).ToList();
+            var format = (ItemFormat)(int)item.Format;
+            if (format == ItemFormat.List) return item.Items.Select(From).ToList();
             if (item.Count == 0) return new();
-            if (format is SecsFormat.ASCII or SecsFormat.JIS8) return new() { From(item) };
+            if (format is ItemFormat.ASCII or ItemFormat.JIS8) return new() { From(item) };
             return item.ToULongs().Select(x => new SecsId(x.ToString(CultureInfo.InvariantCulture), format)).ToList();
         }
 
@@ -71,19 +71,19 @@ namespace SecsGem.NetCore
         internal Item ToItem()
         {
             if (IsEmpty) throw new InvalidOperationException("Id is not set");
-            if (_format == SecsFormat.ASCII) return Item.A(_text);
+            if (_format == ItemFormat.ASCII) return Item.A(_text);
 
             var number = ulong.Parse(_text, CultureInfo.InvariantCulture);
             return _format switch
             {
-                SecsFormat.U1 => Item.U1((byte)number),
-                SecsFormat.U2 => Item.U2((ushort)number),
-                SecsFormat.U4 => Item.U4((uint)number),
-                SecsFormat.U8 => Item.U8(number),
-                SecsFormat.I1 => Item.I1((sbyte)number),
-                SecsFormat.I2 => Item.I2((short)number),
-                SecsFormat.I4 => Item.I4((int)number),
-                SecsFormat.I8 => Item.I8((long)number),
+                ItemFormat.U1 => Item.U1((byte)number),
+                ItemFormat.U2 => Item.U2((ushort)number),
+                ItemFormat.U4 => Item.U4((uint)number),
+                ItemFormat.U8 => Item.U8(number),
+                ItemFormat.I1 => Item.I1((sbyte)number),
+                ItemFormat.I2 => Item.I2((short)number),
+                ItemFormat.I4 => Item.I4((int)number),
+                ItemFormat.I8 => Item.I8((long)number),
                 _ => throw new InvalidOperationException($"{_format} is not an id format")
             };
         }

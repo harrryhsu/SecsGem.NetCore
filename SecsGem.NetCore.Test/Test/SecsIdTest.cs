@@ -17,8 +17,8 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public void Created_As_Number_Or_Text()
         {
-            Assert.That(((SecsId)300).ToValue().Format, Is.EqualTo(SecsFormat.U4));
-            Assert.That(((SecsId)"300").ToValue().Format, Is.EqualTo(SecsFormat.ASCII));
+            Assert.That(((SecsId)300).ToValue().Format, Is.EqualTo(ItemFormat.U4));
+            Assert.That(((SecsId)"300").ToValue().Format, Is.EqualTo(ItemFormat.ASCII));
         }
 
         [Test]
@@ -50,9 +50,9 @@ namespace SecsGem.NetCore.Test.Test
             foreach (var item in new[] { U4(), L(), A("") }) Assert.That(item.ToIds(), Is.Empty);
             Assert.That(A("HOT").ToIds(), Is.EqualTo(new SecsId[] { "HOT" }));
 
-            Assert.That(SecsValue.FromIds(ids).Format, Is.EqualTo(SecsFormat.U4));
-            Assert.That(SecsValue.FromIds(Array.Empty<SecsId>()).Format, Is.EqualTo(SecsFormat.U4));
-            Assert.That(SecsValue.FromIds(new[] { U8(ulong.MaxValue).ToId() }).Format, Is.EqualTo(SecsFormat.U8));
+            Assert.That(SecsValue.FromIds(ids).Format, Is.EqualTo(ItemFormat.U4));
+            Assert.That(SecsValue.FromIds(Array.Empty<SecsId>()).Format, Is.EqualTo(ItemFormat.U4));
+            Assert.That(SecsValue.FromIds(new[] { U8(ulong.MaxValue).ToId() }).Format, Is.EqualTo(ItemFormat.U8));
             Assert.That(SecsValue.FromIds(new SecsId[] { "HOT", 1 }).ToIds(), Is.EqualTo(new SecsId[] { "HOT", 1 }));
 
             Assert.That(() => L(L(U4(1))).ToIds(), Throws.Exception);

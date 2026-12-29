@@ -31,7 +31,7 @@ namespace SecsGem.NetCore
 
         internal Item Item => _item ?? Empty;
 
-        public SecsFormat Format => (SecsFormat)(int)Item.Format;
+        public ItemFormat Format => (ItemFormat)(int)Item.Format;
 
         /// <summary>
         /// Elements, characters of a text or items of a list
@@ -41,18 +41,18 @@ namespace SecsGem.NetCore
         /// <summary>
         /// An empty list, the value is unknown
         /// </summary>
-        public bool IsEmpty => Format == SecsFormat.List && Count == 0;
+        public bool IsEmpty => Format == ItemFormat.List && Count == 0;
 
         /// <summary>
         /// Made from a C# array, Binary or other than one element, so an equipment constant takes any number of elements
         /// </summary>
-        internal bool IsArray => _array || Format == SecsFormat.Binary || (Format is not (SecsFormat.List or SecsFormat.ASCII or SecsFormat.JIS8) && Count != 1);
+        internal bool IsArray => _array || Format == ItemFormat.Binary || (Format is not (ItemFormat.List or ItemFormat.ASCII or ItemFormat.JIS8) && Count != 1);
 
         /// <summary>
         /// Items of a list
         /// </summary>
         /// <exception cref="SecsValueException">It is not a list</exception>
-        public IReadOnlyList<SecsValue> Items => Format == SecsFormat.List
+        public IReadOnlyList<SecsValue> Items => Format == ItemFormat.List
             ? Item.Items.Select(x => new SecsValue(x)).ToArray()
             : throw new SecsValueException($"{Format} is not a list");
 
@@ -62,9 +62,9 @@ namespace SecsGem.NetCore
         /// <exception cref="SecsValueException">It is not a list, or it has no item at index</exception>
         // Item is taken by the item it wraps
         [System.Runtime.CompilerServices.IndexerName("At")]
-        public SecsValue this[int index] => Format == SecsFormat.List && index >= 0 && index < Count
+        public SecsValue this[int index] => Format == ItemFormat.List && index >= 0 && index < Count
             ? new(Item[index])
-            : throw new SecsValueException(Format == SecsFormat.List ? $"A list of {Count} has no item {index}" : $"{Format} is not a list");
+            : throw new SecsValueException(Format == ItemFormat.List ? $"A list of {Count} has no item {index}" : $"{Format} is not a list");
 
         #region Create
 
@@ -158,7 +158,7 @@ namespace SecsGem.NetCore
         /// <summary>
         /// Text as it is, numbers and booleans as invariant text separated by spaces, null for a list or unknown. Never throws, so it suits checking what the host sent.
         /// </summary>
-        public string ToText() => Format == SecsFormat.List ? null : Item.ToText();
+        public string ToText() => Format == ItemFormat.List ? null : Item.ToText();
 
         /// <summary>
         /// Text of what was received, null for an empty list
@@ -292,7 +292,7 @@ namespace SecsGem.NetCore
             result = this;
             if (IsEmpty) return false;
             if (current.IsEmpty) return true;
-            if (Format == SecsFormat.List || current.Format == SecsFormat.List) return Format == current.Format;
+            if (Format == ItemFormat.List || current.Format == ItemFormat.List) return Format == current.Format;
 
             var values = Elements();
             if (!current.IsArray && values.Length != 1) return false;
@@ -313,7 +313,7 @@ namespace SecsGem.NetCore
         internal bool IsInRange(SecsValue min, SecsValue max)
         {
             if (min.IsEmpty && max.IsEmpty) return true;
-            if (Format is SecsFormat.List or SecsFormat.Boolean) return false;
+            if (Format is ItemFormat.List or ItemFormat.Boolean) return false;
 
             var low = min.IsEmpty ? double.NegativeInfinity : min.ToDouble();
             var high = max.IsEmpty ? double.PositiveInfinity : max.ToDouble();
@@ -342,45 +342,45 @@ namespace SecsGem.NetCore
         /// <exception cref="SecsValueException">It is a list</exception>
         private object[] Elements() => Format switch
         {
-            SecsFormat.List => throw new SecsValueException("A list has no elements of one type, use Items"),
-            SecsFormat.ASCII or SecsFormat.JIS8 => new object[] { Item.GetString() },
-            SecsFormat.Boolean => Item.GetMemory<bool>().ToArray().Cast<object>().ToArray(),
+            ItemFormat.List => throw new SecsValueException("A list has no elements of one type, use Items"),
+            ItemFormat.ASCII or ItemFormat.JIS8 => new object[] { Item.GetString() },
+            ItemFormat.Boolean => Item.GetMemory<bool>().ToArray().Cast<object>().ToArray(),
             _ => Item.Numbers().ToArray()
         };
 
-        private static Type ElementType(SecsFormat format) => format switch
+        private static Type ElementType(ItemFormat format) => format switch
         {
-            SecsFormat.ASCII or SecsFormat.JIS8 => typeof(string),
-            SecsFormat.Boolean => typeof(bool),
-            SecsFormat.Binary or SecsFormat.U1 => typeof(byte),
-            SecsFormat.U2 => typeof(ushort),
-            SecsFormat.U4 => typeof(uint),
-            SecsFormat.U8 => typeof(ulong),
-            SecsFormat.I1 => typeof(sbyte),
-            SecsFormat.I2 => typeof(short),
-            SecsFormat.I4 => typeof(int),
-            SecsFormat.I8 => typeof(long),
-            SecsFormat.F4 => typeof(float),
-            SecsFormat.F8 => typeof(double),
+            ItemFormat.ASCII or ItemFormat.JIS8 => typeof(string),
+            ItemFormat.Boolean => typeof(bool),
+            ItemFormat.Binary or ItemFormat.U1 => typeof(byte),
+            ItemFormat.U2 => typeof(ushort),
+            ItemFormat.U4 => typeof(uint),
+            ItemFormat.U8 => typeof(ulong),
+            ItemFormat.I1 => typeof(sbyte),
+            ItemFormat.I2 => typeof(short),
+            ItemFormat.I4 => typeof(int),
+            ItemFormat.I8 => typeof(long),
+            ItemFormat.F4 => typeof(float),
+            ItemFormat.F8 => typeof(double),
             _ => throw new NotSupportedException($"{format} is not supported")
         };
 
-        private static Item Create(SecsFormat format, object[] values) => format switch
+        private static Item Create(ItemFormat format, object[] values) => format switch
         {
-            SecsFormat.ASCII => Item.A((string)values[0]),
-            SecsFormat.JIS8 => Item.J((string)values[0]),
-            SecsFormat.Boolean => Item.Boolean(values.Cast<bool>().ToArray()),
-            SecsFormat.Binary => Item.B(values.Cast<byte>().ToArray()),
-            SecsFormat.U1 => Item.U1(values.Cast<byte>().ToArray()),
-            SecsFormat.U2 => Item.U2(values.Cast<ushort>().ToArray()),
-            SecsFormat.U4 => Item.U4(values.Cast<uint>().ToArray()),
-            SecsFormat.U8 => Item.U8(values.Cast<ulong>().ToArray()),
-            SecsFormat.I1 => Item.I1(values.Cast<sbyte>().ToArray()),
-            SecsFormat.I2 => Item.I2(values.Cast<short>().ToArray()),
-            SecsFormat.I4 => Item.I4(values.Cast<int>().ToArray()),
-            SecsFormat.I8 => Item.I8(values.Cast<long>().ToArray()),
-            SecsFormat.F4 => Item.F4(values.Cast<float>().ToArray()),
-            SecsFormat.F8 => Item.F8(values.Cast<double>().ToArray()),
+            ItemFormat.ASCII => Item.A((string)values[0]),
+            ItemFormat.JIS8 => Item.J((string)values[0]),
+            ItemFormat.Boolean => Item.Boolean(values.Cast<bool>().ToArray()),
+            ItemFormat.Binary => Item.B(values.Cast<byte>().ToArray()),
+            ItemFormat.U1 => Item.U1(values.Cast<byte>().ToArray()),
+            ItemFormat.U2 => Item.U2(values.Cast<ushort>().ToArray()),
+            ItemFormat.U4 => Item.U4(values.Cast<uint>().ToArray()),
+            ItemFormat.U8 => Item.U8(values.Cast<ulong>().ToArray()),
+            ItemFormat.I1 => Item.I1(values.Cast<sbyte>().ToArray()),
+            ItemFormat.I2 => Item.I2(values.Cast<short>().ToArray()),
+            ItemFormat.I4 => Item.I4(values.Cast<int>().ToArray()),
+            ItemFormat.I8 => Item.I8(values.Cast<long>().ToArray()),
+            ItemFormat.F4 => Item.F4(values.Cast<float>().ToArray()),
+            ItemFormat.F8 => Item.F8(values.Cast<double>().ToArray()),
             _ => throw new NotSupportedException($"{format} is not supported")
         };
 
@@ -417,10 +417,10 @@ namespace SecsGem.NetCore
             var item = value.Item;
             object plain = value.Format switch
             {
-                SecsFormat.List => value.Items.ToArray(),
-                SecsFormat.ASCII or SecsFormat.JIS8 => item.GetString(),
-                SecsFormat.Binary => item.GetMemory<byte>().ToArray(),
-                SecsFormat.Boolean => item.GetMemory<bool>().ToArray().Cast<object>().ToArray(),
+                ItemFormat.List => value.Items.ToArray(),
+                ItemFormat.ASCII or ItemFormat.JIS8 => item.GetString(),
+                ItemFormat.Binary => item.GetMemory<byte>().ToArray(),
+                ItemFormat.Boolean => item.GetMemory<bool>().ToArray().Cast<object>().ToArray(),
                 // Boxed, so U1 is numbers and not base64 like a byte[]
                 _ => item.Numbers().ToArray()
             };
@@ -437,7 +437,7 @@ namespace SecsGem.NetCore
         public override SecsValue Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
             var json = JsonElement.ParseValue(ref reader);
-            var format = json.GetProperty("format").Deserialize<SecsFormat>(options);
+            var format = json.GetProperty("format").Deserialize<ItemFormat>(options);
             var value = json.GetProperty("value");
 
             T[] Elements<T>() => value.ValueKind == JsonValueKind.Array
@@ -447,25 +447,25 @@ namespace SecsGem.NetCore
 
             var item = format switch
             {
-                SecsFormat.List => SecsValue.L(value.Deserialize<SecsValue[]>(options)),
-                SecsFormat.ASCII => SecsValue.A(value.GetString()),
-                SecsFormat.JIS8 => SecsValue.J(value.GetString()),
-                SecsFormat.Binary => SecsValue.B(value.GetBytesFromBase64()),
-                SecsFormat.Boolean => SecsValue.Boolean(Elements<bool>()),
-                SecsFormat.U1 => SecsValue.U1(Elements<byte>()),
-                SecsFormat.U2 => SecsValue.U2(Elements<ushort>()),
-                SecsFormat.U4 => SecsValue.U4(Elements<uint>()),
-                SecsFormat.U8 => SecsValue.U8(Elements<ulong>()),
-                SecsFormat.I1 => SecsValue.I1(Elements<sbyte>()),
-                SecsFormat.I2 => SecsValue.I2(Elements<short>()),
-                SecsFormat.I4 => SecsValue.I4(Elements<int>()),
-                SecsFormat.I8 => SecsValue.I8(Elements<long>()),
-                SecsFormat.F4 => SecsValue.F4(Elements<float>()),
-                SecsFormat.F8 => SecsValue.F8(Elements<double>()),
+                ItemFormat.List => SecsValue.L(value.Deserialize<SecsValue[]>(options)),
+                ItemFormat.ASCII => SecsValue.A(value.GetString()),
+                ItemFormat.JIS8 => SecsValue.J(value.GetString()),
+                ItemFormat.Binary => SecsValue.B(value.GetBytesFromBase64()),
+                ItemFormat.Boolean => SecsValue.Boolean(Elements<bool>()),
+                ItemFormat.U1 => SecsValue.U1(Elements<byte>()),
+                ItemFormat.U2 => SecsValue.U2(Elements<ushort>()),
+                ItemFormat.U4 => SecsValue.U4(Elements<uint>()),
+                ItemFormat.U8 => SecsValue.U8(Elements<ulong>()),
+                ItemFormat.I1 => SecsValue.I1(Elements<sbyte>()),
+                ItemFormat.I2 => SecsValue.I2(Elements<short>()),
+                ItemFormat.I4 => SecsValue.I4(Elements<int>()),
+                ItemFormat.I8 => SecsValue.I8(Elements<long>()),
+                ItemFormat.F4 => SecsValue.F4(Elements<float>()),
+                ItemFormat.F8 => SecsValue.F8(Elements<double>()),
                 _ => throw new JsonException($"{format} is not supported")
             };
             // Checked like a value from the host
-            return new(SecsValue.FromNetwork(item.Item).Item, format != SecsFormat.List && value.ValueKind == JsonValueKind.Array);
+            return new(SecsValue.FromNetwork(item.Item).Item, format != ItemFormat.List && value.ValueKind == JsonValueKind.Array);
         }
     }
 }
