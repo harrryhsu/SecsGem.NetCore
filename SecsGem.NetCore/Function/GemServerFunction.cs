@@ -226,7 +226,31 @@ namespace SecsGem.NetCore.Function
         /// Current value of a standard status variable, as the library knows it. Empty for data variables, they only have a value with their event.
         /// Call it in ReadVariables for the ones you added, or use your own value.
         /// </summary>
-        public SecsValue Read(GemVariable standard) => _kernel.Variables.Read(standard);
+        public SecsValue Read(GemVariable standard)
+        {
+            static SecsValue Ids(IEnumerable<SecsId> ids) => SecsValue.L(ids.Select(x => x.ToValue()));
+
+            var feature = _kernel.Feature;
+            var spool = _kernel.Spool;
+            return standard switch
+            {
+                GemVariable.Clock => DateTime.Now.ToSecsTime(_kernel._option.TimeFormat),
+                GemVariable.ControlState => (byte)_kernel.State.Control,
+                GemVariable.ProcessState => feature.Device.ProcessState,
+                GemVariable.PreviousProcessState => feature.Device.PreviousProcessState,
+                GemVariable.EventsEnabled => Ids(feature.CollectionEvents.Where(x => x.Enabled).Select(x => x.Id)),
+                GemVariable.AlarmsEnabled => Ids(feature.Alarms.Where(x => x.Enabled).Select(x => x.Id)),
+                GemVariable.AlarmsSet => Ids(feature.Alarms.Where(x => x.Active).Select(x => x.Id)),
+                GemVariable.Model => feature.Device.Model ?? "",
+                GemVariable.SoftwareRevision => feature.Device.Revision ?? "",
+                GemVariable.SpoolState => (byte)(spool.Active ? 2 : 1),
+                GemVariable.SpoolCountActual => spool.Count,
+                GemVariable.SpoolCountTotal => spool.Total,
+                GemVariable.SpoolStartTime => spool.StartTime,
+                GemVariable.SpoolFullTime => spool.FullTime,
+                _ => default
+            };
+        }
 
         /// <summary>
         /// Read(variable.Standard), empty if it is not a standard one

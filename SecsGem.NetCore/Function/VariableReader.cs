@@ -1,6 +1,4 @@
-using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Feature.Server;
-using SecsGem.NetCore.Helper;
 
 namespace SecsGem.NetCore.Function
 {
@@ -22,7 +20,7 @@ namespace SecsGem.NetCore.Function
         {
             values ??= new Dictionary<SecsId, SecsValue>();
             // Copies, so messages that are read at the same time do not mix. One call for all of them.
-            var own = variables.Where(x => IsOwn(x) && !values.ContainsKey(x.Id)).DistinctBy(x => x.Id).ToDictionary(x => x.Id, x => ((Variable)x).Copy());
+            var own = variables.Where(x => x is IStatusVariable && !values.ContainsKey(x.Id)).DistinctBy(x => x.Id).ToDictionary(x => x.Id, x => ((Variable)x).Copy());
             var ok = own.Count == 0 || await _kernel.NotifyAsync(x => x.ReadVariables(own.Values.ToList()));
 
             SecsValue GetValue(IVariable x)
@@ -30,40 +28,11 @@ namespace SecsGem.NetCore.Function
                 if (values.TryGetValue(x.Id, out var value)) return value;
                 // Only has a value with its event
                 if (x is IDataVariable) return default;
-                if (IsOwn(x)) return ok ? own[x.Id].Value : default;
+                if (x is IStatusVariable) return ok ? own[x.Id].Value : default;
                 return x.Value;
             }
 
             return variables.Select(GetValue).ToArray();
-        }
-
-        private static bool IsOwn(IVariable x) => x is IStatusVariable;
-
-        /// <inheritdoc cref="GemServerFunction.Read(GemVariable)"/>
-        public SecsValue Read(GemVariable variable)
-        {
-            static SecsValue Ids(IEnumerable<SecsId> ids) => SecsValue.L(ids.Select(x => x.ToValue()));
-
-            var feature = _kernel.Feature;
-            var spool = _kernel.Spool;
-            return variable switch
-            {
-                GemVariable.Clock => DateTime.Now.ToSecsTime(_kernel._option.TimeFormat),
-                GemVariable.ControlState => (byte)_kernel.State.Control,
-                GemVariable.ProcessState => feature.Device.ProcessState,
-                GemVariable.PreviousProcessState => feature.Device.PreviousProcessState,
-                GemVariable.EventsEnabled => Ids(feature.CollectionEvents.Where(x => x.Enabled).Select(x => x.Id)),
-                GemVariable.AlarmsEnabled => Ids(feature.Alarms.Where(x => x.Enabled).Select(x => x.Id)),
-                GemVariable.AlarmsSet => Ids(feature.Alarms.Where(x => x.Active).Select(x => x.Id)),
-                GemVariable.Model => feature.Device.Model ?? "",
-                GemVariable.SoftwareRevision => feature.Device.Revision ?? "",
-                GemVariable.SpoolState => (byte)(spool.Active ? 2 : 1),
-                GemVariable.SpoolCountActual => spool.Count,
-                GemVariable.SpoolCountTotal => spool.Total,
-                GemVariable.SpoolStartTime => spool.StartTime,
-                GemVariable.SpoolFullTime => spool.FullTime,
-                _ => default
-            };
         }
     }
 }
