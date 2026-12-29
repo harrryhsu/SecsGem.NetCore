@@ -14,6 +14,17 @@ namespace SecsGem.NetCore.Feature.Server
 
         public SecsValue Default { get; set; }
 
+        private SecsValue _value;
+
+        /// <summary>
+        /// Default while it was never set
+        /// </summary>
+        public override SecsValue Value
+        {
+            get => _value.IsEmpty ? Default : _value;
+            set => _value = value;
+        }
+
         internal EquipmentConstant CopyWith(SecsValue value)
         {
             var copy = (EquipmentConstant)Copy();
@@ -24,7 +35,7 @@ namespace SecsGem.NetCore.Feature.Server
         /// <inheritdoc/>
         public bool IsValid(SecsValue value, out SecsValue converted)
         {
-            var current = new[] { Value, Default, Min, Max }.FirstOrDefault(x => !x.IsEmpty);
+            var current = new[] { Value, Min, Max }.FirstOrDefault(x => !x.IsEmpty);
             return value.TryConvertTo(current, out converted) && converted.IsInRange(Min, Max);
         }
     }

@@ -17,7 +17,7 @@ namespace SecsGem.NetCore.Feature.Server
         /// Set it from a C# value, see SecsValue for the formats. The default is an empty list, unknown.
         /// S2F15 converts to the format of the current value of an equipment constant.
         /// </summary>
-        public SecsValue Value { get; set; }
+        public virtual SecsValue Value { get; set; }
 
         /// <summary>
         /// Which variable of GEM this is, see GemStandards. Without one for a GemVariable the library acts as if it did not exist.

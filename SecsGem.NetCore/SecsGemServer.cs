@@ -88,12 +88,6 @@ namespace SecsGem.NetCore
         /// <exception cref="Exception">ValidateConstants or ApplyConstants threw, there is nothing to start with</exception>
         private async Task RestoreFeature()
         {
-            Feature.Edit(f =>
-            {
-                // Before the stored values, so the equipment sees the defaults of the others while it applies them
-                foreach (var x in f.EquipmentConstants.Where(x => x.Value.IsEmpty)) x.Value = x.Default;
-            });
-
             var constants = await _settings.Restore();
             if (constants.Count > 0)
             {

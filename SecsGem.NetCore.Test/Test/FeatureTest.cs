@@ -196,5 +196,15 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(_feature.CollectionEvents.First(x => x.Standard == Enum.GemEvent.AlarmSet).DataVariables, Is.EqualTo(new SecsId[] { 6 }));
             Assert.Throws<ArgumentException>(() => GemStandards.StatusVariable(Enum.GemVariable.AlarmId, 7));
         }
+
+        [Test]
+        public void Constant_Is_Its_Default_Until_Set()
+        {
+            var ec = new EquipmentConstant { Id = 4, Default = 7 };
+            Assert.That(ec.Value.ToInt32(), Is.EqualTo(7));
+            ec.Value = 8;
+            Assert.That(ec.Value.ToInt32(), Is.EqualTo(8));
+            Assert.That(ec.CopyWith(default).Value.ToInt32(), Is.EqualTo(7));
+        }
     }
 }
