@@ -1,0 +1,62 @@
+# AGENTS.md
+
+SECS/GEM (SEMI E5, E30, E37) on .NET 10, on top of [secs4net](https://github.com/mkjeff/secs4net). `SecsGemServer` is the equipment side, `SecsGemClient` is the host side. Read `README.md` for how users see the library.
+
+## Build and test
+
+```sh
+dotnet build
+dotnet test                                    # all of it, about a minute
+dotnet test --filter "FullyQualifiedName~Trace" # one area
+```
+
+- The E2E tests talk to an independent Python peer (`SecsGem.NetCore.Test/E2E/peer.py`). They are skipped unless `SECSGEM_PYTHON` points to a Python with `E2E/requirements.txt` installed. CI sets it (see `Dockerfile`) and then a missing package fails the run.
+- CI is `docker build .`: restore, build, test, pack. A tag also pushes the package to NuGet.
+- The build has no warnings, keep it that way. Missing XML comments (CS1591, CS1573) are allowed.
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `SecsGem.NetCore/SecsGemServer.cs`, `SecsGemClient.cs` | The two sides, `SecsGemPeer.cs` is what they share |
+| `ISecsGemEquipment.cs`, `ISecsGemHost.cs` | What the user implements, every method optional |
+| `Handler/Server/Handler/Sx/`, `Handler/Client/Handler/Stream/` | One class per message |
+| `Function/` | Messages the user sends (`GemServerFunction`, `GemClientFunction`) and the logic behind them (`TraceRunner`, `VariableReader`) |
+| `Feature/Server/` | What the equipment has: variables, events, reports, alarms, commands |
+| `State/` | Connection and control state |
+| `Storage/` | SQLite: host settings (`ServerSettings`) and the spool |
+| `Enum/SecsResponse.cs` | Ack codes from the standard (`SECS_RESPONSE.HCACK`, `TIAACK` and so on) |
+| `SecsGem.NetCore.Example/` | An etch tool and a factory host, keep it building and in line with the README |
+
+## Adding a message handler
+
+- One class in `Handler/Server/Handler/S<stream>/SecsGemServerHandlerS<s>F<f>.cs`, deriving from `SecsGemServerStreamHandler`, with `[SecsGemStream(s, f)]` and `[SecsGemFunctionType(...)]`.
+- The function type decides when the message is allowed: `Communication` once connected, `ReadOnly` and `Configuration` online, `Operation` online remote only. `Configuration` and `Operation` save the host settings after they are handled.
+- If the handler throws, the host gets S9F7 and the error is reported, so a malformed message needs no extra checks. Do check anything the host chooses (counts, sizes, ids) and answer with the ack code for it.
+- Use the enums in `SECS_RESPONSE` for ack codes, not bare numbers. Add a missing one there.
+
+## Rules that are easy to break
+
+- Anything from the network is untrusted. Put a limit on what the host can make the equipment keep or do (see `TraceRunner`: number of traces, values per message, buffered bytes).
+- User code (`ISecsGemEquipment`) can block, throw or run at the same time as other calls. Do not call it under a lock, and document what happens if it throws (see the table in the README).
+- Messages are handled one at a time in order. Long work goes through `ReplyLater`, not by blocking the handler.
+- Only what the host set up is stored: reports, links, enabled events and alarms, constants, spooling. Traces are not stored. Update `ServerSettings` and the README together.
+- A public API change also means updating the README and the example.
+
+## Code style
+
+- C# with `Nullable` off and implicit usings. Follow the file you are in.
+- Comments say why, in short plain sentences, without filler. XML docs on public members say what the caller has to know, such as when it throws and what is sent.
+- No new dependencies without a good reason. The library uses Secs4Net, Microsoft.Data.Sqlite and Microsoft.Extensions.Hosting.Abstractions.
+- Line endings: Git stores LF, and `core.autocrlf` gives CRLF on Windows. Scripts that rewrite a file must keep its line endings.
+
+## Tests
+
+- NUnit 3. Tests that use the network derive from `SecsGemTestBase`, which starts a server and a client on a free port. Fakes for the equipment and the host are in `Helper/Fakes.cs`.
+- Wait until a condition holds (like `TaskHelperWait` in `GemTest`), don't sleep for a fixed time and hope.
+- A change in behavior gets a test, a bug fix gets one that fails without the fix. `AdversarialTest.cs` collects hosts and equipment that try to break the library.
+
+## Commits
+
+- Short imperative subject, saying what changes for the user: "Refuse impossible recipes in the example", "Send data variables with their event".
+- Work on a branch, `master` is the main one.
