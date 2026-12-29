@@ -51,7 +51,7 @@ dotnet test --filter "FullyQualifiedName~Trace" # one area
 - C# with `Nullable` off and implicit usings. Follow the file you are in.
 - Comments say why, in short plain sentences, without filler. XML docs on public members say what the caller has to know, such as when it throws and what is sent.
 - No new dependencies without a good reason. The library uses Secs4Net, Microsoft.Data.Sqlite and Microsoft.Extensions.Hosting.Abstractions.
-- Line endings: Git stores LF, and `core.autocrlf` gives CRLF on Windows. Scripts that rewrite a file must keep its line endings.
+- Line endings: `.gitattributes` makes them LF everywhere, except the `.sln`. Git converts on commit, so an edit needs no care for them.
 
 ## Tests
 
