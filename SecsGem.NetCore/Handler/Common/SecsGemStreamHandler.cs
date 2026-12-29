@@ -64,10 +64,6 @@ namespace SecsGem.NetCore.Handler.Common
             Busy = busy;
         }
 
-        internal bool TryStartReply() => _link.TryStartReply();
-
-        internal void EndReply() => _link.EndReply();
-
         internal Task RefuseAsync() => Busy == null ? AbortAsync() : ReplyAsync(Busy);
 
         /// <summary>

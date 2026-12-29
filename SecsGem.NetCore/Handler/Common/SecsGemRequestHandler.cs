@@ -15,7 +15,8 @@ namespace SecsGem.NetCore.Handler.Common
         private readonly List<SecsGemStreamHandlerCache> _handlers = new();
 
         /// <summary>
-        /// Replies still to come of all connections. A host that connects again starts its own count, what it left running still counts here.
+        /// Replies still to come, a host that sends more gets refused instead of piling up work.
+        /// What a closed connection left running still counts, so connecting again does not get around it.
         /// </summary>
         internal const int MaxRunningReplies = 64;
 
@@ -76,15 +77,9 @@ namespace SecsGem.NetCore.Handler.Common
             if (context.Later == null || context.HasReplied) return;
 
             // Never waits here: the next message, the link test and the end of the connection come after this one
-            if (!context.TryStartReply())
-            {
-                await Answer(context, context.RefuseAsync);
-                return;
-            }
             if (Interlocked.Increment(ref _running) > MaxRunningReplies)
             {
                 Interlocked.Decrement(ref _running);
-                context.EndReply();
                 await Answer(context, context.RefuseAsync);
                 return;
             }
@@ -118,7 +113,6 @@ namespace SecsGem.NetCore.Handler.Common
             finally
             {
                 Interlocked.Decrement(ref _running);
-                context.EndReply();
             }
         });
 

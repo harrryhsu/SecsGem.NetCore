@@ -99,10 +99,12 @@ Every method is optional:
 | `DisplayText` | S10F3, S10F5, S10F9 | Refused | Refused |
 | `SetTime` | S2F31 | Refused | Refused |
 | `UnknownMessage` | A message the library does not know | S9F3 or S9F5 | S9F3 or S9F5 |
-| `ConnectionChanged`, `ControlChanged` | It already changed | | |
-| `Error` | Something failed. Not a lost connection, that is `ConnectionChanged` | | |
+| `ConnectionChanged`, `ControlChanged` | It already changed. In line with the messages, return quickly | | |
+| `Error` | Something failed. Not a lost connection, that is `ConnectionChanged`. In line with the messages, return quickly | | |
 
-They can run at the same time, so STOP gets through while START is busy. Several commands and `ReadVariables` run at once. The constants methods, `ChangeProcessProgram`, `DisplayText` and `SetTime` get one call each at a time. What `ExecuteCommand` returns is the reply, and the host waits for it no longer than its T3. For long work start it, return `AsyncCompletion` and send an event when it is done. A host gets at most 16 of these replies coming at once, and all connections together 64, with more it gets busy right away (`CannotDoNow`, `Busy`, SxF0 for reads), so a host that keeps sending can not stall the equipment.
+They can run at the same time, so STOP gets through while START is busy. Several commands and `ReadVariables` run at once. The constants methods, `ChangeProcessProgram`, `DisplayText` and `SetTime` get one call each at a time. What `ExecuteCommand` returns is the reply, and the host waits for it no longer than its T3. For long work start it, return `AsyncCompletion` and send an event when it is done. At most 64 of these replies can be coming at once, also counting what an old connection left running. With more the host gets busy right away (`CannotDoNow`, `Busy`, SxF0 for reads), so a host that keeps sending can not stall the equipment.
+
+`ConnectionChanged`, `ControlChanged` and `Error` are different: they run in line with the messages, so the next message and the handling of the connection wait until they return. Hand anything slow to your own code.
 
 ### What you have to check
 
