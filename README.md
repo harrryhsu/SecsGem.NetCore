@@ -151,10 +151,12 @@ A status variable is read when the event is sent. If the value could have change
 
 ### Feature
 
-Read `Feature` from any thread without a lock. What you read does not change later. `Edit` is the only way to change it:
+What the equipment has is fixed once the server is made, as GEM expects: add it all in the setup. Read `Feature` from any thread without a lock, what you read does not change later.
 
-- Others see all changes of one `Edit` at once. If it throws, nothing changed
-- Only one runs at a time, so nothing slow and no `Edit` inside of an `Edit`
+At runtime it changes through `Function`, which also tells the host, see [Telling the host](#telling-the-host): `S5F1AlarmReportSend` sets an alarm, `SetEquipmentConstant`, `SetProcessState` and `ProcessProgramChanged` change what the operator changed. The host changes the rest, such as reports and enabled events. A handler of your own changes it with `EditFeature`, see [Messages](#messages):
+
+- Others see all changes of one `EditFeature` at once. If it throws, nothing changed
+- Only one runs at a time, so nothing slow and no `EditFeature` inside of another
 - What you add is copied, changing your own object afterwards does nothing
 
 Ids are numbers or text. Use numbers, not every host takes text. Status variables, data variables and constants share one id space.
