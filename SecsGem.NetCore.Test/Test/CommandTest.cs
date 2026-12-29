@@ -2,6 +2,7 @@ using static SecsGem.NetCore.SecsValue;
 using Secs4Net;
 using SecsGem.NetCore.Test.Helper;
 using SecsGem.NetCore.Enum;
+using SecsGem.NetCore.Feature.Common;
 using SecsGem.NetCore.Feature.Server;
 
 namespace SecsGem.NetCore.Test.Test

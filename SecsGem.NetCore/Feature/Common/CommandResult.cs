@@ -1,6 +1,6 @@
 using SecsGem.NetCore.Enum;
 
-namespace SecsGem.NetCore.Feature.Server
+namespace SecsGem.NetCore.Feature.Common
 {
     /// <summary>
     /// Answer to a command. A plain HCACK is enough unless the host should know which parameter is wrong:

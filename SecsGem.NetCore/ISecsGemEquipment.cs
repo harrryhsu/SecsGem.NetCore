@@ -1,4 +1,5 @@
 using SecsGem.NetCore.Enum;
+using SecsGem.NetCore.Feature.Common;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.State;
 

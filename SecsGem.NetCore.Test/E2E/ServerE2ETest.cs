@@ -1,5 +1,6 @@
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Test.Helper;
+using SecsGem.NetCore.Feature.Common;
 using SecsGem.NetCore.Feature.Server;
 
 namespace SecsGem.NetCore.Test.E2E

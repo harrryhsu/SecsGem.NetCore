@@ -6,6 +6,7 @@ using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Example;
 using SecsGem.NetCore.Extension;
+using SecsGem.NetCore.Feature.Common;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Storage;
 using System.Net;
