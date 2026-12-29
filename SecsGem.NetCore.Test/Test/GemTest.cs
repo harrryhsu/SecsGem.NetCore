@@ -1,9 +1,5 @@
 using static SecsGem.NetCore.SecsValue;
 using Secs4Net;
-using SecsGem.NetCore.Standard;
-using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Feature;
-using SecsGem.NetCore.State;
 using SecsGem.NetCore.Test.Helper;
 using System.Net;
 using System.Net.Sockets;
@@ -25,7 +21,7 @@ namespace SecsGem.NetCore.Test.Test
         private string _path;
 
         // Outlives the servers of one test, like the file
-        private Storage.MemoryStorage _memory;
+        private MemoryStorage _memory;
 
         private SecsGemServer _server;
 
@@ -64,7 +60,7 @@ namespace SecsGem.NetCore.Test.Test
             foreach (var x in new[] { "", "-wal", "-shm" }) File.Delete(_path + x);
         }
 
-        private Storage.ISecsGemStorage OpenStorage() => storage == "memory" ? _memory : new Storage.SqliteStorage(_path);
+        private ISecsGemStorage OpenStorage() => storage == "memory" ? _memory : new SqliteStorage(_path);
 
         /// <param name="standards">Add all standard items with the ids from Ids</param>
         private async Task StartServer(Action<SecsGemOption> configure = null, Action<SecsGemServerFeature> init = null, Action<SecsGemServer> created = null, bool standards = true)
@@ -582,7 +578,7 @@ namespace SecsGem.NetCore.Test.Test
                 Assert.That(Read(storage, "constants")[0].GetProperty("value").GetProperty("value").GetInt32(), Is.EqualTo(i));
             }
 
-            static System.Text.Json.JsonElement Read(Storage.ISecsGemStorage storage, string key) => System.Text.Json.JsonDocument.Parse(storage.GetSetting(key)).RootElement;
+            static System.Text.Json.JsonElement Read(ISecsGemStorage storage, string key) => System.Text.Json.JsonDocument.Parse(storage.GetSetting(key)).RootElement;
         }
 
         [Test]
@@ -1025,16 +1021,16 @@ namespace SecsGem.NetCore.Test.Test
         /// <summary>
         /// Aborts the first S6F11 it gets, handles the others as usual
         /// </summary>
-        [Handler.Common.SecsGemStream(6, 11)]
-        [Handler.Common.SecsGemFunctionType(Handler.Common.SecsGemFunctionType.ReadOnly)]
-        public class AbortFirstEvent : Handler.Client.SecsGemClientStreamHandler
+        [Handler.SecsGemStream(6, 11)]
+        [Handler.SecsGemFunctionType(Handler.SecsGemFunctionType.ReadOnly)]
+        public class AbortFirstEvent : Handler.SecsGemClientStreamHandler
         {
             public static int Count;
 
             public override Task Execute()
             {
                 if (Interlocked.Increment(ref Count) == 1) return Context.AbortAsync();
-                return new Handler.Client.SecsGemClientHandlerS6F11 { Context = Context }.Execute();
+                return new Handler.SecsGemClientHandlerS6F11 { Context = Context }.Execute();
             }
         }
 
@@ -1061,9 +1057,9 @@ namespace SecsGem.NetCore.Test.Test
         /// <summary>
         /// Holds back its reply until released, so the other side runs into T3
         /// </summary>
-        [Handler.Common.SecsGemStream(6, 11)]
-        [Handler.Common.SecsGemFunctionType(Handler.Common.SecsGemFunctionType.ReadOnly)]
-        public class LateEventReply : Handler.Client.SecsGemClientStreamHandler
+        [Handler.SecsGemStream(6, 11)]
+        [Handler.SecsGemFunctionType(Handler.SecsGemFunctionType.ReadOnly)]
+        public class LateEventReply : Handler.SecsGemClientStreamHandler
         {
             public static TaskCompletionSource Release = new();
 
@@ -1074,9 +1070,9 @@ namespace SecsGem.NetCore.Test.Test
             }
         }
 
-        [Handler.Common.SecsGemStream(1, 1)]
-        [Handler.Common.SecsGemFunctionType(Handler.Common.SecsGemFunctionType.Communication)]
-        public class LateS1F2 : Handler.Server.SecsGemServerStreamHandler
+        [Handler.SecsGemStream(1, 1)]
+        [Handler.SecsGemFunctionType(Handler.SecsGemFunctionType.Communication)]
+        public class LateS1F2 : Handler.SecsGemServerStreamHandler
         {
             public static TaskCompletionSource Release = new();
 

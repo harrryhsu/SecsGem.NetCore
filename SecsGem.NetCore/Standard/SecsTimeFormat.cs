@@ -1,4 +1,4 @@
-namespace SecsGem.NetCore.Standard
+namespace SecsGem.NetCore
 {
     /// <summary>
     /// How times are sent, the numbers are the ones of the GEM constant TimeFormat

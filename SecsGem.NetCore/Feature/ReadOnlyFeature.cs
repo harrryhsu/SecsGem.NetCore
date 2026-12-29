@@ -1,7 +1,6 @@
-using SecsGem.NetCore.Standard;
 
 // What SecsGemServer.Feature shows, see the classes with the same name for the meaning. Only FeatureStore.Edit can change something.
-namespace SecsGem.NetCore.Feature
+namespace SecsGem.NetCore
 {
     public interface IAlarm
     {

@@ -1,4 +1,3 @@
-using SecsGem.NetCore.State;
 using SecsGem.NetCore.Test.Helper;
 using System.Diagnostics;
 using System.Net;

@@ -1,4 +1,3 @@
-using SecsGem.NetCore.Error;
 
 namespace SecsGem.NetCore
 {

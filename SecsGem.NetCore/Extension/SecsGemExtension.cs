@@ -1,9 +1,8 @@
-using Microsoft.Extensions.DependencyInjection;
+using SecsGem.NetCore;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using SecsGem.NetCore.Feature;
 
-namespace SecsGem.NetCore.Extension
+namespace Microsoft.Extensions.DependencyInjection
 {
     public static class SecsGemExtension
     {

@@ -1,4 +1,4 @@
-namespace SecsGem.NetCore.State
+namespace SecsGem.NetCore
 {
     /// <summary>
     /// Who controls the equipment, does not depend on the connection. The numbers are the ones of the GEM variable ControlState.

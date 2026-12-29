@@ -1,5 +1,3 @@
-using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Feature;
 using static SecsGem.NetCore.SecsValue;
 
 namespace SecsGem.NetCore.Test.Test

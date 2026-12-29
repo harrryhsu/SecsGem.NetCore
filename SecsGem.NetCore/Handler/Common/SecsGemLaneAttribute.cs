@@ -1,4 +1,4 @@
-namespace SecsGem.NetCore.Handler.Common
+namespace SecsGem.NetCore.Handler
 {
     /// <summary>
     /// Where the handler of a message runs

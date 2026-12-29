@@ -27,7 +27,7 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public void Time_Fits_In_32_Characters()
         {
-            var time = DateTime.Now.ToSecsTime(SecsGem.NetCore.Standard.SecsTimeFormat.Extended);
+            var time = DateTime.Now.ToSecsTime(SecsTimeFormat.Extended);
             Assert.That(time, Has.Length.LessThanOrEqualTo(32));
             Assert.That(DateTime.Parse(time), Is.EqualTo(DateTime.Now).Within(5).Seconds);
         }
@@ -36,7 +36,7 @@ namespace SecsGem.NetCore.Test.Test
         public void Nested_Lists_Are_Limited()
         {
             var item = L();
-            Assert.Throws<SecsGem.NetCore.Error.SecsValueException>(() =>
+            Assert.Throws<SecsValueException>(() =>
             {
                 for (var i = 0; i < 40; i++) item = L(item);
             });

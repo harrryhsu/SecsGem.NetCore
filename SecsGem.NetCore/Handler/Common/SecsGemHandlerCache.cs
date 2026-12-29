@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace SecsGem.NetCore.Handler.Common
+namespace SecsGem.NetCore.Handler
 {
     [DebuggerDisplay("{FunctionType} S{Stream}F{Function}")]
     internal sealed class SecsGemStreamHandlerCache

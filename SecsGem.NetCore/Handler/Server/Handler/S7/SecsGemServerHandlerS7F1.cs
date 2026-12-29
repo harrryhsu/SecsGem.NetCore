@@ -1,8 +1,7 @@
-using SecsGem.NetCore.Standard;
-using SecsGem.NetCore.Handler.Common;
+using SecsGem.NetCore.Handler;
 using static SecsGem.NetCore.SecsValue;
 
-namespace SecsGem.NetCore.Handler.Server
+namespace SecsGem.NetCore.Handler
 {
     /// <summary>
     /// Process program load inquire. Only answers whether the process program already exists, nothing is kept for S7F3:

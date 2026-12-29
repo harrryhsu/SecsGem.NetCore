@@ -1,5 +1,3 @@
-using SecsGem.NetCore.Standard;
-using SecsGem.NetCore.State;
 
 namespace SecsGem.NetCore.Test.E2E
 {

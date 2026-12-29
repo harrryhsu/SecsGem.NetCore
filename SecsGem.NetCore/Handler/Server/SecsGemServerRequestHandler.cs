@@ -1,7 +1,6 @@
-using SecsGem.NetCore.Handler.Common;
-using SecsGem.NetCore.State;
+using SecsGem.NetCore.Handler;
 
-namespace SecsGem.NetCore.Handler.Server
+namespace SecsGem.NetCore.Handler
 {
     public class SecsGemServerRequestHandler : SecsGemRequestHandler<SecsGemServer, ISecsGemEquipment>
     {

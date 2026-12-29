@@ -1,6 +1,5 @@
-using SecsGem.NetCore.Standard;
 
-namespace SecsGem.NetCore.Feature
+namespace SecsGem.NetCore
 {
     /// <summary>
     /// What the equipment has. Reading needs no lock and never waits: what you got does not change anymore, read again to see a later edit.
@@ -63,7 +62,7 @@ namespace SecsGem.NetCore.Feature
         /// Other edits wait meanwhile, so do nothing slow inside. Replace arrays such as ProcessProgram.Body instead of changing their elements.
         /// </summary>
         /// <exception cref="InvalidOperationException">Called inside of another Edit</exception>
-        /// <exception cref="Error.SecsGemException">The host settings could not be stored, nothing changed</exception>
+        /// <exception cref="SecsGemException">The host settings could not be stored, nothing changed</exception>
         public void Edit(Action<SecsGemServerFeature> change)
         {
             Edit(f =>

@@ -1,4 +1,4 @@
-namespace SecsGem.NetCore.Error
+namespace SecsGem.NetCore
 {
     /// <summary>
     /// What went wrong, so code can decide without reading the message

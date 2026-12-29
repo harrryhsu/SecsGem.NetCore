@@ -1,4 +1,4 @@
-namespace SecsGem.NetCore.Error
+namespace SecsGem.NetCore
 {
     /// <summary>
     /// A SecsValue is not of the shape read: not a list, no item at that index, or a value that does not fit.

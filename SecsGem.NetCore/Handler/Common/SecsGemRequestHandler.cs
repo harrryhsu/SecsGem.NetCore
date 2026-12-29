@@ -1,9 +1,7 @@
-using SecsGem.NetCore.Standard;
-using SecsGem.NetCore.Error;
 using System.Reflection;
 using System.Threading.Channels;
 
-namespace SecsGem.NetCore.Handler.Common
+namespace SecsGem.NetCore.Handler
 {
     /// <summary>
     /// Finds the handler of a message and makes sure the other side gets an answer

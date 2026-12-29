@@ -1,6 +1,5 @@
-using SecsGem.NetCore.Standard;
 
-namespace SecsGem.NetCore.Feature
+namespace SecsGem.NetCore
 {
     /// <summary>
     /// What the equipment has, to be changed. Belongs to one Edit of SecsGemServer.Feature.

@@ -1,6 +1,4 @@
 using Microsoft.Extensions.Logging.Abstractions;
-using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Feature;
 using System.Collections.Concurrent;
 using System.Net;
 

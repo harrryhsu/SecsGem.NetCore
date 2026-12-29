@@ -1,6 +1,5 @@
-using SecsGem.NetCore.Standard;
 
-namespace SecsGem.NetCore.Feature
+namespace SecsGem.NetCore
 {
     /// <summary>
     /// Status variable, data variable or equipment constant. They share one id space (VID) since a report refers to all of them.

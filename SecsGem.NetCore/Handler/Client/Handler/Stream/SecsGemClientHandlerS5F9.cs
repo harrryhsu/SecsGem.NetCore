@@ -1,6 +1,6 @@
-using SecsGem.NetCore.Handler.Common;
+using SecsGem.NetCore.Handler;
 
-namespace SecsGem.NetCore.Handler.Client
+namespace SecsGem.NetCore.Handler
 {
     [SecsGemStream(5, 9)]
     [SecsGemFunctionType(SecsGemFunctionType.ReadOnly)]

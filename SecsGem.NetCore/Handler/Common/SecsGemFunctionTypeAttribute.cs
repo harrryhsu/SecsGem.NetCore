@@ -1,4 +1,4 @@
-namespace SecsGem.NetCore.Handler.Common
+namespace SecsGem.NetCore.Handler
 {
     /// <summary>
     /// Control state the equipment has to be in for a message, SxF0 is sent in the others

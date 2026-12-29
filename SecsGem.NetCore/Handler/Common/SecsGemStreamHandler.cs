@@ -1,8 +1,5 @@
-using SecsGem.NetCore.Connection;
-using SecsGem.NetCore.Standard;
-using SecsGem.NetCore.Error;
 
-namespace SecsGem.NetCore.Handler.Common
+namespace SecsGem.NetCore.Handler
 {
     public abstract class SecsGemStreamHandler<TKernel>
     {

@@ -1,4 +1,4 @@
-namespace SecsGem.NetCore.Standard
+namespace SecsGem.NetCore
 {
     /// <summary>
     /// Variables GEM requires. Add the ones you have with GemStandards, with any id, and fill the status variables with Function.Read.

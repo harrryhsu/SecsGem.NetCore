@@ -1,10 +1,9 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Secs4Net;
-using SecsGem.NetCore.Error;
 using System.Collections.Concurrent;
 
-namespace SecsGem.NetCore.Connection
+namespace SecsGem.NetCore
 {
     // The only folder that knows secs4net, everything else sees SecsGem.NetCore.SecsMessage and SecsValue
     using RawMessage = Secs4Net.SecsMessage;

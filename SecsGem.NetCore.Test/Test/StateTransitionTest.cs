@@ -1,6 +1,5 @@
 using SecsGem.NetCore.Test.Helper;
 using Secs4Net;
-using SecsGem.NetCore.State;
 
 namespace SecsGem.NetCore.Test.Test
 {
@@ -75,7 +74,7 @@ namespace SecsGem.NetCore.Test.Test
             const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
             var link = typeof(SecsGemPeer<ISecsGemEquipment>).GetField("_link", flags).GetValue(_server);
             var handle = typeof(SecsGemServer).GetMethod("HandleLinkState", flags);
-            await (Task)handle.Invoke(_server, new[] { link, SecsGem.NetCore.Connection.HsmsLinkState.Selected });
+            await (Task)handle.Invoke(_server, new[] { link, HsmsLinkState.Selected });
 
             await _client.State.WaitForConnection(GemConnectionState.Disconnected, 3000);
             await _server.State.WaitForConnection(GemConnectionState.Disconnected, 3000);

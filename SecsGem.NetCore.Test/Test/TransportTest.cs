@@ -1,7 +1,4 @@
 using static SecsGem.NetCore.SecsValue;
-using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Feature;
-using SecsGem.NetCore.State;
 using SecsGem.NetCore.Test.Helper;
 using System.Buffers.Binary;
 using System.Net.Sockets;
@@ -293,9 +290,9 @@ namespace SecsGem.NetCore.Test.Test
             await _client.State.WaitForConnection(GemConnectionState.Disconnected);
         }
 
-        [SecsGem.NetCore.Handler.Common.SecsGemStream(1, 13)]
-        [SecsGem.NetCore.Handler.Common.SecsGemFunctionType(SecsGem.NetCore.Handler.Common.SecsGemFunctionType.Communication)]
-        public class RefuseCommunication : SecsGem.NetCore.Handler.Server.SecsGemServerStreamHandler
+        [SecsGem.NetCore.Handler.SecsGemStream(1, 13)]
+        [SecsGem.NetCore.Handler.SecsGemFunctionType(SecsGem.NetCore.Handler.SecsGemFunctionType.Communication)]
+        public class RefuseCommunication : SecsGem.NetCore.Handler.SecsGemServerStreamHandler
         {
             public static int Attempts;
 
@@ -306,9 +303,9 @@ namespace SecsGem.NetCore.Test.Test
             }
         }
 
-        [SecsGem.NetCore.Handler.Common.SecsGemStream(1, 13)]
-        [SecsGem.NetCore.Handler.Common.SecsGemFunctionType(SecsGem.NetCore.Handler.Common.SecsGemFunctionType.Communication)]
-        public class HostRefusesCommunication : SecsGem.NetCore.Handler.Client.SecsGemClientStreamHandler
+        [SecsGem.NetCore.Handler.SecsGemStream(1, 13)]
+        [SecsGem.NetCore.Handler.SecsGemFunctionType(SecsGem.NetCore.Handler.SecsGemFunctionType.Communication)]
+        public class HostRefusesCommunication : SecsGem.NetCore.Handler.SecsGemClientStreamHandler
         {
             public override Task Execute() => Context.ReplyAsync(SecsValue.L(SecsValue.B(1), SecsValue.L()));
         }

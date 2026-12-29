@@ -19,16 +19,18 @@ dotnet test --filter "FullyQualifiedName~Trace" # one area
 | Path | What |
 | --- | --- |
 | `SecsGem.NetCore/SecsGemServer.cs`, `SecsGemClient.cs` | The two sides, `SecsGemPeer.cs` is what they share |
-| `Contract/` | What the user implements, every method optional, with the data passed to it: `Server/ISecsGemEquipment`, `Client/ISecsGemHost`, and `ISecsGemHandler` for both. Namespace `SecsGem.NetCore` |
+| `Contract/` | What the user implements, every method optional, with the data passed to it: `Server/ISecsGemEquipment`, `Client/ISecsGemHost`, and `ISecsGemHandler` for both |
 | `Handler/Server/Handler/Sx/`, `Handler/Client/Handler/Stream/` | One class per message |
 | `Connection/` | One HSMS session on secs4net (`HsmsLink`), and the conversion to and from our messages |
-| `Message/` | `SecsMessage`, `SecsValue`, `SecsId` and `SecsFormat`, the wrapper around secs4net items (`ItemHelper`). Namespace `SecsGem.NetCore` |
+| `Message/` | `SecsMessage`, `SecsValue`, `SecsId` and `SecsFormat`, the wrapper around secs4net items (`ItemHelper`) |
 | `Function/` | Messages the user sends (`GemServerFunction`, `GemClientFunction`) and the logic behind them (`TraceRunner`) |
 | `Feature/` | What the equipment has: variables, events, reports, alarms, commands |
 | `State/` | Connection and control state |
 | `Storage/` | SQLite: host settings (`ServerSettings`) and the spool |
 | `Standard/SecsResponse.cs` | Ack codes from the standard (`SECS_RESPONSE.HCACK`, `TIAACK` and so on) |
 | `SecsGem.NetCore.Example/` | An etch tool and a factory host, keep it building and in line with the README |
+
+Folders are for us, namespaces for users: everything is in `SecsGem.NetCore`, so one `using` is enough. Only `Handler/` has its own, `SecsGem.NetCore.Handler`, needed only to write a handler, and `Extension/` is in `Microsoft.Extensions.DependencyInjection` so `AddSecsGem` needs no `using`. A new folder gets no namespace of its own.
 
 ## Adding a message handler
 

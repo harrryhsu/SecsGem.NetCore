@@ -1,11 +1,8 @@
-using SecsGem.NetCore.Standard;
-using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Feature;
 using System.Collections.Concurrent;
 using System.Globalization;
 using static SecsGem.NetCore.SecsValue;
 
-namespace SecsGem.NetCore.Function
+namespace SecsGem.NetCore
 {
     /// <summary>
     /// Samples status variables on a timer and sends them with S6F1, set up by the host with S2F23

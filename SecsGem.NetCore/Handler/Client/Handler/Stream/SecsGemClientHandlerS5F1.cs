@@ -1,8 +1,7 @@
-using SecsGem.NetCore.Feature;
-using SecsGem.NetCore.Handler.Common;
+using SecsGem.NetCore.Handler;
 using static SecsGem.NetCore.SecsValue;
 
-namespace SecsGem.NetCore.Handler.Client
+namespace SecsGem.NetCore.Handler
 {
     [SecsGemStream(5, 1)]
     [SecsGemFunctionType(SecsGemFunctionType.ReadOnly)]

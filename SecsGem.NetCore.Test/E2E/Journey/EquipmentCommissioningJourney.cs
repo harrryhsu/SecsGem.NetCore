@@ -5,7 +5,7 @@ namespace SecsGem.NetCore.Test.E2E
     /// </summary>
     public class EquipmentCommissioningJourney : ServerJourney
     {
-        protected override void Configure(SecsGemOption option) => option.Storage = new Storage.SqliteStorage(_storage);
+        protected override void Configure(SecsGemOption option) => option.Storage = new SqliteStorage(_storage);
 
         [Test]
         public async Task Run()

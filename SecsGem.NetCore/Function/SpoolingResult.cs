@@ -1,6 +1,5 @@
-using SecsGem.NetCore.Standard;
 
-namespace SecsGem.NetCore.Function
+namespace SecsGem.NetCore
 {
     /// <summary>
     /// Answer to S2F43

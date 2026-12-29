@@ -1,4 +1,3 @@
-using SecsGem.NetCore.Feature;
 
 namespace SecsGem.NetCore.Test.Test
 {

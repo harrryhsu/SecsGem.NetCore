@@ -1,4 +1,4 @@
-namespace SecsGem.NetCore.Storage
+namespace SecsGem.NetCore
 {
     /// <summary>
     /// Keeps everything in memory, it is lost when the process stops. The default.

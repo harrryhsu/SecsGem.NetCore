@@ -1,9 +1,6 @@
-using SecsGem.NetCore.Standard;
-using SecsGem.NetCore.Error;
-using SecsGem.NetCore.State;
 using static SecsGem.NetCore.SecsValue;
 
-namespace SecsGem.NetCore.Storage
+namespace SecsGem.NetCore
 {
     /// <summary>
     /// Keeps the messages the host selected with S2F43 while there is no connection, until the host asks for them with S6F23

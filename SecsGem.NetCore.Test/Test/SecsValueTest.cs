@@ -1,4 +1,3 @@
-using SecsGem.NetCore.Error;
 using Secs4Net;
 using static SecsGem.NetCore.SecsValue;
 

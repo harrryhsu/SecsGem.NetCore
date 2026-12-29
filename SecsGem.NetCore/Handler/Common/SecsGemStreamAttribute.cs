@@ -1,4 +1,4 @@
-namespace SecsGem.NetCore.Handler.Common
+namespace SecsGem.NetCore.Handler
 {
     [AttributeUsage(AttributeTargets.Class)]
     public class SecsGemStreamAttribute : Attribute

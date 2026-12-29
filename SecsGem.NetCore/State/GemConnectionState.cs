@@ -1,4 +1,4 @@
-namespace SecsGem.NetCore.State
+namespace SecsGem.NetCore
 {
     /// <summary>
     /// How far the connection to the other side is

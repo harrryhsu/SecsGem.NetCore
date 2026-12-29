@@ -1,5 +1,3 @@
-using SecsGem.NetCore.Error;
-using SecsGem.NetCore.State;
 using SecsGem.NetCore.Test.Helper;
 
 namespace SecsGem.NetCore.Test.Test

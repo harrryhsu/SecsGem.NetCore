@@ -1,7 +1,4 @@
 using Microsoft.Extensions.Logging;
-using SecsGem.NetCore.Connection;
-using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Mutex;
 
 namespace SecsGem.NetCore
 {

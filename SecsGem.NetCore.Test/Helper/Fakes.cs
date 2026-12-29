@@ -1,9 +1,5 @@
 using Microsoft.Extensions.Logging;
 using Secs4Net;
-using SecsGem.NetCore.Standard;
-using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Feature;
-using SecsGem.NetCore.State;
 
 namespace SecsGem.NetCore.Test.Helper
 {
@@ -155,7 +151,7 @@ namespace SecsGem.NetCore.Test.Helper
     /// <summary>
     /// Storage of which writing the settings fails while Fail is set, like a full disk
     /// </summary>
-    public sealed class FailingStorage(Storage.ISecsGemStorage inner) : Storage.ISecsGemStorage
+    public sealed class FailingStorage(ISecsGemStorage inner) : ISecsGemStorage
     {
         public bool Fail { get; set; }
 
@@ -175,7 +171,7 @@ namespace SecsGem.NetCore.Test.Helper
 
         public void AddSpool(string time, byte stream, byte function, bool replyExpected, byte[] body) => inner.AddSpool(time, stream, function, replyExpected, body);
 
-        public Storage.SpooledMessage PeekSpool() => inner.PeekSpool();
+        public SpooledMessage PeekSpool() => inner.PeekSpool();
 
         public bool RemoveSpool(long id) => inner.RemoveSpool(id);
 

@@ -1,4 +1,4 @@
-namespace SecsGem.NetCore.Storage
+namespace SecsGem.NetCore
 {
     /// <summary>
     /// Spooling as the host sees it in the standard variables, read only

@@ -1,5 +1,5 @@
 
-namespace SecsGem.NetCore.Error
+namespace SecsGem.NetCore
 {
     /// <summary>
     /// The connection is up, but this message did not get the reply asked for

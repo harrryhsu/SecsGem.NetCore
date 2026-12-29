@@ -1,4 +1,4 @@
-namespace SecsGem.NetCore.Feature
+namespace SecsGem.NetCore
 {
     public class ProcessProgram : IProcessProgram
     {

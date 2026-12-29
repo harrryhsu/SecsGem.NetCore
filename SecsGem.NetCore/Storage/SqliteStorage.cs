@@ -1,6 +1,6 @@
 using Microsoft.Data.Sqlite;
 
-namespace SecsGem.NetCore.Storage
+namespace SecsGem.NetCore
 {
     /// <summary>
     /// Keeps everything in a SQLite file, so the host does not have to set the equipment up again after a restart. Does nothing once disposed.

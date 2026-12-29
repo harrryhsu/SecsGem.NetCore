@@ -1,8 +1,5 @@
 using static SecsGem.NetCore.SecsValue;
 using Secs4Net;
-using SecsGem.NetCore.Standard;
-using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Feature;
 using SecsGem.NetCore.Test.Helper;
 
 namespace SecsGem.NetCore.Test.Test

@@ -1,6 +1,4 @@
 using Microsoft.Extensions.Logging;
-using SecsGem.NetCore.Standard;
-using SecsGem.NetCore.State;
 using System.Net;
 using System.Text;
 
@@ -71,7 +69,7 @@ namespace SecsGem.NetCore
         /// and the spooled messages. GEM requires to keep them, so use a SqliteStorage or your own in production.
         /// Null for a MemoryStorage, lost when the process stops. One per server, disposed when the server stops.
         /// </summary>
-        public Storage.ISecsGemStorage Storage { get; set; }
+        public ISecsGemStorage Storage { get; set; }
 
         /// <summary>
         /// Server only, control state after the start: EquipmentOffline, HostOffline to wait for the host, OnlineLocal or OnlineRemote

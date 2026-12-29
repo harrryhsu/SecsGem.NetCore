@@ -1,9 +1,7 @@
-using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Feature;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace SecsGem.NetCore.Storage
+namespace SecsGem.NetCore
 {
     internal sealed record StoredReport(SecsValue Id, List<SecsValue> Variables);
 

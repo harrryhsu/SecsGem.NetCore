@@ -1,4 +1,4 @@
-namespace SecsGem.NetCore.Storage
+namespace SecsGem.NetCore
 {
     /// <summary>
     /// A spooled message as it was kept. Body is the encoded item, null if the message had none.

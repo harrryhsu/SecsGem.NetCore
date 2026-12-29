@@ -1,9 +1,6 @@
-using SecsGem.NetCore.Standard;
-using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Feature;
 using static SecsGem.NetCore.SecsValue;
 
-namespace SecsGem.NetCore.Function
+namespace SecsGem.NetCore
 {
     public class GemClientFunction
     {

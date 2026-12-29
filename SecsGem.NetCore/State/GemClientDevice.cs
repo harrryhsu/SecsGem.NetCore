@@ -1,5 +1,5 @@
 
-namespace SecsGem.NetCore.State
+namespace SecsGem.NetCore
 {
     public class GemClientDevice
     {

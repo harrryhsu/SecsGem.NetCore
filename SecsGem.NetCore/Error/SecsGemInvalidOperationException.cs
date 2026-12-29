@@ -1,4 +1,4 @@
-﻿namespace SecsGem.NetCore.Error
+﻿namespace SecsGem.NetCore
 {
     public class SecsGemInvalidOperationException : SecsGemException
     {

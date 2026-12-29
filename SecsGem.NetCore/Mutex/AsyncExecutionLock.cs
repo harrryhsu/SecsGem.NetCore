@@ -1,4 +1,4 @@
-﻿namespace SecsGem.NetCore.Mutex
+﻿namespace SecsGem.NetCore
 {
     internal sealed class AsyncExecutionLock
     {

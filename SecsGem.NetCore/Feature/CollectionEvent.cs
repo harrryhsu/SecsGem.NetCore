@@ -1,6 +1,5 @@
-using SecsGem.NetCore.Standard;
 
-namespace SecsGem.NetCore.Feature
+namespace SecsGem.NetCore
 {
     public class CollectionEvent : ICollectionEvent
     {

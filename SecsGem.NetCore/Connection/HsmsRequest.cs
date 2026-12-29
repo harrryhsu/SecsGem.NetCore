@@ -1,7 +1,6 @@
 using Secs4Net;
-using SecsGem.NetCore.Error;
 
-namespace SecsGem.NetCore.Connection
+namespace SecsGem.NetCore
 {
     using RawMessage = Secs4Net.SecsMessage;
 

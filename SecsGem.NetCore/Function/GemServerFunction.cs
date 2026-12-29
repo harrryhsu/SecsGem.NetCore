@@ -1,10 +1,6 @@
-using SecsGem.NetCore.Standard;
-using SecsGem.NetCore.Error;
-using SecsGem.NetCore.Feature;
-using SecsGem.NetCore.State;
 using static SecsGem.NetCore.SecsValue;
 
-namespace SecsGem.NetCore.Function
+namespace SecsGem.NetCore
 {
     public class GemServerFunction
     {

@@ -2,12 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using SecsGem.NetCore;
-using SecsGem.NetCore.Standard;
-using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Example;
-using SecsGem.NetCore.Extension;
-using SecsGem.NetCore.Feature;
-using SecsGem.NetCore.Storage;
 using System.Net;
 using System.Text;
 

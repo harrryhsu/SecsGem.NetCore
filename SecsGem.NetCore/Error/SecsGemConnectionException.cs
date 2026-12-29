@@ -1,4 +1,4 @@
-﻿namespace SecsGem.NetCore.Error
+﻿namespace SecsGem.NetCore
 {
     /// <summary>
     /// The connection is missing, closed or broken

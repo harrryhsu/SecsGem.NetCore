@@ -1,6 +1,6 @@
-﻿using SecsGem.NetCore.Handler.Common;
+﻿using SecsGem.NetCore.Handler;
 
-namespace SecsGem.NetCore.Handler.Server
+namespace SecsGem.NetCore.Handler
 {
     public abstract class SecsGemServerStreamHandler : SecsGemStreamHandler<SecsGemServer>
     {

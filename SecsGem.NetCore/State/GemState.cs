@@ -1,4 +1,4 @@
-namespace SecsGem.NetCore.State
+namespace SecsGem.NetCore
 {
     public abstract class GemState
     {
