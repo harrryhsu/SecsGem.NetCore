@@ -7,7 +7,7 @@ using static Secs4Net.Item;
 namespace SecsGem.NetCore.Storage
 {
     /// <summary>
-    /// Keeps what the host configured across restarts: reports, links, enabled events and alarms, constants, spooling and traces
+    /// Keeps what the host configured across restarts: reports, links, enabled events and alarms, constants and spooling. Traces are not kept, the host sets them up again.
     /// </summary>
     internal sealed class ServerSettings
     {
@@ -33,7 +33,6 @@ namespace SecsGem.NetCore.Storage
                 ["alarms"] = () => List(f.Alarms, x => L(x.Id.ToItem(), Boolean(x.Enabled))),
                 ["constants"] = () => List(f.EquipmentConstants, x => L(x.Id.ToItem(), x.Value.ToItem())),
                 ["spool"] = () => kernel.Spool.ToItem(),
-                ["traces"] = () => kernel.Traces.ToItem(),
             };
         }
 
@@ -125,10 +124,6 @@ namespace SecsGem.NetCore.Storage
                 }
             });
             await Restore("spool", _kernel.Spool.Select);
-            await Restore("traces", items =>
-            {
-                foreach (var x in items) _kernel.Traces.Start(x);
-            });
 
             foreach (var (key, part) in _parts) _saved[key] = part().Encode();
             // Not in use yet, the next save has to write what the equipment decided

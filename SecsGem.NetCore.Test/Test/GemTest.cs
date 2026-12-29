@@ -996,7 +996,7 @@ namespace SecsGem.NetCore.Test.Test
         {
             Assert.That(await _client.Function.S2F23TraceInitializeSend("T", TimeSpan.FromMilliseconds(50), 5, 2, new SecsId[] { 1, Id(GemVariable.ControlState) }), Is.EqualTo(SECS_RESPONSE.TIAACK.Ok));
             await AssertReceived("trace T 2 20,5,20,5", "trace T 4 20,5,20,5", "trace T 5 20,5");
-            await TaskHelperWait(() => _server.Traces.ToItem().Count == 0);
+            await TaskHelperWait(() => _server.Traces.Count == 0);
         }
 
         [Test]
@@ -1007,13 +1007,15 @@ namespace SecsGem.NetCore.Test.Test
             await _client.Function.S2F23TraceInitializeSend(1, period, 1000000, 1, new SecsId[] { 1 });
             await TaskHelperWait(() => { lock (_received) return _received.Contains("trace 1 1 20"); });
 
-            await Restart();
-            await TaskHelperWait(() => { lock (_received) return _received.Contains("trace 1 1 20"); });
-
             await _client.Function.S2F23TraceInitializeSend(1, period, 0, 1, new SecsId[] { 1 });
-            Assert.That(_server.Traces.ToItem().Count, Is.EqualTo(0));
+            Assert.That(_server.Traces.Count, Is.EqualTo(0));
+
+            // Not kept, the host sets it up again
+            await _client.Function.S2F23TraceInitializeSend(1, period, 1000000, 1, new SecsId[] { 1 });
             await Restart();
-            Assert.That(_server.Traces.ToItem().Count, Is.EqualTo(0));
+            Assert.That(_server.Traces.Count, Is.EqualTo(0));
+            await Task.Delay(period * 3);
+            lock (_received) Assert.That(_received.Where(x => x.StartsWith("trace")), Is.Empty);
         }
 
         [Test]
@@ -1023,12 +1025,12 @@ namespace SecsGem.NetCore.Test.Test
             _server.Feature.Edit(f => f.StatusVariables[0].Value = new string('X', 1000));
             var ids = Enumerable.Repeat((SecsId)1, 4).ToArray();
             await _client.Function.S2F23TraceInitializeSend("BIG", TimeSpan.FromMilliseconds(20), 100, 100, ids);
-            await TaskHelperWait(() => _server.Traces.ToItem().Count == 0);
+            await TaskHelperWait(() => _server.Traces.Count == 0);
             Assert.That(_received, Is.Empty);
 
             // What it held is free again, 8000 bytes fit
             await _client.Function.S2F23TraceInitializeSend("OK", TimeSpan.FromMilliseconds(20), 4, 2, ids);
-            await TaskHelperWait(() => _server.Traces.ToItem().Count == 0);
+            await TaskHelperWait(() => _server.Traces.Count == 0);
             await TaskHelperWait(() => { lock (_received) return _received.Count == 2; });
         }
 
@@ -1039,7 +1041,7 @@ namespace SecsGem.NetCore.Test.Test
             _server.Traces.MaxBufferedBytes = 5_000;
             _server.Feature.Edit(f => f.StatusVariables[0].Value = (byte)1);
             await _client.Function.S2F23TraceInitializeSend(1, TimeSpan.FromMilliseconds(10), 100, 100, new SecsId[] { 1 });
-            await TaskHelperWait(() => _server.Traces.ToItem().Count == 0);
+            await TaskHelperWait(() => _server.Traces.Count == 0);
             Assert.That(_received, Is.Empty);
         }
 

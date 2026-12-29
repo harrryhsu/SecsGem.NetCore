@@ -1,4 +1,5 @@
 using Secs4Net;
+using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Helper;
@@ -30,42 +31,39 @@ namespace SecsGem.NetCore.Function
 
         private readonly SecsGemServer _kernel;
 
-        private readonly ConcurrentDictionary<SecsId, Trace> _traces = new();
-
-        private sealed record Trace(Item Request, CancellationTokenSource Cts);
+        // Not kept across restarts, the host sets them up again
+        private readonly ConcurrentDictionary<SecsId, CancellationTokenSource> _traces = new();
 
         public TraceRunner(SecsGemServer kernel)
         {
             _kernel = kernel;
         }
 
-        public Item ToItem() => L(_traces.Values.Select(x => x.Request).ToArray());
+        internal int Count => _traces.Count;
 
         /// <param name="request">Body of S2F23</param>
-        /// <returns>TIAACK</returns>
-        public byte Start(Item request)
+        public SECS_RESPONSE.TIAACK Start(Item request)
         {
             var id = request[0].ToId();
             var total = Number(request[2]);
             if (total == 0)
             {
                 Stop(id);
-                return 0;
+                return SECS_RESPONSE.TIAACK.Ok;
             }
 
             var variables = request[4].Items.Select(x => x.ToId()).ToList();
             var size = Number(request[3]);
-            if (variables.Count == 0 || variables.Any(x => _kernel.Feature.FindVariable(x) is not IStatusVariable)) return 4;
-            if (!TryParsePeriod(request[1].ToText(), out var period)) return 3;
-            if (size == 0 || size > total || size > (ulong)(MaxValuesPerMessage / variables.Count)) return 5;
-            if (_traces.Count >= MaxTraces && !_traces.ContainsKey(id)) return 2;
+            if (variables.Count == 0 || variables.Any(x => _kernel.Feature.FindVariable(x) is not IStatusVariable)) return SECS_RESPONSE.TIAACK.UnknownVariable;
+            if (!TryParsePeriod(request[1].ToText(), out var period)) return SECS_RESPONSE.TIAACK.InvalidPeriod;
+            if (size == 0 || size > total || size > (ulong)(MaxValuesPerMessage / variables.Count)) return SECS_RESPONSE.TIAACK.InvalidGroupSize;
+            if (_traces.Count >= MaxTraces && !_traces.ContainsKey(id)) return SECS_RESPONSE.TIAACK.TooManyTraces;
 
             Stop(id);
-            // The received message is gone after the reply
-            var trace = new Trace(ItemHelper.Decode(request.Encode()), new());
-            _traces[id] = trace;
-            _ = Task.Run(() => Run(id, trace, variables, period, total, (int)size));
-            return 0;
+            var cts = new CancellationTokenSource();
+            _traces[id] = cts;
+            _ = Task.Run(() => Run(id, cts, variables, period, total, (int)size));
+            return SECS_RESPONSE.TIAACK.Ok;
         }
 
         public void Dispose()
@@ -75,10 +73,10 @@ namespace SecsGem.NetCore.Function
 
         private void Stop(SecsId id)
         {
-            if (_traces.TryRemove(id, out var trace)) trace.Cts.Cancel();
+            if (_traces.TryRemove(id, out var cts)) cts.Cancel();
         }
 
-        private async Task Run(SecsId id, Trace trace, List<SecsId> ids, TimeSpan period, ulong total, int groupSize)
+        private async Task Run(SecsId id, CancellationTokenSource cts, List<SecsId> ids, TimeSpan period, ulong total, int groupSize)
         {
             var buffered = 0L;
             try
@@ -87,7 +85,7 @@ namespace SecsGem.NetCore.Function
                 var values = new List<Item>();
                 var sample = 0UL;
 
-                while (sample < total && await timer.WaitForNextTickAsync(trace.Cts.Token))
+                while (sample < total && await timer.WaitForNextTickAsync(cts.Token))
                 {
                     // Nobody to tell
                     if (!_kernel.Spool.IsReady()) continue;
@@ -132,14 +130,7 @@ namespace SecsGem.NetCore.Function
             }
 
             // Done or failed, a cancelled one is already gone
-            try
-            {
-                if (_traces.TryRemove(new(id, trace))) _kernel.SaveSettings("traces");
-            }
-            catch (Exception ex)
-            {
-                await _kernel.ReportAsync(new SecsGemException($"Trace {id} not removed", ex));
-            }
+            _traces.TryRemove(new(id, cts));
         }
 
         private static int CountItems(Item item) => item.Format == SecsFormat.List ? 1 + item.Items.Sum(CountItems) : 1;

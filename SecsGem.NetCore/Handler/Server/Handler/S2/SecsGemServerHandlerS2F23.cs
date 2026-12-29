@@ -11,7 +11,7 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            await Context.ReplyAsync(B(Context.Kernel.Traces.Start(Context.Message.SecsItem)));
+            await Context.ReplyAsync(B((byte)Context.Kernel.Traces.Start(Context.Message.SecsItem)));
         }
     }
 }

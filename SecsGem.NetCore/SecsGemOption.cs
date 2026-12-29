@@ -61,7 +61,7 @@ namespace SecsGem.NetCore
         public int TLinkTest { get; set; } = 5000;
 
         /// <summary>
-        /// Server only, SQLite file for what the host configured (reports, enabled events and alarms, constants, spooling, traces)
+        /// Server only, SQLite file for what the host configured (reports, enabled events and alarms, constants, spooling)
         /// and spooled messages. GEM requires to keep them, without a path they are lost when the process stops.
         /// </summary>
         public string StoragePath { get; set; }

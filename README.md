@@ -181,7 +181,7 @@ If the host turned on spooling with S2F43, events, alarms, exceptions and trace 
 
 ### What survives a restart
 
-With `StoragePath` everything the host set up is kept in a SQLite file: reports, links, enabled events and alarms, constants, spooling, traces, and the spooled messages. It wins over what you set in `UseSecsGem`, delete the file to start over. Without a path it is all gone when the process stops.
+With `StoragePath` everything the host set up is kept in a SQLite file: reports, links, enabled events and alarms, constants, spooling and the spooled messages. Traces are not kept, the host sets them up again. It wins over what you set in `UseSecsGem`, delete the file to start over. Without a path it is all gone when the process stops.
 
 Recipes are not stored. Save them in `ChangeProcessProgram` and add them to `ProcessPrograms` on start.
 
