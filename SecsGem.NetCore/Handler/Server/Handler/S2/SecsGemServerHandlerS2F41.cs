@@ -1,4 +1,3 @@
-using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Helper;
 using Secs4Net;
@@ -46,49 +45,8 @@ namespace SecsGem.NetCore.Handler.Server
             var values = pairs.ToDictionary(x => x.Name, x => x.Value);
 
             var request = new CommandRequest { Command = command, Params = values, Target = target };
-            context.ReplyLater(async () =>
-            {
-                if (!kernel.Commands.Wait(0))
-                {
-                    await Reply(SECS_RESPONSE.HCACK.CannotDoNow);
-                    return;
-                }
-
-                // On another thread, the equipment may block instead of await
-                var running = Task.Run(async () =>
-                {
-                    try
-                    {
-                        // Last check before something moves, it may have waited for the thread
-                        if (!kernel.State.CanOperate) return SECS_RESPONSE.HCACK.CannotDoNow;
-                        return await kernel.CallAsync(x => x.ExecuteCommand(request), (CommandResult)SECS_RESPONSE.HCACK.CannotDoNow);
-                    }
-                    finally
-                    {
-                        kernel.Commands.Release();
-                    }
-                });
-                using var answered = new CancellationTokenSource();
-                if (await Task.WhenAny(running, Task.Delay(kernel._option.CommandReplyTimeout, answered.Token)) == running)
-                {
-                    answered.Cancel();
-                    await Reply(await running);
-                    return;
-                }
-
-                _ = ReportRefusal(kernel, name, running);
-                await Reply(SECS_RESPONSE.HCACK.AsyncCompletion);
-            });
-        }
-
-        /// <summary>
-        /// The host was already told that the command finishes later
-        /// </summary>
-        private static async Task ReportRefusal(SecsGemServer kernel, string name, Task<CommandResult> running)
-        {
-            var result = (await running).Code;
-            if (result is SECS_RESPONSE.HCACK.Ok or SECS_RESPONSE.HCACK.AsyncCompletion) return;
-            await kernel.ReportAsync(new SecsGemException($"Command {name} ended with {result} after the host was told that it finishes later"));
+            // On another thread, so STOP gets through while START is busy. What the equipment returns is sent as it is.
+            context.ReplyLater(async () => await Reply(await kernel.CallAsync(x => x.ExecuteCommand(request), (CommandResult)SECS_RESPONSE.HCACK.CannotDoNow)));
         }
     }
 }

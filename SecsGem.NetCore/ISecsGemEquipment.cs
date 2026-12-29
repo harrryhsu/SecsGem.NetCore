@@ -12,9 +12,8 @@ namespace SecsGem.NetCore
     public interface ISecsGemEquipment : ISecsGemHandler
     {
         /// <summary>
-        /// The host sent a command, S2F41 and S2F49. If this takes longer than SecsGemOption.CommandReplyTimeout the host is told
-        /// that it finishes later (AsyncCompletion) and this continues. After that the host only learns the result from an event or alarm
-        /// you send, and a refusal or exception goes to Error. Return a HCACK, or a CommandResult to name the parameters that are wrong.
+        /// The host sent a command, S2F41 and S2F49. What you return is the reply: a HCACK, or a CommandResult to name the parameters that are wrong.
+        /// The host waits for it no longer than its T3, so for long work start it, return AsyncCompletion and tell the host the end with an event.
         /// </summary>
         Task<CommandResult> ExecuteCommand(CommandRequest request) => Task.FromResult<CommandResult>(SECS_RESPONSE.HCACK.CannotDoNow);
 

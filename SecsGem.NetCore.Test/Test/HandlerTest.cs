@@ -135,35 +135,6 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That((await start).Code, Is.EqualTo(SECS_RESPONSE.HCACK.Ok));
         }
 
-        [TestCase(SECS_RESPONSE.HCACK.Ok, 0)]
-        [TestCase(SECS_RESPONSE.HCACK.CannotDoNow, 1)]
-        [TestCase(null, 1)]
-        public async Task Long_Command_Finishes_After_The_Reply(SECS_RESPONSE.HCACK? result, int expected)
-        {
-            _server._option.CommandReplyTimeout = 100;
-            var errors = new List<SecsGemException>();
-            using var finish = new ManualResetEventSlim();
-            var finished = false;
-            _server.Equipment = new FakeEquipment
-            {
-                OnCommand = _ =>
-                {
-                    finish.Wait(5000);
-                    finished = true;
-                    return result ?? throw new Exception("Door open");
-                },
-                OnError = errors.Add
-            };
-
-            Assert.That((await _client.Function.S2F41HostCommandSend("START", new())).Code, Is.EqualTo(SECS_RESPONSE.HCACK.AsyncCompletion));
-            Assert.That(finished, Is.False);
-            finish.Set();
-            await Task.Delay(300);
-            Assert.That(finished);
-            // A crash is reported itself and as the refusal it leads to
-            Assert.That(errors, Has.Count.EqualTo(result == null ? 2 : expected));
-        }
-
         [Test]
         public async Task Constants_Are_Applied_One_After_The_Other()
         {
@@ -373,28 +344,6 @@ namespace SecsGem.NetCore.Test.Test
             first.Set();
             Assert.That(await next, Is.EqualTo(SECS_RESPONSE.EAC.Ok));
             Assert.That(applied, Is.EqualTo(new[] { 60, 80 }));
-        }
-
-        [Test]
-        public async Task Too_Many_Running_Commands_Are_Refused()
-        {
-            using var finish = new ManualResetEventSlim();
-            _server._option.CommandReplyTimeout = 50;
-            _server.Equipment = new FakeEquipment
-            {
-                OnCommand = x =>
-                {
-                    if (x.Command.Name == "START") finish.Wait(10000);
-                    return SECS_RESPONSE.HCACK.Ok;
-                }
-            };
-            async Task<SECS_RESPONSE.HCACK> Send(string name) => (await _client.Function.S2F41HostCommandSend(name, new())).Code;
-
-            for (var i = 0; i < 20; i++) Assert.That(await Send("START"), Is.EqualTo(SECS_RESPONSE.HCACK.AsyncCompletion));
-            Assert.That(await Send("STOP"), Is.EqualTo(SECS_RESPONSE.HCACK.CannotDoNow));
-            finish.Set();
-            await Task.Delay(300);
-            Assert.That(await Send("STOP"), Is.EqualTo(SECS_RESPONSE.HCACK.Ok));
         }
     }
 }

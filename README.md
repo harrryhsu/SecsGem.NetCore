@@ -98,7 +98,7 @@ Every method is optional:
 | `ConnectionChanged`, `ControlChanged` | It already changed | | |
 | `Error` | Something failed. Not a lost connection, that is `ConnectionChanged` | | |
 
-They can run at the same time, so STOP gets through while START is busy. Up to 20 commands and several `ReadVariables` run at once. `ApplyConstants`, `ChangeProcessProgram`, `DisplayText` and `SetTime` get one call each at a time. If a command takes longer than `CommandReplyTimeout`, the host is told that it finishes later and your method keeps running.
+They can run at the same time, so STOP gets through while START is busy. Several commands and `ReadVariables` run at once. `ApplyConstants`, `ChangeProcessProgram`, `DisplayText` and `SetTime` get one call each at a time. What `ExecuteCommand` returns is the reply, and the host waits for it no longer than its T3. For long work start it, return `AsyncCompletion` and send an event when it is done.
 
 ### What you have to check
 
@@ -262,7 +262,6 @@ Only for the equipment:
 | `Storage` | `MemoryStorage` | Where the host settings and spooled messages are kept, see [What survives a restart](#what-survives-a-restart) |
 | `InitialControlState` | `HostOffline` | Control state after the start |
 | `StandardIdStart` | 900000 | Ids of the GEM variables and events |
-| `CommandReplyTimeout` | 5000 | ms until the host is told that a command finishes later, keep it below its T3 |
 | `ConversationTimeout` | 45000 | ms to wait for a recipe announced with S7F1 |
 | `SpoolMax`, `SpoolMaxBytes` | 10000, 100 MB | Limits for spooling, `SpoolMax = 0` turns it off |
 | `SpoolOverwrite` | `false` | Drop the oldest message instead of the new one |

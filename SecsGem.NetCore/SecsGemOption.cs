@@ -94,12 +94,6 @@ namespace SecsGem.NetCore
         public bool SpoolOverwrite { get; set; } = false;
 
         /// <summary>
-        /// Server only, time for ExecuteCommand to answer, after that the host is told that the command finishes later.
-        /// Has to be shorter than the reply timeout (T3) of the host.
-        /// </summary>
-        public int CommandReplyTimeout { get; set; } = 5000;
-
-        /// <summary>
         /// Server only, time for the host to send a process program after it was granted, S9F13 is sent after that
         /// </summary>
         public int ConversationTimeout { get; set; } = 45000;
