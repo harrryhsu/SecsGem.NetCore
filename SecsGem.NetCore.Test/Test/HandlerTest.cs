@@ -253,7 +253,7 @@ namespace SecsGem.NetCore.Test.Test
             public override async Task Execute()
             {
                 var name = Context.Message.Root.ToText();
-                Edit(f => f.Commands[0].Description = name);
+                EditFeature(f => f.Commands[0].Description = name);
                 await Context.ReplyAsync();
             }
         }

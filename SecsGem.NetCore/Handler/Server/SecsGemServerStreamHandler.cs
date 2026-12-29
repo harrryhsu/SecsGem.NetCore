@@ -8,20 +8,20 @@ namespace SecsGem.NetCore.Handler
         /// or none if it throws. What the host set up (reports, links, enabled events and alarms, constants) is stored before the change is used.
         /// Other edits wait meanwhile, so do nothing slow inside.
         /// </summary>
-        /// <exception cref="InvalidOperationException">Called inside of another Edit</exception>
+        /// <exception cref="InvalidOperationException">Called inside of another edit</exception>
         /// <exception cref="SecsGemException">The host settings could not be stored, nothing changed</exception>
-        protected void Edit(Action<SecsGemServerFeature> change) => Context.Kernel.Feature.Edit(change);
+        protected void EditFeature(Action<SecsGemServerFeature> change) => Context.Kernel.Feature.Edit(change);
 
-        /// <inheritdoc cref="Edit(Action{SecsGemServerFeature})"/>
+        /// <inheritdoc cref="EditFeature(Action{SecsGemServerFeature})"/>
         /// <returns>What the callback returns</returns>
-        protected T Edit<T>(Func<SecsGemServerFeature, T> change) => Context.Kernel.Feature.Edit(change);
+        protected T EditFeature<T>(Func<SecsGemServerFeature, T> change) => Context.Kernel.Feature.Edit(change);
 
-        // Only make Edit(async ...) a compile error, it would commit at the first await
+        // Only make EditFeature(async ...) a compile error, it would commit at the first await
 
-        [Obsolete("Edit can not wait for something, do that first and call Edit with the result", true)]
-        protected void Edit(Func<SecsGemServerFeature, Task> change) => throw new NotSupportedException();
+        [Obsolete("EditFeature can not wait for something, do that first and call EditFeature with the result", true)]
+        protected void EditFeature(Func<SecsGemServerFeature, Task> change) => throw new NotSupportedException();
 
-        [Obsolete("Edit can not wait for something, do that first and call Edit with the result", true)]
-        protected void Edit<T>(Func<SecsGemServerFeature, Task<T>> change) => throw new NotSupportedException();
+        [Obsolete("EditFeature can not wait for something, do that first and call EditFeature with the result", true)]
+        protected void EditFeature<T>(Func<SecsGemServerFeature, Task<T>> change) => throw new NotSupportedException();
     }
 }
