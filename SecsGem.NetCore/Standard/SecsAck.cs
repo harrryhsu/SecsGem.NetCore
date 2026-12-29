@@ -1,7 +1,13 @@
 namespace SecsGem.NetCore
 {
+    /// <summary>
+    /// Ack codes from SEMI E5, one enum per data item, named as in the standard
+    /// </summary>
     public static class SecsAck
     {
+        /// <summary>
+        /// Answer to a process program load inquire, S7F2
+        /// </summary>
         public enum PPGNT
         {
             Ok = 0,
@@ -19,6 +25,9 @@ namespace SecsGem.NetCore
             OtherError
         }
 
+        /// <summary>
+        /// Answer to a process program send or delete, S7F4 and S7F18
+        /// </summary>
         public enum ACKC7
         {
             Accept = 0,
@@ -38,6 +47,9 @@ namespace SecsGem.NetCore
             StorageLimitError
         }
 
+        /// <summary>
+        /// Answer to new equipment constants, S2F16
+        /// </summary>
         public enum EAC
         {
             Ok = 0,
@@ -49,6 +61,9 @@ namespace SecsGem.NetCore
             OneOrMoreValueOutOfRange
         }
 
+        /// <summary>
+        /// Answer to a report definition, S2F34
+        /// </summary>
         public enum DRACK
         {
             Ok = 0,
@@ -62,6 +77,9 @@ namespace SecsGem.NetCore
             InvalidVid,
         }
 
+        /// <summary>
+        /// Answer to linking reports to events, S2F36
+        /// </summary>
         public enum LRACK
         {
             Ok = 0,
@@ -77,6 +95,9 @@ namespace SecsGem.NetCore
             OneOrMoreRptidInvalid,
         }
 
+        /// <summary>
+        /// Answer to a remote command, S2F42 and S2F50
+        /// </summary>
         public enum HCACK
         {
             Ok = 0,
@@ -106,6 +127,9 @@ namespace SecsGem.NetCore
             InvalidFormat
         }
 
+        /// <summary>
+        /// Answer to a terminal display, S10F2, S10F4, S10F6 and S10F10
+        /// </summary>
         public enum ACKC10
         {
             Accepted = 0,
