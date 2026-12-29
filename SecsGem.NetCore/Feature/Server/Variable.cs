@@ -20,7 +20,7 @@ namespace SecsGem.NetCore.Feature.Server
         public SecsValue Value { get; set; }
 
         /// <summary>
-        /// Set to use an own id for a standard variable of GEM, the library adds the missing ones
+        /// Which variable of GEM this is, see GemStandards. Without one for a GemVariable the library acts as if it did not exist.
         /// </summary>
         public GemVariable? Standard { get; init; }
 

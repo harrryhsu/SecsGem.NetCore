@@ -22,7 +22,7 @@ namespace SecsGem.NetCore.Feature.Server
         public List<SecsId> DataVariables { get; set; } = new();
 
         /// <summary>
-        /// Set to use an own id for a standard event of GEM, the library adds the missing ones
+        /// Which event of GEM this is, the library sends it when that happens, see GemStandards. Without one for a GemEvent it is not sent.
         /// </summary>
         public GemEvent? Standard { get; init; }
 

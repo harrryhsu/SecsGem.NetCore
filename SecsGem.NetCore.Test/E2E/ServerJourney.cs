@@ -30,6 +30,11 @@ namespace SecsGem.NetCore.Test.E2E
         /// </summary>
         protected virtual void Configure(SecsGemOption option) { }
 
+        /// <summary>
+        /// Add all standard items with ids from 900000
+        /// </summary>
+        protected virtual bool AddStandards => false;
+
         [SetUp]
         public async Task Setup()
         {
@@ -51,14 +56,16 @@ namespace SecsGem.NetCore.Test.E2E
 
         private async Task StartServer()
         {
-            var option = new SecsGemOption { Target = _target, StandardIdStart = null };
+            var option = new SecsGemOption { Target = _target };
             Configure(option);
             var output = TestContext.Out;
             _equipment = new FakeEquipment { OnError = x => output.WriteLine($"server: {x}") };
             _server = new(option, _equipment);
+            _equipment.Server = _server;
 
             _server.Feature.Edit(f =>
             {
+                if (AddStandards) GemStandards.AddAll(f, 900000);
                 f.Device.Model = "Tool";
                 f.Device.Revision = "1.0";
                 // Ids on purpose in the range of U1, U2 and U4, the host uses the smallest type that fits

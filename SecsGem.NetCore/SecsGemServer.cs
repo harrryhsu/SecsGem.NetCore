@@ -31,6 +31,11 @@ namespace SecsGem.NetCore
 
         public SecsGemServerRequestHandler Handler { get; } = new();
 
+        /// <summary>
+        /// Spooling, read only. Function.Read gives it in the format of the standard variables.
+        /// </summary>
+        public ISpoolState Spooling => Spool;
+
         internal SpoolQueue Spool { get; }
 
         internal TraceRunner Traces { get; }
@@ -77,7 +82,7 @@ namespace SecsGem.NetCore
         }
 
         /// <summary>
-        /// Add what GEM requires and take over what the host set the last time, before the host can see anything.
+        /// Take over what the host set the last time, before the host can see anything.
         /// Saving starts at the end: before, saving one part would write the defaults of the parts not restored yet over the stored ones.
         /// </summary>
         /// <exception cref="Exception">ValidateConstants or ApplyConstants threw, there is nothing to start with</exception>
@@ -87,8 +92,6 @@ namespace SecsGem.NetCore
             {
                 // Before the stored values, so the equipment sees the defaults of the others while it applies them
                 foreach (var x in f.EquipmentConstants.Where(x => x.Value.IsEmpty)) x.Value = x.Default;
-                // The stored reports and links may point to these
-                if (_option.StandardIdStart is uint start) f.AddStandard(start);
             });
 
             var constants = await _settings.Restore();

@@ -15,6 +15,9 @@ namespace SecsGem.NetCore.Example
         // Variables and constants share one id space
         public const uint Temperature = 1;
         public const uint Pressure = 2;
+        // Standard ones the host uses, the tool picks their ids like any other
+        public const uint ControlState = 10;
+        public const uint Clock = 11;
         public const uint MaxTemperature = 100;
         public const uint LotId = 200;
         public const uint RecipeName = 201;
@@ -25,6 +28,8 @@ namespace SecsGem.NetCore.Example
         public const uint WaferDone = 2;
         public const uint LotCompleted = 3;
         public const uint LotAborted = 4;
+        public const uint ControlLocal = 5;
+        public const uint ControlRemote = 6;
 
         public const uint Overheat = 1;
     }
@@ -83,6 +88,12 @@ namespace SecsGem.NetCore.Example
             feature.Commands.Add(new Command { Name = "START", Description = "Process a lot, LOT and RECIPE" });
             feature.Commands.Add(new Command { Name = "STOP", Description = "Abort the running lot" });
             feature.Terminals.Add(new Terminal { Id = 1, Name = "Operator screen" });
+            // What GEM requires: the ones above with their own ids, the rest from 900001. The library sends the standard events, ReadVariables fills the values.
+            feature.StatusVariables.Add(GemStandards.StatusVariable(GemVariable.ControlState, Ids.ControlState));
+            feature.StatusVariables.Add(GemStandards.StatusVariable(GemVariable.Clock, Ids.Clock));
+            feature.CollectionEvents.Add(GemStandards.Event(GemEvent.ControlLocal, Ids.ControlLocal));
+            feature.CollectionEvents.Add(GemStandards.Event(GemEvent.ControlRemote, Ids.ControlRemote));
+            GemStandards.AddAll(feature, 900000);
         }
 
         #region Host to machine
@@ -115,7 +126,9 @@ namespace SecsGem.NetCore.Example
         {
             foreach (var x in variables)
             {
-                if (x.Id == Ids.Temperature) x.Value = _tool.Temperature;
+                // What the library knows, a tool could also use its own value here
+                if (x.Standard != null) x.Value = _gem.Function.Read(x);
+                else if (x.Id == Ids.Temperature) x.Value = _tool.Temperature;
                 else if (x.Id == Ids.Pressure) x.Value = _tool.Pressure;
             }
         }

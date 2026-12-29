@@ -50,7 +50,6 @@ namespace SecsGem.NetCore.Test
 
             _server = new(new SecsGemOption
             {
-                StandardIdStart = null,
                 Target = target,
                 Logger = new TestLogger("Server")
             }, Equipment.Self);

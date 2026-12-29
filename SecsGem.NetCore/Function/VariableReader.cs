@@ -5,7 +5,7 @@ using SecsGem.NetCore.Helper;
 namespace SecsGem.NetCore.Function
 {
     /// <summary>
-    /// Values as they are sent to the host: the standard ones from the library, the others from the equipment
+    /// Values as they are sent to the host: status variables from the equipment, constants from the feature
     /// </summary>
     internal sealed class VariableReader
     {
@@ -31,15 +31,16 @@ namespace SecsGem.NetCore.Function
                 // Only has a value with its event
                 if (x is IDataVariable) return default;
                 if (IsOwn(x)) return ok ? own[x.Id].Value : default;
-                return x.Standard is GemVariable standard ? GetStandard(standard) : x.Value;
+                return x.Value;
             }
 
             return variables.Select(GetValue).ToArray();
         }
 
-        private static bool IsOwn(IVariable x) => x.Standard == null && x is IStatusVariable;
+        private static bool IsOwn(IVariable x) => x is IStatusVariable;
 
-        private SecsValue GetStandard(GemVariable variable)
+        /// <inheritdoc cref="GemServerFunction.Read(GemVariable)"/>
+        public SecsValue Read(GemVariable variable)
         {
             static SecsValue Ids(IEnumerable<SecsId> ids) => SecsValue.L(ids.Select(x => x.ToValue()));
 

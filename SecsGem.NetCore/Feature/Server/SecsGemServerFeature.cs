@@ -74,39 +74,6 @@ namespace SecsGem.NetCore.Feature.Server
             }
         }
 
-        internal void AddStandard(uint start)
-        {
-            foreach (var x in System.Enum.GetValues<GemVariable>())
-            {
-                if (!IdOf(x).IsEmpty) continue;
-                SecsId id = start + (uint)x;
-                if (x < GemVariable.AlarmId) StatusVariables.Add(new StatusVariable { Id = id, Name = x.ToString(), Unit = "", Standard = x });
-                else DataVariables.Add(new DataVariable { Id = id, Name = x.ToString(), Unit = "", Standard = x });
-            }
-
-            foreach (var x in System.Enum.GetValues<GemEvent>())
-            {
-                var ceid = IdOf(x);
-                if (ceid.IsEmpty) CollectionEvents.Add(new CollectionEvent { Id = ceid = start + (uint)x, Name = x.ToString(), Standard = x });
-                var ce = CollectionEvents.First(y => y.Id == ceid);
-
-                // The data variables the library gives a value when it sends the event
-                foreach (var dv in _standardData.GetValueOrDefault(x, Array.Empty<GemVariable>()))
-                {
-                    var id = IdOf(dv);
-                    if (!id.IsEmpty && !ce.DataVariables.Contains(id)) ce.DataVariables.Add(id);
-                }
-            }
-        }
-
-        private static readonly Dictionary<GemEvent, GemVariable[]> _standardData = new()
-        {
-            [GemEvent.AlarmSet] = new[] { GemVariable.AlarmId },
-            [GemEvent.AlarmClear] = new[] { GemVariable.AlarmId },
-            [GemEvent.ConstantChange] = new[] { GemVariable.ConstantId, GemVariable.ConstantValue },
-            [GemEvent.ProcessProgramChange] = new[] { GemVariable.ProcessProgramName, GemVariable.ProcessProgramStatus },
-        };
-
         /// <summary>
         /// Id of the event that stands for this one of GEM, empty if there is none
         /// </summary>

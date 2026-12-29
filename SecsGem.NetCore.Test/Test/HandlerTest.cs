@@ -56,7 +56,8 @@ namespace SecsGem.NetCore.Test.Test
                 {
                     if (fail) throw new Exception("PLC not reachable");
                 },
-                OnError = errors.Add
+                OnError = errors.Add,
+                Server = _server
             };
 
             async Task<string[]> Read()
@@ -65,8 +66,8 @@ namespace SecsGem.NetCore.Test.Test
                 return reply.Root.Items.Select(x => x.Format == SecsFormat.List ? "empty" : x.Format == SecsFormat.ASCII ? x.ToText() : x.ToByte().ToString()).ToArray();
             }
 
-            // What the library knows is still right
-            Assert.That(await Read(), Is.EqualTo(new[] { "empty", "5" }));
+            // Standard ones too, the equipment fills them
+            Assert.That(await Read(), Is.EqualTo(new[] { "empty", "empty" }));
             Assert.That(errors.Single().InnerException.Message, Is.EqualTo("PLC not reachable"));
             fail = false;
             Assert.That(await Read(), Is.EqualTo(new[] { "old", "5" }));

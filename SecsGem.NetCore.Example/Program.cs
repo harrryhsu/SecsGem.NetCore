@@ -50,23 +50,27 @@ Title("1. The host connects and brings the equipment online");
 await host.Client.ConnectAsync();
 Console.WriteLine($"Online: {await gem.S1F17RequestOnline()}, {host.Client.Device.Model} {host.Client.Device.Revision}");
 await host.LoadNames();
-var status = await gem.S1F3SelectedEquipmentStatusRequest(new SecsId[] { Ids.Temperature, Ids.Pressure });
-Console.WriteLine($"Temperature {status[Ids.Temperature]} C, pressure {status[Ids.Pressure]} mTorr");
+var status = await gem.S1F3SelectedEquipmentStatusRequest(new SecsId[] { Ids.Temperature, Ids.Pressure, Ids.ControlState, Ids.Clock });
+Console.WriteLine($"Temperature {status[Ids.Temperature]} C, pressure {status[Ids.Pressure]} mTorr, control state {status[Ids.ControlState]}, clock {status[Ids.Clock]}");
 
 Title("2. The host chooses what it wants to be told");
 // Start from scratch, the equipment kept the reports of the last time
 await gem.S2F33DefineReport(0, Array.Empty<CollectionReport>());
 var lotReport = Report("LOT", Ids.LotId, Ids.RecipeName);
 var waferReport = Report("WAFER", Ids.LotId, Ids.WaferNumber, Ids.WaferTemperature);
-Console.WriteLine($"Define reports: {await gem.S2F33DefineReport(0, new[] { lotReport, waferReport })}");
+var controlReport = Report("CONTROL", Ids.ControlState);
+Console.WriteLine($"Define reports: {await gem.S2F33DefineReport(0, new[] { lotReport, waferReport, controlReport })}");
 Console.WriteLine($"Link to events: {await gem.S2F35LinkEventReport(0, new[]
 {
     Link(Ids.LotStarted, lotReport),
     Link(Ids.WaferDone, waferReport),
     Link(Ids.LotCompleted, lotReport),
-    Link(Ids.LotAborted, lotReport)
+    Link(Ids.LotAborted, lotReport),
+    // Standard events, the library sends them when the control state changes
+    Link(Ids.ControlLocal, controlReport),
+    Link(Ids.ControlRemote, controlReport)
 })}");
-Console.WriteLine($"Enable events: {await gem.S2F37EnableDisableEventReport(true, new SecsId[] { Ids.LotStarted, Ids.WaferDone, Ids.LotCompleted, Ids.LotAborted })}");
+Console.WriteLine($"Enable events: {await gem.S2F37EnableDisableEventReport(true, new SecsId[] { Ids.LotStarted, Ids.WaferDone, Ids.LotCompleted, Ids.LotAborted, Ids.ControlLocal, Ids.ControlRemote })}");
 Console.WriteLine($"Enable alarm: {await gem.S5F3EnableDisableAlarmSend(Ids.Overheat, true)}");
 // Every event and alarm that happens while the connection is lost
 Console.WriteLine($"Enable spooling: {(await gem.S2F43ResetSpooling(new() { [5] = Array.Empty<byte>(), [6] = Array.Empty<byte>() })).Accepted}");
@@ -104,7 +108,9 @@ Console.WriteLine($"STOP: {(await gem.S2F41HostCommandSend("STOP", new())).Code}
 await aborted;
 
 Title("8. The operator takes over");
+var local = host.Next(Ids.ControlLocal);
 await equipment.Function.GoOnlineLocal();
+await local;
 Console.WriteLine($"Local, the host can still read: {(await gem.S1F3SelectedEquipmentStatusRequest(new SecsId[] { Ids.Temperature }))[Ids.Temperature]} C");
 try
 {
@@ -115,7 +121,9 @@ catch (SecsGemTransactionException ex) when (ex.Code == SecsGemErrorCode.Aborted
     Console.WriteLine("Local, but it can not start a lot");
 }
 Console.WriteLine($"Message to the operator: {await gem.S10F3TerminalDisplaySingle(1, "Please switch to remote")}");
+var remote = host.Next(Ids.ControlRemote);
 await equipment.Function.GoOnlineRemote();
+await remote;
 Console.WriteLine($"Equipment is {equipment.State.Control}");
 
 Title("9. The connection is lost in the middle of a lot");

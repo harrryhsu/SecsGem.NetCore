@@ -1,8 +1,8 @@
 namespace SecsGem.NetCore.Enum
 {
     /// <summary>
-    /// Variables GEM requires, the library keeps their values. Ids are SecsGemOption.StandardIdStart plus the number,
-    /// define a variable with Standard set to use another id.
+    /// Variables GEM requires. Add the ones you have with GemStandards, with any id, and fill the status variables with Function.Read.
+    /// The library gives the data variables a value with their event.
     /// </summary>
     public enum GemVariable
     {
@@ -67,7 +67,7 @@ namespace SecsGem.NetCore.Enum
     }
 
     /// <summary>
-    /// Collection events GEM requires, sent by the library once the host enables them. Ids work like the ones of GemVariable.
+    /// Collection events GEM requires. Add the ones you have with GemStandards, the library sends them once the host enables them.
     /// </summary>
     public enum GemEvent
     {

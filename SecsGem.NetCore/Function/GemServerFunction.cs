@@ -223,6 +223,17 @@ namespace SecsGem.NetCore.Function
         }
 
         /// <summary>
+        /// Current value of a standard status variable, as the library knows it. Empty for data variables, they only have a value with their event.
+        /// Call it in ReadVariables for the ones you added, or use your own value.
+        /// </summary>
+        public SecsValue Read(GemVariable standard) => _kernel.Variables.Read(standard);
+
+        /// <summary>
+        /// Read(variable.Standard), empty if it is not a standard one
+        /// </summary>
+        public SecsValue Read(IVariable variable) => variable.Standard is GemVariable standard ? Read(standard) : default;
+
+        /// <summary>
         /// The operator confirmed a terminal message
         /// </summary>
         public void MessageRecognized() => Raise(GemEvent.MessageRecognition);

@@ -92,7 +92,7 @@ Every method is optional:
 | Method | When | If you leave it out | If it throws |
 | --- | --- | --- | --- |
 | `ExecuteCommand` | S2F41, S2F49 | Refused | Refused |
-| `ReadVariables` | Status variables are sent, one call for all of them in a message | The `Value` in `Feature` is sent | Empty values are sent |
+| `ReadVariables` | Status variables are sent, one call for all of them in a message, standard ones too | The `Value` in `Feature` is sent, empty for standard ones | Empty values are sent |
 | `ValidateConstants` | S2F15, and on start with the stored values. What it returns is the reply | Accepted | Busy, nothing changes. On start the start fails |
 | `ApplyConstants` | After `ValidateConstants` said Ok and the values are stored | | Must not happen. Reported, the values stay. On start the start fails |
 | `ChangeProcessProgram` | S7F3, S7F17 | Accepted | Refused |
@@ -207,10 +207,23 @@ Recipes are not stored. Save them in `ChangeProcessProgram` and add them to `Pro
 
 ### Variables and events from GEM
 
-GEM asks for a set of standard ones, such as `ControlState`, `Clock` or an event for every control state change. The library adds them with ids from 900001 and keeps them up to date, see `GemVariable` and `GemEvent`. Move them with `StandardIdStart`, or set it to `null` to leave them out. To give one your own id:
+GEM asks for a set of standard ones, such as `ControlState`, `Clock` or an event for every control state change, see `GemVariable` and `GemEvent`. The library does not add them, you choose which ones the equipment has and their ids. `GemStandards.AddAll` adds all of them with ids from a start number, ones you added before keep theirs:
 
 ```csharp
-feature.StatusVariables.Add(new StatusVariable { Id = 5, Name = "ControlState", Standard = GemVariable.ControlState });
+server.Feature.Edit(f =>
+{
+    f.StatusVariables.Add(GemStandards.StatusVariable(GemVariable.ControlState, 5));
+    GemStandards.AddAll(f, 900000);
+});
+```
+
+Or add only some with `GemStandards.StatusVariable`, `DataVariable` and `Event`. The library sends a standard event when it happens, with its data variables, only if you added it. The values of the standard status variables come from `ReadVariables` like any other, `Function.Read` gives what the library knows:
+
+```csharp
+foreach (var x in variables)
+{
+    if (x.Standard != null) x.Value = server.Function.Read(x);
+}
 ```
 
 ## Host
@@ -282,7 +295,6 @@ Only for the equipment:
 | --- | --- | --- |
 | `Storage` | `MemoryStorage` | Where the host settings and spooled messages are kept, see [What survives a restart](#what-survives-a-restart) |
 | `InitialControlState` | `HostOffline` | Control state after the start |
-| `StandardIdStart` | 900000 | Ids of the GEM variables and events |
 | `SpoolMax`, `SpoolMaxBytes` | 10000, 100 MB | Limits for spooling, `SpoolMax = 0` turns it off |
 | `SpoolOverwrite` | `false` | Drop the oldest message instead of the new one |
 

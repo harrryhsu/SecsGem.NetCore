@@ -19,7 +19,7 @@ namespace SecsGem.NetCore.Test.Test
         {
             NewProxies();
             _client = new(new SecsGemOption { Target = Target, T3 = 1000 }, Host.Self);
-            _server = new(new SecsGemOption { Target = Target, StandardIdStart = null, T3 = 1000, T7 = 1000 }, Equipment.Self);
+            _server = new(new SecsGemOption { Target = Target, T3 = 1000, T7 = 1000 }, Equipment.Self);
             await _server.StartAsync();
         }
 
@@ -403,7 +403,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Half_Sent_Message_Does_Not_Hold_The_Session()
         {
             await _server.DisposeAsync();
-            _server = new(new SecsGemOption { Target = Target, StandardIdStart = null, T3 = 1000, T6 = 500, T7 = 1000, TLinkTest = 500 }, Equipment.Self);
+            _server = new(new SecsGemOption { Target = Target, T3 = 1000, T6 = 500, T7 = 1000, TLinkTest = 500 }, Equipment.Self);
             await _server.StartAsync();
             await Connect();
 
@@ -507,7 +507,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Equipment_Sends_Linktest()
         {
             await _server.DisposeAsync();
-            _server = new(new SecsGemOption { Target = Target, StandardIdStart = null, T3 = 1000, T6 = 1000, T7 = 1000, TLinkTest = 1500 }, Equipment.Self);
+            _server = new(new SecsGemOption { Target = Target, T3 = 1000, T6 = 1000, T7 = 1000, TLinkTest = 1500 }, Equipment.Self);
             await _server.StartAsync();
             await Connect();
 

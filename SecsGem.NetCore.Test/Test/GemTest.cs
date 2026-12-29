@@ -66,7 +66,8 @@ namespace SecsGem.NetCore.Test.Test
 
         private Storage.ISecsGemStorage OpenStorage() => storage == "memory" ? _memory : new Storage.SqliteStorage(_path);
 
-        private async Task StartServer(Action<SecsGemOption> configure = null, Action<SecsGemServerFeature> init = null, Action<SecsGemServer> created = null)
+        /// <param name="standards">Add all standard items with the ids from Ids</param>
+        private async Task StartServer(Action<SecsGemOption> configure = null, Action<SecsGemServerFeature> init = null, Action<SecsGemServer> created = null, bool standards = true)
         {
             var option = new SecsGemOption { Target = _target, Storage = _storage = new FailingStorage(OpenStorage()) };
             configure?.Invoke(option);
@@ -75,8 +76,10 @@ namespace SecsGem.NetCore.Test.Test
                 OnApply = constants => _applied.AddRange(constants.Select(x => $"{x.Id}={x.Value}"))
             };
             var server = _server = new SecsGemServer(option, _equipment);
+            _equipment.Server = server;
             server.Feature.Edit(f =>
             {
+                if (standards) GemStandards.AddAll(f, Ids);
                 f.StatusVariables.Add(new StatusVariable { Id = 1, Name = "Temp", Value = 20 });
                 f.EquipmentConstants.Add(new EquipmentConstant { Id = 2, Name = "Speed", Value = 50, Min = 0, Max = 100 });
                 f.DataVariables.Add(new DataVariable { Id = 3 });
@@ -107,13 +110,13 @@ namespace SecsGem.NetCore.Test.Test
             if (online) Assert.That(await _client.Function.S1F17RequestOnline());
         }
 
-        private async Task Restart(Action<SecsGemServerFeature> init = null)
+        private async Task Restart(Action<SecsGemServerFeature> init = null, bool standards = true)
         {
             await _client.DisposeAsync();
             await _server.DisposeAsync();
             _received.Clear();
             _applied.Clear();
-            await StartServer(init: init);
+            await StartServer(init: init, standards: standards);
             await StartClient();
         }
 
@@ -442,33 +445,43 @@ namespace SecsGem.NetCore.Test.Test
         }
 
         [Test]
-        public async Task Own_Ids()
+        public async Task Only_The_Standard_Items_Added_Exist()
         {
             await Restart(f =>
             {
-                f.StatusVariables.Add(new StatusVariable { Id = 5, Name = "Control", Standard = GemVariable.ControlState });
-                f.CollectionEvents.Add(new CollectionEvent { Id = 20, Name = "Local", Standard = GemEvent.ControlLocal });
+                f.StatusVariables.Add(GemStandards.StatusVariable(GemVariable.ControlState, 5));
+                f.CollectionEvents.Add(GemStandards.Event(GemEvent.ControlLocal, 20));
                 f.CollectionEvents.Add(new CollectionEvent { Id = 21, Name = "Too hot" });
                 f.Alarms.Add(new Alarm { Id = 8, SetEventId = 21 });
-            });
+            }, standards: false);
             await Subscribe(20, 5);
             await Subscribe(21);
             await _server.Function.GoOnlineLocal();
             await AssertReceived("event 20 4");
+            // Not added, so not sent: ControlRemote, AlarmSet for alarm 7. Events go out in order, so event 21 comes after them.
+            await _server.Function.GoOnlineRemote();
+            await _server.Function.S5F1AlarmReportSend(7);
             await _server.Function.S5F1AlarmReportSend(8);
             await AssertReceived("event 21");
-            Assert.That(_server.Feature.StatusVariables.Count(x => x.Standard == GemVariable.ControlState), Is.EqualTo(1));
+            Assert.That(_server.Feature.StatusVariables.Select(x => x.Id), Is.EqualTo(new SecsId[] { 1, 5 }));
+            Assert.That(_server.Feature.IdOf(GemEvent.ControlRemote).IsEmpty);
         }
 
         [Test]
-        public async Task Equipment_Is_Only_Asked_For_Its_Own_Values()
+        public async Task Equipment_Decides_The_Standard_Values()
         {
             var asked = new List<SecsId>();
-            _equipment.OnRead = x => asked.AddRange(x.Select(y => y.Id));
-            await Read(GemVariable.Clock);
-            Assert.That(asked, Is.Empty);
-            await _client.Function.S1F3SelectedEquipmentStatusRequest(new SecsId[] { 1, Id(GemVariable.Clock), 999 });
-            Assert.That(asked, Is.EqualTo(new SecsId[] { 1 }));
+            _equipment.OnRead = x =>
+            {
+                asked.AddRange(x.Select(y => y.Id));
+                foreach (var y in x.Where(y => y.Standard == GemVariable.Model)) y.Value = "Own";
+            };
+            var values = await _client.Function.S1F3SelectedEquipmentStatusRequest(new SecsId[] { 1, Id(GemVariable.ControlState), Id(GemVariable.Model) });
+            Assert.That(asked, Is.EqualTo(new SecsId[] { 1, Id(GemVariable.ControlState), Id(GemVariable.Model) }));
+            Assert.That(values[Id(GemVariable.ControlState)].ToInt32(), Is.EqualTo(5));
+            Assert.That(values[Id(GemVariable.Model)].ToText(), Is.EqualTo("Own"));
+            Assert.That(_server.Function.Read(GemVariable.ControlState).ToInt32(), Is.EqualTo(5));
+            Assert.That(_server.Function.Read(_server.Feature.FindVariable(1)).IsEmpty);
         }
 
         [Test]

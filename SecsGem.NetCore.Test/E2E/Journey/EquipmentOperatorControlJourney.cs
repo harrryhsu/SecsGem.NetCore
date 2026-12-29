@@ -9,7 +9,7 @@ namespace SecsGem.NetCore.Test.E2E
     /// </summary>
     public class EquipmentOperatorControlJourney : ServerJourney
     {
-        protected override void Configure(SecsGemOption option) => option.StandardIdStart = 900000;
+        protected override bool AddStandards => true;
 
         private const string Start = "{\"RCMD\":\"START\",\"PARAMS\":[]}";
 

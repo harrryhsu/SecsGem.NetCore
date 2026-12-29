@@ -9,7 +9,7 @@ namespace SecsGem.NetCore.Storage
     /// <summary>
     /// Keeps the messages the host selected with S2F43 while there is no connection, until the host asks for them with S6F23
     /// </summary>
-    internal sealed class SpoolQueue
+    internal sealed class SpoolQueue : ISpoolState
     {
         // Everything the library sends by itself except stream 1, 9 and 10, which can not be spooled or need the answer
         private static readonly Dictionary<byte, byte[]> Known = new() { [5] = new byte[] { 1, 9 }, [6] = new byte[] { 1, 11 } };

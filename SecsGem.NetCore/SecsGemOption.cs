@@ -74,11 +74,6 @@ namespace SecsGem.NetCore
         public Storage.ISecsGemStorage Storage { get; set; }
 
         /// <summary>
-        /// Server only, first id of the variables and events GEM requires, see GemVariable and GemEvent. Null to not add them.
-        /// </summary>
-        public uint? StandardIdStart { get; set; } = 900000;
-
-        /// <summary>
         /// Server only, control state after the start: EquipmentOffline, HostOffline to wait for the host, OnlineLocal or OnlineRemote
         /// to go online once the host is there. A lost connection does not go back to it.
         /// </summary>

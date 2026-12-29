@@ -180,5 +180,21 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(_feature.StatusVariables[0].Value.ToInt32(), Is.EqualTo(4020));
             Assert.That(torn, Is.EqualTo(0));
         }
+
+        [Test]
+        public void AddAll_Keeps_The_Own_Ids()
+        {
+            _feature.Edit(f =>
+            {
+                f.StatusVariables.Add(GemStandards.StatusVariable(Enum.GemVariable.ControlState, 5));
+                f.DataVariables.Add(GemStandards.DataVariable(Enum.GemVariable.AlarmId, 6));
+                GemStandards.AddAll(f, 900000);
+            });
+            Assert.That(_feature.StatusVariables.Count(x => x.Standard == Enum.GemVariable.ControlState), Is.EqualTo(1));
+            Assert.That(_feature.IdOf(Enum.GemVariable.ControlState), Is.EqualTo((SecsId)5));
+            Assert.That(_feature.IdOf(Enum.GemVariable.Clock), Is.EqualTo((SecsId)900001));
+            Assert.That(_feature.CollectionEvents.First(x => x.Standard == Enum.GemEvent.AlarmSet).DataVariables, Is.EqualTo(new SecsId[] { 6 }));
+            Assert.Throws<ArgumentException>(() => GemStandards.StatusVariable(Enum.GemVariable.AlarmId, 7));
+        }
     }
 }

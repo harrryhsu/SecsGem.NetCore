@@ -28,6 +28,11 @@ namespace SecsGem.NetCore.Test.Helper
         public Action<IReadOnlyList<Variable>> OnRead { get; set; } = _ => { };
 
         /// <summary>
+        /// Set to fill the standard variables like a real equipment would, before OnRead
+        /// </summary>
+        public SecsGemServer Server { get; set; }
+
+        /// <summary>
         /// ValidateConstants
         /// </summary>
         public Func<IReadOnlyList<EquipmentConstant>, SECS_RESPONSE.EAC> OnConstants { get; set; } = _ => SECS_RESPONSE.EAC.Ok;
@@ -51,7 +56,12 @@ namespace SecsGem.NetCore.Test.Helper
         // Async on purpose, that is how real ones fail
         public async Task<CommandResult> ExecuteCommand(CommandRequest request) => await Later(() => OnCommand(request));
 
-        public async Task ReadVariables(IReadOnlyList<Variable> variables) => await Later(() => { OnRead(variables); return 0; });
+        public async Task ReadVariables(IReadOnlyList<Variable> variables) => await Later(() =>
+        {
+            if (Server != null) foreach (var x in variables.Where(x => x.Standard != null)) x.Value = Server.Function.Read(x);
+            OnRead(variables);
+            return 0;
+        });
 
         public async Task<SECS_RESPONSE.EAC> ValidateConstants(IReadOnlyList<EquipmentConstant> constants) => await Later(() => OnConstants(constants));
 
