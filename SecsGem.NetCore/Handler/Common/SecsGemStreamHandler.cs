@@ -1,13 +1,17 @@
 using Secs4Net;
 using SecsGem.NetCore.Connection;
 using SecsGem.NetCore.Enum;
-using SecsGem.NetCore.Mutex;
 
 namespace SecsGem.NetCore.Handler.Common
 {
     public abstract class SecsGemStreamHandler<TKernel>
     {
         public SecsGemRequestContext<TKernel> Context { get; set; }
+
+        /// <summary>
+        /// The reply when too many handlers run already, null for SxF0
+        /// </summary>
+        public virtual Item Busy => null;
 
         public abstract Task Execute();
     }
@@ -28,43 +32,12 @@ namespace SecsGem.NetCore.Handler.Common
 
         internal bool IsClosed => _link.IsClosed;
 
-        internal Func<Task> Later { get; private set; }
-
-        /// <summary>
-        /// The reply when the host has too many coming already, null for SxF0
-        /// </summary>
-        internal Item Busy { get; private set; }
-
-        /// <summary>
-        /// Lock for Later, null if it can run at any time
-        /// </summary>
-        internal AsyncExecutionLock Turn { get; private set; }
-
         internal SecsGemRequestContext(TKernel kernel, HsmsLink link, PrimaryMessageWrapper primary)
         {
             Kernel = kernel;
             _link = link;
             _primary = primary;
         }
-
-        /// <summary>
-        /// For everything slow: the action runs once Execute returned and has to reply, other messages are handled meanwhile.
-        /// If the host has too many replies coming already, the action does not run and the host gets busy right away.
-        /// </summary>
-        /// <param name="busy">The reply that says busy, SxF0 if null</param>
-        public void ReplyLater(Func<Task> action, Item busy = null) => ReplyLater(null, action, busy);
-
-        /// <param name="turn">Actions with the same one run one after the other in the order of the messages</param>
-        internal void ReplyLater(AsyncExecutionLock turn, Func<Task> action, Item busy = null)
-        {
-            ArgumentNullException.ThrowIfNull(action);
-            if (HasReplied || Later != null) throw new InvalidOperationException($"Replied has already been set: {Message}");
-            Turn = turn;
-            Later = action;
-            Busy = busy;
-        }
-
-        internal Task RefuseAsync() => Busy == null ? AbortAsync() : ReplyAsync(Busy);
 
         /// <summary>
         /// The one place that decides a message is answered, so it never is twice

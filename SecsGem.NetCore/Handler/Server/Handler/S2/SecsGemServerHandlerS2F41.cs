@@ -9,8 +9,11 @@ namespace SecsGem.NetCore.Handler.Server
 {
     [SecsGemStream(2, 41)]
     [SecsGemFunctionType(SecsGemFunctionType.Operation)]
+    [SecsGemLane(SecsGemLane.Parallel)]
     public class SecsGemServerHandlerS2F41 : SecsGemServerStreamHandler
     {
+        public override Item Busy => L(B((byte)SECS_RESPONSE.HCACK.CannotDoNow), L());
+
         public override async Task Execute()
         {
             var item = Context.Message.SecsItem;
@@ -45,9 +48,8 @@ namespace SecsGem.NetCore.Handler.Server
             var values = pairs.ToDictionary(x => x.Name, x => x.Value);
 
             var request = new CommandRequest { Command = command, Params = values, Target = target };
-            // On another thread, so STOP gets through while START is busy. What the equipment returns is sent as it is.
-            context.ReplyLater(async () => await Reply(await kernel.CallAsync(x => x.ExecuteCommand(request), (CommandResult)SECS_RESPONSE.HCACK.CannotDoNow)),
-                L(B((byte)SECS_RESPONSE.HCACK.CannotDoNow), L()));
+            // What the equipment returns is sent as it is
+            await Reply(await kernel.CallAsync(x => x.ExecuteCommand(request), (CommandResult)SECS_RESPONSE.HCACK.CannotDoNow));
         }
     }
 }

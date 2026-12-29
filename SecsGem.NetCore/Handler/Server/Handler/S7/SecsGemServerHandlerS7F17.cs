@@ -8,12 +8,15 @@ namespace SecsGem.NetCore.Handler.Server
 {
     [SecsGemStream(7, 17)]
     [SecsGemFunctionType(SecsGemFunctionType.Operation)]
+    [SecsGemLane(SecsGemLane.ProcessPrograms)]
     public class SecsGemServerHandlerS7F17 : SecsGemServerStreamHandler
     {
+        public override Item Busy => B((byte)SECS_RESPONSE.ACKC7.PermissionNotGranted);
+
         public override async Task Execute()
         {
             var ids = Context.Message.SecsItem.Items.Select(x => x.ToText()).ToList();
-            Context.ReplyLater(Context.Kernel.ProcessProgramsTurn, async () => await Context.ReplyAsync(B((byte)await Delete(ids))), B((byte)SECS_RESPONSE.ACKC7.PermissionNotGranted));
+            await Context.ReplyAsync(B((byte)await Delete(ids)));
         }
 
         private async Task<SECS_RESPONSE.ACKC7> Delete(List<string> ids)

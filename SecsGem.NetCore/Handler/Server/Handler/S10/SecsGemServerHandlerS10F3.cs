@@ -9,8 +9,11 @@ namespace SecsGem.NetCore.Handler.Server
 {
     [SecsGemStream(10, 3)]
     [SecsGemFunctionType(SecsGemFunctionType.Configuration)]
+    [SecsGemLane(SecsGemLane.Terminal)]
     public class SecsGemServerHandlerS10F3 : SecsGemServerStreamHandler
     {
+        public override Item Busy => B((byte)SECS_RESPONSE.ACKC10.WillNotBeDisplayed);
+
         public override async Task Execute()
         {
             var id = Context.Message.SecsItem[0].FirstValue<byte>();
@@ -24,11 +27,8 @@ namespace SecsGem.NetCore.Handler.Server
             }
 
             var display = new TerminalText { Id = id, Lines = new[] { text } };
-            Context.ReplyLater(Context.Kernel.TerminalTurn, async () =>
-            {
-                var result = await Context.Kernel.CallAsync(x => x.DisplayText(display), SECS_RESPONSE.ACKC10.WillNotBeDisplayed);
-                await Context.ReplyAsync(B((byte)result));
-            }, B((byte)SECS_RESPONSE.ACKC10.WillNotBeDisplayed));
+            var result = await Context.Kernel.CallAsync(x => x.DisplayText(display), SECS_RESPONSE.ACKC10.WillNotBeDisplayed);
+            await Context.ReplyAsync(B((byte)result));
         }
     }
 }

@@ -10,12 +10,15 @@ namespace SecsGem.NetCore.Handler.Server
 {
     [SecsGemStream(2, 15)]
     [SecsGemFunctionType(SecsGemFunctionType.Operation)]
+    [SecsGemLane(SecsGemLane.Constants)]
     public class SecsGemServerHandlerS2F15 : SecsGemServerStreamHandler
     {
+        public override Item Busy => B((byte)SECS_RESPONSE.EAC.Busy);
+
         public override async Task Execute()
         {
             var values = Context.Message.SecsItem.Items.Select(x => (Id: x[0].ToId(), Value: x[1].ToSecsValue())).ToList();
-            Context.ReplyLater(Context.Kernel.ConstantsTurn, async () => await Context.ReplyAsync(B((byte)await Apply(values))), B((byte)SECS_RESPONSE.EAC.Busy));
+            await Context.ReplyAsync(B((byte)await Apply(values)));
         }
 
         private async Task<SECS_RESPONSE.EAC> Apply(List<(SecsId Id, SecsValue Value)> values)

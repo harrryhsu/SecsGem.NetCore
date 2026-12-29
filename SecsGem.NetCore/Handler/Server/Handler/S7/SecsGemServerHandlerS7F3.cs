@@ -9,8 +9,11 @@ namespace SecsGem.NetCore.Handler.Server
 {
     [SecsGemStream(7, 3)]
     [SecsGemFunctionType(SecsGemFunctionType.Operation)]
+    [SecsGemLane(SecsGemLane.ProcessPrograms)]
     public class SecsGemServerHandlerS7F3 : SecsGemServerStreamHandler
     {
+        public override Item Busy => B((byte)SECS_RESPONSE.ACKC7.PermissionNotGranted);
+
         public override async Task Execute()
         {
             var kernel = Context.Kernel;
@@ -18,27 +21,24 @@ namespace SecsGem.NetCore.Handler.Server
             var body = Context.Message.SecsItem[1].ToBytes();
             bool Exists() => kernel.Feature.ProcessPrograms.Any(x => x.Id == id);
 
-            // S7F1 is optional, not every host sends it
-            kernel.ExpectedProcessPrograms.Remove(id);
+            // S7F1 is optional, not every host sends it. In line, where S7F1 keeps them.
+            await kernel.InOrderAsync(async () => kernel.ExpectedProcessPrograms.Remove(id));
 
-            Context.ReplyLater(kernel.ProcessProgramsTurn, async () =>
+            var program = new ProcessProgram { Id = id, Body = body };
+            var change = Exists() ? ProcessProgramChange.Edited : ProcessProgramChange.Created;
+            var result = await kernel.CallAsync(x => x.ChangeProcessProgram(program, change), SECS_RESPONSE.ACKC7.PermissionNotGranted);
+            if (result == SECS_RESPONSE.ACKC7.Accept)
             {
-                var program = new ProcessProgram { Id = id, Body = body };
-                var change = Exists() ? ProcessProgramChange.Edited : ProcessProgramChange.Created;
-                var result = await kernel.CallAsync(x => x.ChangeProcessProgram(program, change), SECS_RESPONSE.ACKC7.PermissionNotGranted);
-                if (result == SECS_RESPONSE.ACKC7.Accept)
+                kernel.Feature.Edit(f =>
                 {
-                    kernel.Feature.Edit(f =>
-                    {
-                        // The operator may have added or removed it meanwhile
-                        var existing = f.ProcessPrograms.FirstOrDefault(x => x.Id == id);
-                        if (existing != null) existing.Body = body;
-                        else f.ProcessPrograms.Add(new ProcessProgram { Id = id, Body = body });
-                    });
-                }
+                    // The operator may have added or removed it meanwhile
+                    var existing = f.ProcessPrograms.FirstOrDefault(x => x.Id == id);
+                    if (existing != null) existing.Body = body;
+                    else f.ProcessPrograms.Add(new ProcessProgram { Id = id, Body = body });
+                });
+            }
 
-                await Context.ReplyAsync(B((byte)result));
-            }, B((byte)SECS_RESPONSE.ACKC7.PermissionNotGranted));
+            await Context.ReplyAsync(B((byte)result));
         }
     }
 }

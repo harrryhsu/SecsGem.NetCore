@@ -61,6 +61,12 @@ namespace SecsGem.NetCore
         public int TLinkTest { get; set; } = 5000;
 
         /// <summary>
+        /// Handlers of messages running or waiting for their lane at once. Past it the other side gets the busy reply right away,
+        /// so it can not pile up work. What a closed connection left running still counts. Communication messages (S1F1, S1F13, S1F15, S1F17) do not.
+        /// </summary>
+        public int MaxRunningHandlers { get; set; } = 64;
+
+        /// <summary>
         /// Server only, where the equipment keeps what the host configured (reports, enabled events and alarms, constants, spooling)
         /// and the spooled messages. GEM requires to keep them, so use a SqliteStorage or your own in production.
         /// Null for a MemoryStorage, lost when the process stops. One per server, disposed when the server stops.

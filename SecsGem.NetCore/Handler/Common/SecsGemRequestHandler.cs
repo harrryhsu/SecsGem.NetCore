@@ -2,6 +2,7 @@ using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
 using System.Reflection;
+using System.Threading.Channels;
 
 namespace SecsGem.NetCore.Handler.Common
 {
@@ -15,12 +16,42 @@ namespace SecsGem.NetCore.Handler.Common
         private readonly List<SecsGemStreamHandlerCache> _handlers = new();
 
         /// <summary>
-        /// Replies still to come, a host that sends more gets refused instead of piling up work.
-        /// What a closed connection left running still counts, so connecting again does not get around it.
+        /// Handlers running or waiting for their lane, see SecsGemOption.MaxRunningHandlers
         /// </summary>
-        internal const int MaxRunningReplies = 64;
-
         private int _running;
+
+        /// <summary>
+        /// Lanes that run one after the other, Line and Parallel have none.
+        /// Line only queues work here and never waits for a lane, so a lane may wait for Line (S7F3) and then FeatureStore.
+        /// </summary>
+        private readonly Dictionary<SecsGemLane, SerialLane> _lanes = new()
+        {
+            [SecsGemLane.Constants] = new(),
+            [SecsGemLane.Terminal] = new(),
+            [SecsGemLane.Clock] = new(),
+            [SecsGemLane.ProcessPrograms] = new(),
+        };
+
+        /// <summary>
+        /// Runs its work one at a time in the order it was queued
+        /// </summary>
+        private sealed class SerialLane
+        {
+            // Unbounded, MaxRunningHandlers already limits what can be in it
+            private readonly Channel<Func<Task>> _queue = Channel.CreateUnbounded<Func<Task>>(new() { SingleReader = true });
+
+            public SerialLane() => _ = Task.Run(Read);
+
+            public void Enqueue(Func<Task> work) => _queue.Writer.TryWrite(work);
+
+            /// <summary>
+            /// The work never throws, RunLater answers and reports for it
+            /// </summary>
+            private async Task Read()
+            {
+                await foreach (var work in _queue.Reader.ReadAllAsync()) await work();
+            }
+        }
 
         private protected SecsGemRequestHandler()
         {
@@ -47,6 +78,7 @@ namespace SecsGem.NetCore.Handler.Common
             {
                 HandlerType = type,
                 FunctionType = functionAttr.Type,
+                Lane = type.GetCustomAttribute<SecsGemLaneAttribute>()?.Lane ?? SecsGemLane.Line,
                 Stream = streamAttr.Stream,
                 Function = streamAttr.Function,
             });
@@ -55,65 +87,80 @@ namespace SecsGem.NetCore.Handler.Common
         internal async Task Handle(SecsGemRequestContext<TKernel> context)
         {
             var handler = _handlers.FirstOrDefault(x => x.IsMatch(context.Message.S, context.Message.F));
-            await Answer(context, async () =>
+            if (handler != null && !IsAllowed(context.Kernel, handler.FunctionType))
             {
-                if (handler == null)
-                {
-                    context.ReplyLater(() => HandleUnknown(context));
-                }
-                else if (!IsAllowed(context.Kernel, handler.FunctionType))
-                {
-                    await context.AbortAsync();
-                }
-                else
-                {
-                    var instance = (SecsGemStreamHandler<TKernel>)Activator.CreateInstance(handler.HandlerType);
-                    instance.Context = context;
-                    await instance.Execute();
-                    if (context.Later == null) Finish(context, handler);
-                }
-            });
-            // Failed after ReplyLater, that is already answered
-            if (context.Later == null || context.HasReplied) return;
-
-            // Never waits here: the next message, the link test and the end of the connection come after this one
-            if (Interlocked.Increment(ref _running) > MaxRunningReplies)
-            {
-                Interlocked.Decrement(ref _running);
-                await Answer(context, context.RefuseAsync);
+                await Answer(context, context.AbortAsync);
                 return;
             }
+
+            var instance = handler == null ? null : (SecsGemStreamHandler<TKernel>)Activator.CreateInstance(handler.HandlerType);
+            if (instance != null) instance.Context = context;
+
+            // A message without a handler asks the code of the user, so it is not in line
+            var lane = handler?.Lane ?? SecsGemLane.Parallel;
+
+            // In line it can not pile up, so the host can still check the equipment and go online when the rest is full
+            if (lane == SecsGemLane.Line && handler.FunctionType == SecsGemFunctionType.Communication)
+            {
+                await Run(context, handler, instance);
+                return;
+            }
+
+            // Never waits here: the next message and the end of the connection come after this one
+            if (Interlocked.Increment(ref _running) > context.Kernel._option.MaxRunningHandlers)
+            {
+                Interlocked.Decrement(ref _running);
+                await Answer(context, () => instance?.Busy == null ? context.AbortAsync() : context.ReplyAsync(instance.Busy));
+                return;
+            }
+
+            if (lane == SecsGemLane.Line)
+            {
+                try
+                {
+                    await Run(context, handler, instance);
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref _running);
+                }
+                return;
+            }
+
             // Queued here to keep the order of the messages, but nobody waits for it here
-            _ = context.Turn == null ? RunLater(context, handler) : context.Turn.ExecuteAsync(() => RunLater(context, handler));
+            if (_lanes.TryGetValue(lane, out var serial)) serial.Enqueue(() => RunLater(context, handler, instance));
+            else _ = RunLater(context, handler, instance);
         }
 
         /// <summary>
         /// Never throws and never runs on the thread of the caller, the code of the user may block it
         /// </summary>
-        private Task RunLater(SecsGemRequestContext<TKernel> context, SecsGemStreamHandlerCache handler) => Task.Run(async () =>
+        private Task RunLater(SecsGemRequestContext<TKernel> context, SecsGemStreamHandlerCache handler, SecsGemStreamHandler<TKernel> instance) => Task.Run(async () =>
         {
             try
             {
                 // Nobody waits for it anymore, and a new session must not be surprised by it
                 if (context.IsClosed) return;
 
-                await Answer(context, async () =>
+                // The operator may have taken control while it was waiting for its lane or a thread
+                if (handler != null && !IsAllowed(context.Kernel, handler.FunctionType))
                 {
-                    // The operator may have taken control while it was waiting for a place, its turn or a thread
-                    if (handler != null && !IsAllowed(context.Kernel, handler.FunctionType))
-                    {
-                        await context.AbortAsync();
-                        return;
-                    }
-
-                    await context.Later();
-                    Finish(context, handler);
-                });
+                    await Answer(context, context.AbortAsync);
+                    return;
+                }
+                await Run(context, handler, instance);
             }
             finally
             {
                 Interlocked.Decrement(ref _running);
             }
+        });
+
+        private Task Run(SecsGemRequestContext<TKernel> context, SecsGemStreamHandlerCache handler, SecsGemStreamHandler<TKernel> instance) => Answer(context, async () =>
+        {
+            if (instance == null) await HandleUnknown(context);
+            else await instance.Execute();
+            Finish(context, handler);
         });
 
         /// <summary>

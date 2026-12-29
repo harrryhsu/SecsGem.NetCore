@@ -31,6 +31,7 @@ dotnet test --filter "FullyQualifiedName~Trace" # one area
 ## Adding a message handler
 
 - One class in `Handler/Server/Handler/S<stream>/SecsGemServerHandlerS<s>F<f>.cs`, deriving from `SecsGemServerStreamHandler`, with `[SecsGemStream(s, f)]` and `[SecsGemFunctionType(...)]`.
+- A handler that calls user code gets `[SecsGemLane(...)]`: `Parallel`, or the lane of what it changes (`Constants`, `Terminal`, `Clock`, `ProcessPrograms`) to run one at a time. Override `Busy` with the ack that says busy. Without a lane it runs in line, which is only for library state.
 - The function type decides when the message is allowed: `Communication` once connected, `ReadOnly` and `Configuration` online, `Operation` online remote only. Host settings are stored by `Feature.Edit` itself, before the change is used, so a handler only has to edit.
 - If the handler throws, the host gets S9F7 and the error is reported, so a malformed message needs no extra checks. Do check anything the host chooses (counts, sizes, ids) and answer with the ack code for it.
 - Use the enums in `SECS_RESPONSE` for ack codes, not bare numbers. Add a missing one there.
@@ -40,7 +41,7 @@ dotnet test --filter "FullyQualifiedName~Trace" # one area
 - Anything from the network is untrusted. Put a limit on what the host can make the equipment keep or do (see `TraceRunner`: number of traces, values per message, buffered bytes).
 - User code (`ISecsGemEquipment`) can block, throw or run at the same time as other calls. Do not call it under a lock, and document what happens if it throws (see the table in the README).
 - Call user code only through `CallAsync` with a fallback or `NotifyAsync`. They give each call its DI scope and report what it throws. That is why the equipment and the host are only given to the constructor.
-- Messages are handled one at a time in order. Long work goes through `ReplyLater`, not by blocking the handler. Receiving never waits: past `MaxRunningReplies` the host gets the busy reply of `ReplyLater` right away.
+- Messages are dispatched one at a time in order, and receiving never waits: past `SecsGemOption.MaxRunningHandlers` the host gets the handler's `Busy` reply right away. Every handler counts, except `Communication` ones in line.
 - Only what the host set up is stored: reports, links, enabled events and alarms, constants, spooling. Traces are not stored. Update `ServerSettings` and the README together.
 - A public API change also means updating the README and the example.
 

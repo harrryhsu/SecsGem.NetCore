@@ -217,34 +217,32 @@ namespace SecsGem.NetCore.Test.Test
 
         [SecsGemStream(1, 99)]
         [SecsGemFunctionType(SecsGemFunctionType.ReadOnly)]
+        [SecsGemLane(SecsGemLane.Parallel)]
         private sealed class LateHandler : SecsGemServerStreamHandler
         {
             public override async Task Execute()
             {
                 var mode = Context.Message.SecsItem.GetString();
-                Context.ReplyLater(async () =>
-                {
-                    await Task.Delay(50);
-                    if (mode == "crash") throw new Exception("Bug");
-                    if (mode == "ok") await Context.ReplyAsync(Context.Message.SecsItem);
-                });
-                if (mode == "both") await Context.ReplyAsync(Item.A("now"));
-                if (mode == "early") throw new Exception("Bug");
+                await Task.Delay(50);
+                if (mode == "crash") throw new Exception("Bug");
+                if (mode == "ok") await Context.ReplyAsync(Context.Message.SecsItem);
             }
         }
 
         [TestCase("ok", null)]
-        [TestCase("both", null)]
         [TestCase("crash", 7)]
-        [TestCase("early", 7)]
         [TestCase("forgot", 7)]
-        public async Task Own_Handler_Replies_Later(string mode, int? error)
+        public async Task Own_Handler_In_The_Background(string mode, int? error)
         {
             _server.Handler.Register<LateHandler>();
             var message = new SecsMessage(1, 99) { SecsItem = Item.A(mode) };
             if (error == null)
             {
-                Assert.That((await _client.Function.Send(message)).SecsItem.GetString(), Is.EqualTo(mode == "ok" ? "ok" : "now"));
+                // The line went on meanwhile
+                var late = _client.Function.Send(message);
+                Assert.That(await _client.Function.S1F1AreYouOnline(), Is.True);
+                Assert.That(late.IsCompleted, Is.False);
+                Assert.That((await late).SecsItem.GetString(), Is.EqualTo("ok"));
                 return;
             }
             var ex = await AssertEx.ThrowAsync<SecsGemTransactionException>(() => _client.Function.Send(message));
@@ -281,8 +279,9 @@ namespace SecsGem.NetCore.Test.Test
         {
             using var release = new ManualResetEventSlim();
             var started = 0;
+            _server._option.MaxRunningHandlers = 8;
             ThreadPool.GetMinThreads(out var workers, out var io);
-            ThreadPool.SetMinThreads(150, io);
+            ThreadPool.SetMinThreads(50, io);
             try
             {
                 Equipment.Target = new FakeEquipment
@@ -295,7 +294,7 @@ namespace SecsGem.NetCore.Test.Test
                         return SECS_RESPONSE.HCACK.Ok;
                     }
                 };
-                var running = Enumerable.Range(0, SecsGemServerRequestHandler.MaxRunningReplies).Select(_ => _client.Function.S2F41HostCommandSend("START", new())).ToList();
+                var running = Enumerable.Range(0, _server._option.MaxRunningHandlers).Select(_ => _client.Function.S2F41HostCommandSend("START", new())).ToList();
                 for (var i = 0; i < 200 && Volatile.Read(ref started) < running.Count; i++) await Task.Delay(20);
                 Assert.That(started, Is.EqualTo(running.Count));
 
@@ -303,7 +302,7 @@ namespace SecsGem.NetCore.Test.Test
                 Assert.That(await _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = 2, Value = 60 } }), Is.EqualTo(SECS_RESPONSE.EAC.Busy));
                 var read = await AssertEx.ThrowAsync<SecsGemTransactionException>(() => _client.Function.S1F3SelectedEquipmentStatusRequest(new SecsId[] { 1 }));
                 Assert.That(read.SecsMessage.F, Is.EqualTo(0));
-                // Answered right away, it never waited
+                // Not counted, the host can still see the equipment is there
                 Assert.That(await _client.Function.S1F1AreYouOnline(), Is.True);
 
                 release.Set();
@@ -323,11 +322,12 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Reconnecting_Does_Not_Get_Around_The_Limit()
         {
-            const int PerSession = 16;
+            const int PerSession = 4;
+            _server._option.MaxRunningHandlers = 12;
             using var release = new ManualResetEventSlim();
             var started = 0;
             ThreadPool.GetMinThreads(out var workers, out var io);
-            ThreadPool.SetMinThreads(150, io);
+            ThreadPool.SetMinThreads(50, io);
             try
             {
                 Equipment.Target = new FakeEquipment
@@ -341,7 +341,7 @@ namespace SecsGem.NetCore.Test.Test
                     }
                 };
                 var expected = 0;
-                for (var session = 0; session * PerSession < SecsGemServerRequestHandler.MaxRunningReplies; session++)
+                for (var session = 0; session * PerSession < _server._option.MaxRunningHandlers; session++)
                 {
                     if (session > 0)
                     {
@@ -356,12 +356,13 @@ namespace SecsGem.NetCore.Test.Test
                     await _client.DisposeAsync();
                     await _server.State.WaitForConnection(GemConnectionState.Disconnected, 3000);
                 }
-                Assert.That(started, Is.EqualTo(SecsGemServerRequestHandler.MaxRunningReplies));
+                Assert.That(started, Is.EqualTo(_server._option.MaxRunningHandlers));
 
                 _client = new(new SecsGemOption { Target = Target, T3 = 5000 }, Host.Self);
                 await _client.ConnectAsync();
                 await _client.State.WaitForConnection(GemConnectionState.Communicating, 3000);
-                await _client.Function.S1F17RequestOnline();
+                // Going online is not counted, the work still is
+                Assert.That(await _client.Function.S1F17RequestOnline(), Is.True);
                 Assert.That((await _client.Function.S2F41HostCommandSend("STOP", new())).Code, Is.EqualTo(SECS_RESPONSE.HCACK.CannotDoNow));
 
                 release.Set();

@@ -8,7 +8,6 @@ using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Function;
 using SecsGem.NetCore.Handler.Common;
 using SecsGem.NetCore.Handler.Server;
-using SecsGem.NetCore.Mutex;
 using SecsGem.NetCore.State;
 using SecsGem.NetCore.Storage;
 
@@ -43,16 +42,6 @@ namespace SecsGem.NetCore
         /// Announced with S7F1, not sent with S7F3 yet. Only used while a message is handled.
         /// </summary>
         internal Dictionary<string, object> ExpectedProcessPrograms { get; } = new();
-
-        // The equipment gets one call of these at a time, see ReplyLater.
-        // Locks are always taken in this order: messages, one of these, FeatureStore.
-        internal AsyncExecutionLock ConstantsTurn { get; } = new();
-
-        internal AsyncExecutionLock ProcessProgramsTurn { get; } = new();
-
-        internal AsyncExecutionLock TerminalTurn { get; } = new();
-
-        internal AsyncExecutionLock ClockTurn { get; } = new();
 
         /// <summary>
         /// Cancelled when the server stops

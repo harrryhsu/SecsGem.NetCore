@@ -102,7 +102,7 @@ Every method is optional:
 | `ConnectionChanged`, `ControlChanged` | It already changed. In line with the messages, return quickly | | |
 | `Error` | Something failed. Not a lost connection, that is `ConnectionChanged`. In line with the messages, return quickly | | |
 
-They can run at the same time, so STOP gets through while START is busy. Several commands and `ReadVariables` run at once. The constants methods, `ChangeProcessProgram`, `DisplayText` and `SetTime` get one call each at a time. What `ExecuteCommand` returns is the reply, and the host waits for it no longer than its T3. For long work start it, return `AsyncCompletion` and send an event when it is done. At most 64 of these replies can be coming at once, also counting what an old connection left running. With more the host gets busy right away (`CannotDoNow`, `Busy`, SxF0 for reads), so a host that keeps sending can not stall the equipment.
+They can run at the same time, so STOP gets through while START is busy. Several commands and `ReadVariables` run at once. The constants methods, `ChangeProcessProgram`, `DisplayText` and `SetTime` get one call each at a time. What `ExecuteCommand` returns is the reply, and the host waits for it no longer than its T3. For long work start it, return `AsyncCompletion` and send an event when it is done. At most `MaxRunningHandlers` (64) messages are handled at once, also counting what an old connection left running. With more the host gets busy right away (`CannotDoNow`, `Busy`, SxF0 for the others), so a host that keeps sending can not stall the equipment. S1F1, S1F13, S1F15 and S1F17 do not count, the host can always check the equipment and go online or offline.
 
 `ConnectionChanged`, `ControlChanged` and `Error` are different: they run in line with the messages, so the next message and the handling of the connection wait until they return. Hand anything slow to your own code.
 
@@ -257,6 +257,7 @@ There is also `TraceReceived`, `ExceptionReceived`, `DisplayText`, `ConnectionCh
 | `DeviceId` | 0 | Has to be the same on both sides |
 | `T3`, `T6`, `T7` | 45000, 5000, 10000 | Timeouts in ms: reply, control message, not selected |
 | `TLinkTest` | 5000 | Link test interval in ms |
+| `MaxRunningHandlers` | 64 | Messages handled at once, also counting what an old connection left running. Past it the other side gets the busy reply right away. S1F1, S1F13, S1F15 and S1F17 do not count |
 | `Logger` | the one of the host | Any `ILogger`. Every message is logged at `Debug`. Without a logger, warnings and errors go to `Console.Error` |
 | `TimeFormat` | `Extended` | `Long` (16 characters) or `Short` (12) for older hosts |
 | `TextEncoding` | UTF-8 | Applies to the whole process |
@@ -304,7 +305,7 @@ public class S64F1 : SecsGemServerStreamHandler
 gem.Handler.Register<S64F1>();
 ```
 
-Use `Context.ReplyLater` for something slow, so other messages do not wait for it. Give it the reply that says busy, for when the host has too many coming already, otherwise the host gets SxF0.
+A handler runs in line with the messages, the next one waits for it. For something slow, like calling your equipment, put it in the background with `[SecsGemLane(SecsGemLane.Parallel)]`, or one of the other lanes to get one at a time in order. Override `Busy` with the reply that says busy, for when too many messages are handled already, otherwise the host gets SxF0.
 
 ## Tests
 

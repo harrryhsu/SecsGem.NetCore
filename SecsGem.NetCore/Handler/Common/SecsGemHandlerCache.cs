@@ -9,6 +9,8 @@ namespace SecsGem.NetCore.Handler.Common
 
         public SecsGemFunctionType FunctionType { get; set; }
 
+        public SecsGemLane Lane { get; set; }
+
         public int Stream { get; set; }
 
         public int Function { get; set; }

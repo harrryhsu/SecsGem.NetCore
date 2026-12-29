@@ -8,6 +8,7 @@ namespace SecsGem.NetCore.Handler.Server
 {
     [SecsGemStream(6, 15)]
     [SecsGemFunctionType(SecsGemFunctionType.ReadOnly)]
+    [SecsGemLane(SecsGemLane.Parallel)]
     public class SecsGemServerHandlerS6F15 : SecsGemServerStreamHandler
     {
         public override async Task Execute()
@@ -15,11 +16,11 @@ namespace SecsGem.NetCore.Handler.Server
             var id = Context.Message.SecsItem.ToId();
             var ce = Context.Kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Id == id) ?? new CollectionEvent { Id = id };
 
-            Context.ReplyLater(async () => await Context.ReplyAsync(L(
+            await Context.ReplyAsync(L(
                 U4(0),
                 ce.Id.ToItem(),
                 await Context.Kernel.Function.GetReports(ce)
-            )));
+            ));
         }
     }
 }
