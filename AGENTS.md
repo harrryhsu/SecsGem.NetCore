@@ -23,7 +23,7 @@ dotnet test --filter "FullyQualifiedName~Trace" # one area
 | `Handler/Server/Handler/Sx/`, `Handler/Client/Handler/Stream/` | One class per message |
 | `Connection/` | One HSMS session on secs4net (`HsmsLink`), and the conversion to and from our messages |
 | `Message/` | `SecsMessage`, `SecsValue`, `SecsId` and `SecsFormat`, the wrapper around secs4net items (`ItemHelper`). Namespace `SecsGem.NetCore` |
-| `Function/` | Messages the user sends (`GemServerFunction`, `GemClientFunction`) and the logic behind them (`TraceRunner`, `VariableReader`) |
+| `Function/` | Messages the user sends (`GemServerFunction`, `GemClientFunction`) and the logic behind them (`TraceRunner`) |
 | `Feature/Server/` | What the equipment has: variables, events, reports, alarms, commands |
 | `State/` | Connection and control state |
 | `Storage/` | SQLite: host settings (`ServerSettings`) and the spool |

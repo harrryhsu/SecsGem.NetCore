@@ -40,8 +40,6 @@ namespace SecsGem.NetCore
 
         internal TraceRunner Traces { get; }
 
-        internal VariableReader Variables { get; }
-
         /// <summary>
         /// Cancelled when the server stops
         /// </summary>
@@ -63,7 +61,6 @@ namespace SecsGem.NetCore
             State = new(this);
             Spool = new(this);
             Traces = new(this);
-            Variables = new(this);
         }
 
         #region Start and stop

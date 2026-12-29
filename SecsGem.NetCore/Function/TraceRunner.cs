@@ -90,7 +90,7 @@ namespace SecsGem.NetCore.Function
                     if (!_kernel.Spool.IsReady()) continue;
 
                     // Every time again, the values change. Empty if it was removed.
-                    foreach (var value in await _kernel.Variables.Read(ids.Select(x => _kernel.Feature.FindVariable(x) ?? new Variable { Id = x }).ToList()))
+                    foreach (var value in await _kernel.Function.GetReportValues(ids.Select(x => _kernel.Feature.FindVariable(x) ?? new Variable { Id = x }).ToList()))
                     {
                         var size = value.Encode().Length + (CountItems(value) * ItemOverhead);
                         buffered += size;

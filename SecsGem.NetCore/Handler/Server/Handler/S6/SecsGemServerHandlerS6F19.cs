@@ -15,7 +15,7 @@ namespace SecsGem.NetCore.Handler.Server
             var id = Context.Message.Root.ToId();
             var variables = Context.Kernel.Feature.CollectionReports.FirstOrDefault(x => x.Id == id)?.Variables ?? Array.Empty<IVariable>();
 
-            await Context.ReplyAsync(L(await Context.Kernel.Variables.Read(variables)));
+            await Context.ReplyAsync(L(await Context.Kernel.Function.GetReportValues(variables)));
         }
     }
 }

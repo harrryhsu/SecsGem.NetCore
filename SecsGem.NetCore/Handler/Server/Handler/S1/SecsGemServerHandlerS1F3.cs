@@ -19,7 +19,7 @@ namespace SecsGem.NetCore.Handler.Server
                 // Unknown ones are sent empty and the equipment is not asked for them
                 : ids.Select(x => (IVariable)(feature.FindVariable(x) as IStatusVariable) ?? new Variable { Id = x }).ToList();
 
-            await Context.ReplyAsync(L(await Context.Kernel.Variables.Read(variables)));
+            await Context.ReplyAsync(L(await Context.Kernel.Function.GetReportValues(variables)));
         }
     }
 }

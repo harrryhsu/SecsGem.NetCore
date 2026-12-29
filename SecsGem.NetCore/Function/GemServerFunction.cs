@@ -162,6 +162,31 @@ namespace SecsGem.NetCore.Function
             .ToDictionary(x => x.Id, x => x.Value);
 
         /// <summary>
+        /// Values to send for these variables, in the same order: reports, traces and S1F3. Event data first, status variables from one ReadVariables call,
+        /// constants from the feature, data variables empty outside their event.
+        /// </summary>
+        /// <param name="values">Values that belong to the event being sent, by variable id</param>
+        /// <returns>Empty for the status variables if the equipment failed to read them</returns>
+        internal async Task<SecsValue[]> GetReportValues(IReadOnlyList<IVariable> variables, IReadOnlyDictionary<SecsId, SecsValue> values = null)
+        {
+            values ??= new Dictionary<SecsId, SecsValue>();
+            // Copies, so messages that are read at the same time do not mix. One call for all of them.
+            var own = variables.Where(x => x is IStatusVariable && !values.ContainsKey(x.Id)).DistinctBy(x => x.Id).ToDictionary(x => x.Id, x => ((Variable)x).Copy());
+            var ok = own.Count == 0 || await _kernel.NotifyAsync(x => x.ReadVariables(own.Values.ToList()));
+
+            SecsValue GetValue(IVariable x)
+            {
+                if (values.TryGetValue(x.Id, out var value)) return value;
+                // Only has a value with its event
+                if (x is IDataVariable) return default;
+                if (x is IStatusVariable) return ok ? own[x.Id].Value : default;
+                return x.Value;
+            }
+
+            return variables.Select(GetValue).ToArray();
+        }
+
+        /// <summary>
         /// Read the variables of the linked reports and build the report list of S6F11 and S6F16
         /// </summary>
         /// <param name="values">Values that belong to this event, by variable id</param>
@@ -172,7 +197,7 @@ namespace SecsGem.NetCore.Function
             var linked = f.CollectionEvents.FirstOrDefault(x => x.Id == ce.Id)?.CollectionReports ?? new();
             var reports = linked.Select(x => f.CollectionReports.FirstOrDefault(y => y.Id == x)).Where(x => x != null).ToList();
             // All of them at once, so they belong together
-            var items = await _kernel.Variables.Read(reports.SelectMany(x => x.Variables).ToList(), values);
+            var items = await GetReportValues(reports.SelectMany(x => x.Variables).ToList(), values);
 
             var next = 0;
             return L(reports.Select(x =>
