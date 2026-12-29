@@ -360,6 +360,63 @@ namespace SecsGem.NetCore.Test.Test
         }
 
         /// <summary>
+        /// Connecting again does not let a host leave more and more work running
+        /// </summary>
+        [Test]
+        public async Task Reconnecting_Does_Not_Get_Around_The_Limit()
+        {
+            using var release = new ManualResetEventSlim();
+            var started = 0;
+            ThreadPool.GetMinThreads(out var workers, out var io);
+            ThreadPool.SetMinThreads(150, io);
+            try
+            {
+                Equipment.Target = new FakeEquipment
+                {
+                    OnCommand = x =>
+                    {
+                        if (x.Command.Name != "START") return SECS_RESPONSE.HCACK.Ok;
+                        Interlocked.Increment(ref started);
+                        release.Wait(10000);
+                        return SECS_RESPONSE.HCACK.Ok;
+                    }
+                };
+                var expected = 0;
+                for (var session = 0; session * HsmsLink.MaxPendingReplies < SecsGemServerRequestHandler.MaxRunningReplies; session++)
+                {
+                    if (session > 0)
+                    {
+                        _client = new(new SecsGemOption { Target = Target, T3 = 10000 }, Host.Self);
+                        await _client.ConnectAsync();
+                        await _client.State.WaitForConnection(GemConnectionState.Communicating, 3000);
+                        await _client.Function.S1F17RequestOnline();
+                    }
+                    for (var i = 0; i < HsmsLink.MaxPendingReplies; i++) _ = _client.Function.S2F41HostCommandSend("START", new()).ContinueWith(_ => { });
+                    expected += HsmsLink.MaxPendingReplies;
+                    for (var i = 0; i < 200 && Volatile.Read(ref started) < expected; i++) await Task.Delay(20);
+                    await _client.DisposeAsync();
+                    await _server.State.WaitForConnection(GemConnectionState.Disconnected, 3000);
+                }
+                Assert.That(started, Is.EqualTo(SecsGemServerRequestHandler.MaxRunningReplies));
+
+                _client = new(new SecsGemOption { Target = Target, T3 = 5000 }, Host.Self);
+                await _client.ConnectAsync();
+                await _client.State.WaitForConnection(GemConnectionState.Communicating, 3000);
+                await _client.Function.S1F17RequestOnline();
+                Assert.That((await _client.Function.S2F41HostCommandSend("STOP", new())).Code, Is.EqualTo(SECS_RESPONSE.HCACK.CannotDoNow));
+
+                release.Set();
+                for (var i = 0; i < 100 && (await _client.Function.S2F41HostCommandSend("STOP", new())).Code != SECS_RESPONSE.HCACK.Ok; i++) await Task.Delay(20);
+                Assert.That((await _client.Function.S2F41HostCommandSend("STOP", new())).Code, Is.EqualTo(SECS_RESPONSE.HCACK.Ok));
+            }
+            finally
+            {
+                release.Set();
+                ThreadPool.SetMinThreads(workers, io);
+            }
+        }
+
+        /// <summary>
         /// The change waits for its turn behind another one
         /// </summary>
         [Test]

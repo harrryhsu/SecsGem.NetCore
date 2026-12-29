@@ -14,6 +14,13 @@ namespace SecsGem.NetCore.Handler.Common
     {
         private readonly List<SecsGemStreamHandlerCache> _handlers = new();
 
+        /// <summary>
+        /// Replies still to come of all connections. A host that connects again starts its own count, what it left running still counts here.
+        /// </summary>
+        internal const int MaxRunningReplies = 64;
+
+        private int _running;
+
         private protected SecsGemRequestHandler()
         {
             foreach (var x in Assembly.GetExecutingAssembly().GetTypes())
@@ -74,6 +81,13 @@ namespace SecsGem.NetCore.Handler.Common
                 await Answer(context, context.RefuseAsync);
                 return;
             }
+            if (Interlocked.Increment(ref _running) > MaxRunningReplies)
+            {
+                Interlocked.Decrement(ref _running);
+                context.EndReply();
+                await Answer(context, context.RefuseAsync);
+                return;
+            }
             // Queued here to keep the order of the messages, but nobody waits for it here
             _ = context.Turn == null ? RunLater(context, handler) : context.Turn.ExecuteAsync(() => RunLater(context, handler));
         }
@@ -103,6 +117,7 @@ namespace SecsGem.NetCore.Handler.Common
             }
             finally
             {
+                Interlocked.Decrement(ref _running);
                 context.EndReply();
             }
         });

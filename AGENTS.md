@@ -40,7 +40,7 @@ dotnet test --filter "FullyQualifiedName~Trace" # one area
 - Anything from the network is untrusted. Put a limit on what the host can make the equipment keep or do (see `TraceRunner`: number of traces, values per message, buffered bytes).
 - User code (`ISecsGemEquipment`) can block, throw or run at the same time as other calls. Do not call it under a lock, and document what happens if it throws (see the table in the README).
 - Call user code only through `CallAsync` with a fallback or `NotifyAsync`. They give each call its DI scope and report what it throws. That is why the equipment and the host are only given to the constructor.
-- Messages are handled one at a time in order. Long work goes through `ReplyLater`, not by blocking the handler. Receiving never waits: past `HsmsLink.MaxPendingReplies` the host gets the busy reply of `ReplyLater` right away.
+- Messages are handled one at a time in order. Long work goes through `ReplyLater`, not by blocking the handler. Receiving never waits: past `HsmsLink.MaxPendingReplies` per connection or `MaxRunningReplies` for the server the host gets the busy reply of `ReplyLater` right away.
 - Only what the host set up is stored: reports, links, enabled events and alarms, constants, spooling. Traces are not stored. Update `ServerSettings` and the README together.
 - A public API change also means updating the README and the example.
 
