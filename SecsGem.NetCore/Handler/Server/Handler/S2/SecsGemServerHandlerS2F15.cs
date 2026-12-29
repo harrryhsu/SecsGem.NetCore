@@ -13,11 +13,11 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var values = Context.Message.SecsItem.Items.Select(x => (Id: x[0].ToId(), Value: x[1].ToValue())).ToList();
+            var values = Context.Message.SecsItem.Items.Select(x => (Id: x[0].ToId(), Value: x[1].ToSecsValue())).ToList();
             Context.ReplyLater(Context.Kernel.ConstantsTurn, async () => await Context.ReplyAsync(B((byte)await Apply(values))));
         }
 
-        private async Task<SECS_RESPONSE.EAC> Apply(List<(SecsId Id, object Value)> values)
+        private async Task<SECS_RESPONSE.EAC> Apply(List<(SecsId Id, SecsValue Value)> values)
         {
             var feature = Context.Kernel.Feature;
             var current = feature.Current;

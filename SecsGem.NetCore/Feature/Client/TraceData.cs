@@ -14,6 +14,6 @@ namespace SecsGem.NetCore.Feature.Client
         /// <summary>
         /// Values of the variables in the requested order, one sample after the other
         /// </summary>
-        public IReadOnlyList<object> Values { get; init; }
+        public IReadOnlyList<SecsValue> Values { get; init; }
     }
 }

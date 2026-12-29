@@ -67,7 +67,7 @@ namespace SecsGem.NetCore.Test.Test
                 Assert.That(sv.Id, Is.EqualTo(SV.Id));
                 Assert.That(sv.Unit, Is.EqualTo(SV.Unit));
                 Assert.That(sv.Name, Is.EqualTo(SV.Name));
-                Assert.That(sv.Value, Is.EqualTo("200"));
+                Assert.That(sv.Value, Is.EqualTo((SecsValue)"200"));
             });
         }
 
@@ -81,12 +81,11 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Value_Arrives_With_Its_Type()
         {
-            foreach (var value in new object[] { 250u, -1.5, true, "text", new[] { 1, 2 }, null })
+            foreach (var value in new SecsValue[] { 250u, -1.5, true, "text", new[] { 1, 2 }, default })
             {
                 _server.Feature.Edit(f => f.StatusVariables[0].Value = value);
                 var received = (await _client.Function.S1F3SelectedEquipmentStatusRequest(new[] { SV.Id }))[SV.Id];
                 Assert.That(received, Is.EqualTo(value));
-                Assert.That(received?.GetType(), Is.EqualTo(value?.GetType()));
             }
         }
     }

@@ -115,14 +115,14 @@ namespace SecsGem.NetCore.Function
         /// <returns>True if the host has it or it is spooled, false if the host does not get it: offline, disabled, or the connection is lost and the host did not ask for spooling</returns>
         /// <exception cref="SecsGemConnectionException"></exception>
         /// <exception cref="SecsGemTransactionException"></exception>
-        public async Task<bool> S6F11EventReportSend(SecsId id, IReadOnlyDictionary<SecsId, object> values = null, CancellationToken ct = default)
+        public async Task<bool> S6F11EventReportSend(SecsId id, IReadOnlyDictionary<SecsId, SecsValue> values = null, CancellationToken ct = default)
         {
             return await SendEvent(Find(id), values, ct: ct);
         }
 
         private ICollectionEvent Find(SecsId id) => _kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Id == id) ?? throw new SecsGemException("Id not found");
 
-        private async Task<bool> SendEvent(ICollectionEvent ce, IReadOnlyDictionary<SecsId, object> values = null, bool force = false, CancellationToken ct = default)
+        private async Task<bool> SendEvent(ICollectionEvent ce, IReadOnlyDictionary<SecsId, SecsValue> values = null, bool force = false, CancellationToken ct = default)
         {
             if (ce == null || !ce.Enabled) return false;
             // Do not bother the equipment with ReadVariables for nothing
@@ -141,7 +141,7 @@ namespace SecsGem.NetCore.Function
         /// <summary>
         /// Send a standard event in the background, it is not an error if there is no host
         /// </summary>
-        internal void Raise(GemEvent id, Dictionary<GemVariable, object> values = null)
+        internal void Raise(GemEvent id, Dictionary<GemVariable, SecsValue> values = null)
         {
             _kernel.AfterMessage(async () =>
             {
@@ -160,7 +160,7 @@ namespace SecsGem.NetCore.Function
         /// <summary>
         /// Values of standard variables by the id they have
         /// </summary>
-        private Dictionary<SecsId, object> ById(Dictionary<GemVariable, object> values) => values?
+        private Dictionary<SecsId, SecsValue> ById(Dictionary<GemVariable, SecsValue> values) => values?
             .Select(x => (Id: _kernel.Feature.IdOf(x.Key), x.Value))
             .Where(x => !x.Id.IsEmpty)
             .ToDictionary(x => x.Id, x => x.Value);
@@ -169,7 +169,7 @@ namespace SecsGem.NetCore.Function
         /// Read the variables of the linked reports and build the report list of S6F11 and S6F16
         /// </summary>
         /// <param name="values">Values that belong to this event, by variable id</param>
-        internal async Task<Item> GetReports(ICollectionEvent ce, IReadOnlyDictionary<SecsId, object> values = null)
+        internal async Task<Item> GetReports(ICollectionEvent ce, IReadOnlyDictionary<SecsId, SecsValue> values = null)
         {
             // The event and its reports from the same edit
             var f = _kernel.Feature.Current;
@@ -191,7 +191,7 @@ namespace SecsGem.NetCore.Function
         /// The operator changed an equipment constant, tells the host and keeps the value
         /// </summary>
         /// <exception cref="ArgumentException">The value does not fit the type or the limits</exception>
-        public void SetEquipmentConstant(SecsId id, object value)
+        public void SetEquipmentConstant(SecsId id, SecsValue value)
         {
             var ec = _kernel.Feature.Edit(f =>
             {

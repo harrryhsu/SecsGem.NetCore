@@ -44,7 +44,7 @@ namespace SecsGem.NetCore.Test.Test
 
             Assert.That(_feature.Current, Is.SameAs(before));
             Assert.That(_feature.Device.Model, Is.EqualTo("Tool"));
-            Assert.That(_feature.StatusVariables[0].Value, Is.EqualTo(20));
+            Assert.That(_feature.StatusVariables[0].Value.ToInt32(), Is.EqualTo(20));
             Assert.That(_feature.CollectionReports[0].Variables, Has.Count.EqualTo(2));
             Assert.That(_feature.CollectionEvents[0].CollectionReports, Has.Count.EqualTo(1));
             Assert.That(_feature.Alarms[0].Enabled, Is.False);
@@ -71,7 +71,7 @@ namespace SecsGem.NetCore.Test.Test
             var report = _feature.CollectionReports[0];
             Assert.That(report.Variables[0], Is.SameAs(_feature.StatusVariables[0]));
             Assert.That(report.Variables[1], Is.SameAs(_feature.EquipmentConstants[0]));
-            Assert.That(report.Variables.Select(x => x.Value), Is.EqualTo(new[] { 25, 5 }));
+            Assert.That(report.Variables.Select(x => x.Value.ToInt32()), Is.EqualTo(new[] { 25, 5 }));
         }
 
         [Test]
@@ -84,11 +84,11 @@ namespace SecsGem.NetCore.Test.Test
                 f.StatusVariables[0].Value = 25;
                 f.StatusVariables.Add(new StatusVariable { Id = 9 });
                 // Not there yet
-                Assert.That(_feature.StatusVariables[0].Value, Is.EqualTo(20));
+                Assert.That(_feature.StatusVariables[0].Value.ToInt32(), Is.EqualTo(20));
             });
-            Assert.That(item.Value, Is.EqualTo(20));
+            Assert.That(item.Value.ToInt32(), Is.EqualTo(20));
             Assert.That(list, Has.Count.EqualTo(1));
-            Assert.That(_feature.StatusVariables.Select(x => x.Value), Is.EqualTo(new object[] { 25, null }));
+            Assert.That(_feature.StatusVariables.Select(x => x.Value), Is.EqualTo(new SecsValue[] { 25, default }));
         }
 
         [Test]
@@ -112,7 +112,7 @@ namespace SecsGem.NetCore.Test.Test
             var returned = _feature.Edit(f => f.StatusVariables[0]);
             returned.Value = 99;
 
-            Assert.That(_feature.StatusVariables.Select(x => x.Value), Is.EqualTo(new[] { 20, 1 }));
+            Assert.That(_feature.StatusVariables.Select(x => x.Value.ToInt32()), Is.EqualTo(new[] { 20, 1 }));
             Assert.That(_feature.Alarms, Has.Count.EqualTo(1));
             Assert.That(_feature.Device.Model, Is.EqualTo("Tool"));
             Assert.That(_feature.CollectionEvents[1].CollectionReports, Is.Empty);
@@ -126,7 +126,7 @@ namespace SecsGem.NetCore.Test.Test
                 f.StatusVariables[0].Value = 25;
                 Assert.Throws<InvalidOperationException>(() => _feature.Edit(x => x.Alarms.Clear()));
             });
-            Assert.That(_feature.StatusVariables[0].Value, Is.EqualTo(25));
+            Assert.That(_feature.StatusVariables[0].Value.ToInt32(), Is.EqualTo(25));
             Assert.That(_feature.Alarms, Has.Count.EqualTo(1));
         }
 
@@ -161,7 +161,7 @@ namespace SecsGem.NetCore.Test.Test
                 while (!stop.IsCancellationRequested)
                 {
                     var f = _feature.Current;
-                    if ((int)f.StatusVariables[0].Value - 20 != (int)f.EquipmentConstants[0].Value - 4) torn++;
+                    if (f.StatusVariables[0].Value.ToInt32() - 20 != f.EquipmentConstants[0].Value.ToInt32() - 4) torn++;
                 }
             });
             await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() =>
@@ -170,14 +170,14 @@ namespace SecsGem.NetCore.Test.Test
                 {
                     _feature.Edit(f =>
                     {
-                        f.StatusVariables[0].Value = (int)f.StatusVariables[0].Value + 1;
-                        f.EquipmentConstants[0].Value = (int)f.EquipmentConstants[0].Value + 1;
+                        f.StatusVariables[0].Value = f.StatusVariables[0].Value.ToInt32() + 1;
+                        f.EquipmentConstants[0].Value = f.EquipmentConstants[0].Value.ToInt32() + 1;
                     });
                 }
             })));
             stop.Cancel();
             await reader;
-            Assert.That(_feature.StatusVariables[0].Value, Is.EqualTo(4020));
+            Assert.That(_feature.StatusVariables[0].Value.ToInt32(), Is.EqualTo(4020));
             Assert.That(torn, Is.EqualTo(0));
         }
     }

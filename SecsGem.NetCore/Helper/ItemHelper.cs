@@ -24,118 +24,19 @@ namespace SecsGem.NetCore.Helper
         }
 
         /// <summary>
-        /// Value to item, see the Value property of StatusVariable for the formats
+        /// Value from the network. Nested lists are limited, code that walks them would overflow the stack, which can not be caught.
         /// </summary>
-        public static Item ToItem(this object value)
+        /// <exception cref="FormatException">Too many nested lists</exception>
+        public static SecsValue ToSecsValue(this Item item)
         {
-            return value switch
-            {
-                null => Item.L(),
-                Item x => x,
-                SecsId x => x.ToItem(),
-                string x => Item.A(x),
-                bool x => Item.Boolean(x),
-                byte x => Item.U1(x),
-                ushort x => Item.U2(x),
-                uint x => Item.U4(x),
-                ulong x => Item.U8(x),
-                sbyte x => Item.I1(x),
-                short x => Item.I2(x),
-                int x => Item.I4(x),
-                long x => Item.I8(x),
-                float x => Item.F4(x),
-                double x => Item.F8(x),
-                // The runtime treats signed and unsigned arrays as the same type, so compare exactly
-                Array x when x.GetType() == typeof(bool[]) => Item.Boolean((bool[])x),
-                Array x when x.GetType() == typeof(byte[]) => Item.B((byte[])x),
-                Array x when x.GetType() == typeof(ushort[]) => Item.U2((ushort[])x),
-                Array x when x.GetType() == typeof(uint[]) => Item.U4((uint[])x),
-                Array x when x.GetType() == typeof(ulong[]) => Item.U8((ulong[])x),
-                Array x when x.GetType() == typeof(sbyte[]) => Item.I1((sbyte[])x),
-                Array x when x.GetType() == typeof(short[]) => Item.I2((short[])x),
-                Array x when x.GetType() == typeof(int[]) => Item.I4((int[])x),
-                Array x when x.GetType() == typeof(long[]) => Item.I8((long[])x),
-                Array x when x.GetType() == typeof(float[]) => Item.F4((float[])x),
-                Array x when x.GetType() == typeof(double[]) => Item.F8((double[])x),
-                System.Collections.IEnumerable x => Item.L(x.Cast<object>().Select(ToItem).ToArray()),
-                _ => Item.A(Convert.ToString(value, CultureInfo.InvariantCulture))
-            };
+            CheckDepth(item, 0);
+            return new(item);
         }
 
-        /// <summary>
-        /// Item to value: a single element as itself, several as an array, a list as object[], an empty list as null
-        /// </summary>
-        public static object ToValue(this Item item) => item.ToValue(0);
-
-        private static object ToValue(this Item item, int depth)
+        private static void CheckDepth(Item item, int depth)
         {
-            // Comes from the network, a stack overflow can not be caught
             if (depth > MaxDepth) throw new FormatException("Too many nested lists");
-
-            return item.Format switch
-            {
-                SecsFormat.List => item.Count == 0 ? null : item.Items.Select(x => x.ToValue(depth + 1)).ToArray(),
-                SecsFormat.ASCII or SecsFormat.JIS8 => item.GetString(),
-                SecsFormat.Boolean => Elements<bool>(item),
-                SecsFormat.Binary or SecsFormat.U1 => Elements<byte>(item),
-                SecsFormat.U2 => Elements<ushort>(item),
-                SecsFormat.U4 => Elements<uint>(item),
-                SecsFormat.U8 => Elements<ulong>(item),
-                SecsFormat.I1 => Elements<sbyte>(item),
-                SecsFormat.I2 => Elements<short>(item),
-                SecsFormat.I4 => Elements<int>(item),
-                SecsFormat.I8 => Elements<long>(item),
-                SecsFormat.F4 => Elements<float>(item),
-                SecsFormat.F8 => Elements<double>(item),
-                _ => throw new NotSupportedException($"{item.Format} is not supported")
-            };
-        }
-
-        private static object Elements<T>(Item item) where T : unmanaged, IEquatable<T>
-        {
-            var values = item.GetMemory<T>().ToArray();
-            return values.Length == 1 ? values[0] : values;
-        }
-
-        /// <summary>
-        /// Convert a received value to the type of the current one
-        /// </summary>
-        /// <returns>False if it does not fit without changing the value</returns>
-        public static bool TryConvert(object value, object current, out object result)
-        {
-            result = value;
-            if (value == null) return false;
-            if (current == null || current.GetType() == value.GetType()) return true;
-            if (current is not IConvertible || value is not IConvertible) return false;
-
-            try
-            {
-                result = Convert.ChangeType(value, current.GetType(), CultureInfo.InvariantCulture);
-                // Too large for a float, it would become infinity
-                if (result is float x && float.IsInfinity(x) && !double.IsInfinity(Convert.ToDouble(value, CultureInfo.InvariantCulture))) return false;
-                // 1.5 to int would be rounded
-                return value is string || current is string or bool or float or double
-                    || Convert.ToDecimal(result) == Convert.ToDecimal(value);
-            }
-            catch (Exception ex) when (ex is FormatException or OverflowException or InvalidCastException)
-            {
-                return false;
-            }
-        }
-
-        /// <summary>
-        /// Anything that is not a number is out of range once there is a limit, arrays are checked element by element
-        /// </summary>
-        public static bool IsInRange(object value, object min, object max)
-        {
-            if (min == null && max == null) return true;
-            if (value is Array array) return array.Cast<object>().All(x => x is not Array && IsInRange(x, min, max));
-            if (value is null or bool) return false;
-
-            return double.TryParse(Convert.ToString(value, CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
-                && !double.IsNaN(number)
-                && (min == null || number >= Convert.ToDouble(min, CultureInfo.InvariantCulture))
-                && (max == null || number <= Convert.ToDouble(max, CultureInfo.InvariantCulture));
+            if (item.Format == SecsFormat.List) foreach (var x in item.Items) CheckDepth(x, depth + 1);
         }
 
         /// <summary>
@@ -188,7 +89,7 @@ namespace SecsGem.NetCore.Helper
             _ => "yyyy-MM-ddTHH:mm:ss.fffzzz"
         }, CultureInfo.InvariantCulture);
 
-        private static IEnumerable<object> Numbers(this Item item)
+        internal static IEnumerable<object> Numbers(this Item item)
         {
             return item.Format switch
             {

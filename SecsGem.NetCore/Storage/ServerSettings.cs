@@ -6,17 +6,17 @@ using System.Text.Json.Serialization;
 
 namespace SecsGem.NetCore.Storage
 {
-    internal sealed record StoredReport(StoredValue Id, List<StoredValue> Variables);
+    internal sealed record StoredReport(SecsValue Id, List<SecsValue> Variables);
 
-    internal sealed record StoredLink(StoredValue Id, List<StoredValue> Reports);
+    internal sealed record StoredLink(SecsValue Id, List<SecsValue> Reports);
 
-    internal sealed record StoredSwitch(StoredValue Id, bool Enabled);
+    internal sealed record StoredSwitch(SecsValue Id, bool Enabled);
 
-    internal sealed record StoredConstant(StoredValue Id, StoredValue Value);
+    internal sealed record StoredConstant(SecsValue Id, SecsValue Value);
 
     /// <summary>
     /// Keeps what the host configured across restarts: reports, links, enabled events and alarms, constants and spooling. Traces are not kept, the host sets them up again.
-    /// Each part is JSON, values and ids with the format they are sent in, see StoredValue.
+    /// Each part is JSON, values and ids with the format they are sent in, see SecsValueJson in SecsValue.cs.
     /// </summary>
     internal sealed class ServerSettings
     {
@@ -47,11 +47,11 @@ namespace SecsGem.NetCore.Storage
             var f = kernel.Feature;
             _parts = new()
             {
-                ["reports"] = () => f.CollectionReports.Select(x => new StoredReport(StoredValue.From(x.Id), x.Variables.Select(y => StoredValue.From(y.Id)).ToList())).ToList(),
-                ["links"] = () => f.CollectionEvents.Select(x => new StoredLink(StoredValue.From(x.Id), x.CollectionReports.Select(y => StoredValue.From(y)).ToList())).ToList(),
-                ["events"] = () => f.CollectionEvents.Select(x => new StoredSwitch(StoredValue.From(x.Id), x.Enabled)).ToList(),
-                ["alarms"] = () => f.Alarms.Select(x => new StoredSwitch(StoredValue.From(x.Id), x.Enabled)).ToList(),
-                ["constants"] = () => f.EquipmentConstants.Select(x => new StoredConstant(StoredValue.From(x.Id), StoredValue.From(x.Value))).ToList(),
+                ["reports"] = () => f.CollectionReports.Select(x => new StoredReport(x.Id, x.Variables.Select(y => (SecsValue)y.Id).ToList())).ToList(),
+                ["links"] = () => f.CollectionEvents.Select(x => new StoredLink(x.Id, x.CollectionReports.Select(y => (SecsValue)y).ToList())).ToList(),
+                ["events"] = () => f.CollectionEvents.Select(x => new StoredSwitch(x.Id, x.Enabled)).ToList(),
+                ["alarms"] = () => f.Alarms.Select(x => new StoredSwitch(x.Id, x.Enabled)).ToList(),
+                ["constants"] = () => f.EquipmentConstants.Select(x => new StoredConstant(x.Id, x.Value)).ToList(),
                 // List and not byte[], that would be base64
                 ["spool"] = () => kernel.Spool.Selection.ToDictionary(x => x.Key, x => x.Value.ToList()),
             };
@@ -129,16 +129,9 @@ namespace SecsGem.NetCore.Storage
                 foreach (var x in items)
                 {
                     var ec = f.EquipmentConstants.FirstOrDefault(y => y.Id == x.Id.ToId());
-                    var value = x.Value.ToValue();
-                    if (ec == null || value == null) continue;
+                    var value = x.Value;
+                    if (ec == null || value.IsEmpty) continue;
 
-                    // One element is read as itself, see StoredValue.ToValue
-                    if (ec.Value is Array array && value.GetType() == array.GetType().GetElementType())
-                    {
-                        var wrapped = Array.CreateInstance(value.GetType(), 1);
-                        wrapped.SetValue(value, 0);
-                        value = wrapped;
-                    }
                     // The type or the limits may be different in a new version of the equipment
                     if (!ec.IsValid(value, out value)) continue;
                     constants.Add(((EquipmentConstant)ec).CopyWith(value));

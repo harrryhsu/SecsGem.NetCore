@@ -28,7 +28,7 @@ namespace SecsGem.NetCore.Handler.Server
             ));
 
             var kernel = context.Kernel;
-            var pairs = param.Items.Select(x => (Name: x[0].ToText(), Value: x[1].ToValue())).ToList();
+            var pairs = param.Items.Select(x => (Name: x[0].ToText(), Value: x[1].ToSecsValue())).ToList();
             var command = kernel.Feature.Commands.FirstOrDefault(x => x.Name == name);
             if (command == null)
             {

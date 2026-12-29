@@ -19,28 +19,28 @@ namespace SecsGem.NetCore.Function
 
         /// <param name="values">Values that belong to the event being sent, by variable id</param>
         /// <returns>The values in the same order, empty if the equipment failed to read them</returns>
-        public async Task<Item[]> Read(IReadOnlyList<IVariable> variables, IReadOnlyDictionary<SecsId, object> values = null)
+        public async Task<Item[]> Read(IReadOnlyList<IVariable> variables, IReadOnlyDictionary<SecsId, SecsValue> values = null)
         {
-            values ??= new Dictionary<SecsId, object>();
+            values ??= new Dictionary<SecsId, SecsValue>();
             // Copies, so messages that are read at the same time do not mix. One call for all of them.
             var own = variables.Where(x => IsOwn(x) && !values.ContainsKey(x.Id)).DistinctBy(x => x.Id).ToDictionary(x => x.Id, x => ((Variable)x).Copy());
             var ok = own.Count == 0 || await _kernel.NotifyAsync(x => x.ReadVariables(own.Values.ToList()));
 
-            object GetValue(IVariable x)
+            SecsValue GetValue(IVariable x)
             {
                 if (values.TryGetValue(x.Id, out var value)) return value;
                 // Only has a value with its event
-                if (x is IDataVariable) return null;
-                if (IsOwn(x)) return ok ? own[x.Id].Value : null;
+                if (x is IDataVariable) return default;
+                if (IsOwn(x)) return ok ? own[x.Id].Value : default;
                 return x.Standard is GemVariable standard ? GetStandard(standard) : x.Value;
             }
 
-            return variables.Select(x => GetValue(x).ToItem()).ToArray();
+            return variables.Select(x => GetValue(x).Item).ToArray();
         }
 
         private static bool IsOwn(IVariable x) => x.Standard == null && x is IStatusVariable;
 
-        private object GetStandard(GemVariable variable)
+        private SecsValue GetStandard(GemVariable variable)
         {
             static Item Ids(IEnumerable<SecsId> ids) => Item.L(ids.Select(x => x.ToItem()).ToArray());
 
@@ -62,7 +62,7 @@ namespace SecsGem.NetCore.Function
                 GemVariable.SpoolCountTotal => spool.Total,
                 GemVariable.SpoolStartTime => spool.StartTime,
                 GemVariable.SpoolFullTime => spool.FullTime,
-                _ => null
+                _ => default
             };
         }
     }

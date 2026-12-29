@@ -33,58 +33,12 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(DateTime.Parse(time), Is.EqualTo(DateTime.Now).Within(5).Seconds);
         }
 
-        private static readonly object[] Values =
-        {
-            new object[] { "x", SecsFormat.ASCII },
-            new object[] { true, SecsFormat.Boolean },
-            new object[] { (byte)1, SecsFormat.U1 },
-            new object[] { (ushort)1, SecsFormat.U2 },
-            new object[] { 1u, SecsFormat.U4 },
-            new object[] { 1ul, SecsFormat.U8 },
-            new object[] { (sbyte)-1, SecsFormat.I1 },
-            new object[] { (short)-1, SecsFormat.I2 },
-            new object[] { -1, SecsFormat.I4 },
-            new object[] { -1L, SecsFormat.I8 },
-            new object[] { 1.5f, SecsFormat.F4 },
-            new object[] { 1.5, SecsFormat.F8 },
-            new object[] { new bool[] { true, false }, SecsFormat.Boolean },
-            new object[] { new byte[] { 1, 2 }, SecsFormat.Binary },
-            new object[] { new ushort[] { 1, 2 }, SecsFormat.U2 },
-            new object[] { new uint[] { 1, 2 }, SecsFormat.U4 },
-            new object[] { new ulong[] { 1, 2 }, SecsFormat.U8 },
-            new object[] { new sbyte[] { 1, 2 }, SecsFormat.I1 },
-            new object[] { new short[] { 1, 2 }, SecsFormat.I2 },
-            new object[] { new int[] { 1, 2 }, SecsFormat.I4 },
-            new object[] { new long[] { 1, 2 }, SecsFormat.I8 },
-            new object[] { new float[] { 1, 2 }, SecsFormat.F4 },
-            new object[] { new double[] { 1, 2 }, SecsFormat.F8 },
-            new object[] { new object[] { "x", 1, new object[] { 2u, "y" } }, SecsFormat.List },
-            new object[] { null, SecsFormat.List },
-        };
-
-        [TestCaseSource(nameof(Values))]
-        public void Value_Round_Trip(object value, SecsFormat format)
-        {
-            var item = value.ToItem();
-            Assert.That(item.Format, Is.EqualTo(format));
-            Assert.That(item.ToValue(), Is.EqualTo(value));
-            Assert.That(item.ToValue()?.GetType(), Is.EqualTo(value?.GetType()));
-        }
-
-        [Test]
-        public void Other_Values()
-        {
-            Assert.That(U4(5).ToItem().Format, Is.EqualTo(SecsFormat.U4));
-            Assert.That(1.5m.ToItem().GetString(), Is.EqualTo("1.5"));
-            Assert.That(new List<int> { 1, 2 }.ToItem().Count, Is.EqualTo(2));
-        }
-
         [Test]
         public void Nested_Lists_Are_Limited()
         {
             var item = L();
             for (var i = 0; i < 40; i++) item = L(item);
-            Assert.Throws<FormatException>(() => item.ToValue());
+            Assert.Throws<FormatException>(() => item.ToSecsValue());
         }
     }
 }

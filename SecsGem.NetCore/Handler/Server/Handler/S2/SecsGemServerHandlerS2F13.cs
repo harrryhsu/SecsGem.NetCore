@@ -25,7 +25,7 @@ namespace SecsGem.NetCore.Handler.Server
             }
 
             await Context.ReplyAsync(L(
-                items.Select(x => x == null ? L() : (x.Value ?? "").ToItem()).ToArray()
+                items.Select(x => x == null ? L() : x.Value.IsEmpty ? A("") : x.Value.Item).ToArray()
             ));
         }
     }

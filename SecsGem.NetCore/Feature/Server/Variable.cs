@@ -14,11 +14,10 @@ namespace SecsGem.NetCore.Feature.Server
         public string Unit { get; set; }
 
         /// <summary>
-        /// Sent in the format of its type: string as A, bool as BOOLEAN, int as I4, uint as U4, double as F8, byte[] as B,
-        /// object[] as a list and so on, a Secs4Net.Item is sent as it is, null is an empty list.
-        /// S2F15 converts to the type of the current value of an equipment constant.
+        /// Set it from a C# value, see SecsValue for the formats. The default is an empty list, unknown.
+        /// S2F15 converts to the format of the current value of an equipment constant.
         /// </summary>
-        public object Value { get; set; }
+        public SecsValue Value { get; set; }
 
         /// <summary>
         /// Set to use an own id for a standard variable of GEM, the library adds the missing ones

@@ -25,7 +25,7 @@ namespace SecsGem.NetCore.Test.E2E
             Assert.That(names.Select(x => $"{x.Id} {x.Name}"), Is.EqualTo(new[] { "1 State", "300 Temperature" }));
 
             var values = await _client.Function.S1F3SelectedEquipmentStatusRequest(new SecsId[] { 1, 300 });
-            Assert.That(values, Is.EqualTo(new Dictionary<SecsId, object> { [1] = "IDLE", [300] = 250u }));
+            Assert.That(values, Is.EqualTo(new Dictionary<SecsId, SecsValue> { [1] = "IDLE", [300] = 250u }));
         }
 
         [Test]
@@ -33,7 +33,7 @@ namespace SecsGem.NetCore.Test.E2E
         {
             var info = (await _client.Function.S2F29EquipmentConstantNamelistRequest(new SecsId[] { 20 })).Single();
             Assert.That($"{info.Id} {info.Name} {info.Min} {info.Max} {info.Default} {info.Unit}", Is.EqualTo("20 Speed 0 500 50 rpm"));
-            Assert.That(await _client.Function.S2F13EquipmentConstantRequest(new SecsId[] { 20 }), Is.EqualTo(new Dictionary<SecsId, object> { [20] = 50u }));
+            Assert.That(await _client.Function.S2F13EquipmentConstantRequest(new SecsId[] { 20 }), Is.EqualTo(new Dictionary<SecsId, SecsValue> { [20] = 50u }));
         }
 
         [Test]
@@ -48,10 +48,10 @@ namespace SecsGem.NetCore.Test.E2E
         [Test]
         public async Task Set_Equipment_Constant()
         {
-            Task<SECS_RESPONSE.EAC> Set(object value) => _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = 20, Value = value } });
+            Task<SECS_RESPONSE.EAC> Set(SecsValue value) => _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = 20, Value = value } });
             Assert.That(await Set(60u), Is.EqualTo(SECS_RESPONSE.EAC.Ok));
             Assert.That(await Set(501u), Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
-            Assert.That((await _client.Function.S2F13EquipmentConstantRequest(new SecsId[] { 20 }))[20], Is.EqualTo(60));
+            Assert.That((await _client.Function.S2F13EquipmentConstantRequest(new SecsId[] { 20 }))[20].ToInt32(), Is.EqualTo(60));
         }
 
         [Test]

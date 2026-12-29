@@ -62,7 +62,7 @@ namespace SecsGem.NetCore.Feature.Server
 
         string Unit { get; }
 
-        object Value { get; }
+        SecsValue Value { get; }
 
         GemVariable? Standard { get; }
     }
@@ -75,18 +75,18 @@ namespace SecsGem.NetCore.Feature.Server
 
     public interface IEquipmentConstant : IVariable
     {
-        object Min { get; }
+        SecsValue Min { get; }
 
-        object Max { get; }
+        SecsValue Max { get; }
 
-        object Default { get; }
+        SecsValue Default { get; }
 
         /// <summary>
         /// Check a new value the way S2F15 does, for example input of the operator before SetEquipmentConstant
         /// </summary>
-        /// <param name="converted">The value converted to the type of the constant</param>
-        /// <returns>False if the value does not fit the type or the limits</returns>
-        bool IsValid(object value, out object converted);
+        /// <param name="converted">The value converted to the format of the constant</param>
+        /// <returns>False if the value does not fit the format or the limits. One element and several can not be swapped.</returns>
+        bool IsValid(SecsValue value, out SecsValue converted);
     }
 
     public interface IProcessProgram

@@ -110,7 +110,7 @@ namespace SecsGem.NetCore
             Feature.Edit(f =>
             {
                 // Before the stored values, so the equipment sees the defaults of the others while it applies them
-                foreach (var x in f.EquipmentConstants) x.Value ??= x.Default;
+                foreach (var x in f.EquipmentConstants.Where(x => x.Value.IsEmpty)) x.Value = x.Default;
                 // The stored reports and links may point to these
                 if (_option.StandardIdStart is uint start) f.AddStandard(start);
             });

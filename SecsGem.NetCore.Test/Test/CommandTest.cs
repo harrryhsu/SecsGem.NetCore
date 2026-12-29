@@ -20,7 +20,7 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Command_Send()
         {
-            var ack = await _client.Function.S2F41HostCommandSend("TEST1", new Dictionary<string, object> { });
+            var ack = await _client.Function.S2F41HostCommandSend("TEST1", new Dictionary<string, SecsValue> { });
             Assert.That(ack.Code, Is.EqualTo(SECS_RESPONSE.HCACK.InvalidCommand));
 
             var testVal = "1";
@@ -28,12 +28,12 @@ namespace SecsGem.NetCore.Test.Test
             {
                 OnCommand = x =>
                 {
-                    if (x.Command.Name == "TEST") testVal = x.Params["Key"] as string;
+                    if (x.Command.Name == "TEST") testVal = x.Params["Key"].ToText();
                     return SECS_RESPONSE.HCACK.Ok;
                 }
             };
 
-            ack = await _client.Function.S2F41HostCommandSend("TEST", new Dictionary<string, object> { { "Key", "2" } });
+            ack = await _client.Function.S2F41HostCommandSend("TEST", new Dictionary<string, SecsValue> { { "Key", "2" } });
             Assert.That(ack.Code, Is.EqualTo(SECS_RESPONSE.HCACK.Ok));
             Assert.That(testVal, Is.EqualTo("2"));
         }

@@ -60,7 +60,7 @@ public class MyEquipment : ISecsGemEquipment
     public async Task<CommandResult> ExecuteCommand(CommandRequest request)
     {
         if (request.Command.Name != "START") return SECS_RESPONSE.HCACK.InvalidCommand;
-        if (request.Params.GetValueOrDefault("LOT") is not string lot)
+        if (request.Params.GetValueOrDefault("LOT").ToText() is not { Length: > 0 } lot)
             return new CommandResult(SECS_RESPONSE.HCACK.ParameterError, ("LOT", SECS_RESPONSE.CPACK.InvalidValue));
 
         // Start lot here. AsyncCompletion: started, an event tells when it is done
@@ -113,7 +113,7 @@ The library checks what it knows: the message is readable, the id or command exi
 
 ```csharp
 // An event, with the data variable values that belong to it. They are not kept, so they only go out with this event
-bool delivered = await gem.Function.S6F11EventReportSend(1, new Dictionary<SecsId, object> { [2] = "LOT-1" });
+bool delivered = await gem.Function.S6F11EventReportSend(1, new Dictionary<SecsId, SecsValue> { [2] = "LOT-1" });
 
 // An alarm, set and cleared
 await gem.Function.S5F1AlarmReportSend(1, true);
@@ -156,7 +156,11 @@ Read `Feature` from any thread without a lock. What you read does not change lat
 
 Ids are numbers or text. Use numbers, not every host takes text. Status variables, data variables and constants share one id space.
 
-A value is sent as the type it has in C#: `250` is I4, `250u` is U4, `25.5` is F8, `"abc"` is text. A constant from the host is converted to the type of the current value.
+Values are `SecsValue`. Set one from a C# value and it is sent in that format: `250` is I4, `250u` is U4, `25.5` is F8, `"abc"` is text, `new[] { 1, 2 }` is an I4 array, `byte[]` is Binary. Use `SecsValue.List`, `SecsValue.U1` and `SecsValue.J` for the rest. `default` is an empty list, which GEM reads as unknown.
+
+Read one with `ToInt32()`, `ToDouble()`, `ToArray<int>()` and so on. They take any format the value fits in exactly, so a U1 `5` reads as `5` with `ToInt32()`, and throw `InvalidCastException` if it does not fit, like `1.5` with `ToInt32()`. `ToText()` never throws: it gives the text, numbers with spaces between them, or `null` for a list.
+
+A constant from the host is converted to the format of the current value. A single value takes one element, an array takes any number.
 
 ### Who is in control
 
@@ -187,7 +191,7 @@ Everything the host set up is kept in `Storage`: reports, links, enabled events 
 - `MemoryStorage` is the default, it is all gone when the process stops.
 - Or implement `ISecsGemStorage` to keep it somewhere else. Calls come from several threads at once. If one throws while a message is handled, the host gets S9F7 and the error is reported.
 
-Each part of the settings is JSON that you can read, with values and ids in the SECS format they are sent in: `[{"id":{"format":"U4","value":2},"value":{"format":"F8","value":1.5}}]`. Spooled messages are kept as the SECS-II bytes they are sent as.
+Each part of the settings is JSON that you can read, with values and ids in the SECS format they are sent in. `SecsValue` is written like this by `System.Text.Json` too: `[{"id":{"format":"U4","value":2},"value":{"format":"F8","value":1.5}}]`. Spooled messages are kept as the SECS-II bytes they are sent as.
 
 The server disposes the storage when it stops, so give each server its own.
 

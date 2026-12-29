@@ -9,7 +9,7 @@ namespace SecsGem.NetCore.Test.Test
     /// <summary>
     /// Host settings are stored as JSON, every format has to come back exactly as it was
     /// </summary>
-    public class StoredValueTest
+    public class SecsValueJsonTest
     {
         private static readonly JsonSerializerOptions Json = ServerSettings.Json;
 
@@ -62,7 +62,7 @@ namespace SecsGem.NetCore.Test.Test
         [TestCaseSource(nameof(Items))]
         public void Item_Comes_Back_The_Same(Item item)
         {
-            var back = RoundTrip(StoredValue.From(item)).ToItem();
+            var back = RoundTrip((SecsValue)item).Item;
             // The encoded bytes compare format, count and every bit of the values, NaN included
             Assert.That(back.Encode(), Is.EqualTo(item.Encode()), ToJson(item));
         }
@@ -81,29 +81,17 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(ToJson(L(Item.Boolean(true), L())), Is.EqualTo("""{"format":"List","value":[{"format":"Boolean","value":true},{"format":"List","value":[]}]}"""));
         }
 
-        private static readonly object[] Values =
-        {
-            "text", true, (byte)1, (ushort)2, 3u, 4ul, (sbyte)-1, (short)-2, -3, -4L, 1.5f, 2.5,
-            new[] { true, false }, new byte[] { 1, 2 }, new ushort[] { 1, 2 }, new uint[] { 1, 2 }, new ulong[] { 1, 2 },
-            new sbyte[] { -1, 2 }, new short[] { -1, 2 }, new[] { -1, 2 }, new[] { -1L, 2 }, new[] { 1.5f, 2 }, new[] { 1.5, 2 },
-            new object[] { 1u, "x", new object[] { true } },
-        };
-
-        [TestCaseSource(nameof(Values))]
-        public void Constant_Value_Comes_Back_With_Its_Type(object value)
-        {
-            var back = RoundTrip(StoredValue.From(value)).ToValue();
-            Assert.That(back, Is.EqualTo(value));
-            Assert.That(back.GetType(), Is.EqualTo(value.GetType()));
-        }
-
         [Test]
-        public void Constant_Value_Is_Read_Like_A_Value_From_The_Host()
+        public void Array_Of_One_Stays_An_Array()
         {
-            // One element is read as itself and null as an empty list, ServerSettings puts it back into the type of the constant
-            Assert.That(RoundTrip(StoredValue.From(new uint[] { 7 })).ToValue(), Is.EqualTo(7u));
-            Assert.That(RoundTrip(StoredValue.From(null)).ToValue(), Is.Null);
-            Assert.That(RoundTrip(StoredValue.From(new object[0])).ToValue(), Is.Null);
+            // SECS-II sends both the same way, an equipment constant needs to know
+            var single = RoundTrip((SecsValue)7u);
+            var array = RoundTrip((SecsValue)new uint[] { 7 });
+            Assert.That(single.IsArray, Is.False);
+            Assert.That(array.IsArray, Is.True);
+            Assert.That(array, Is.EqualTo(single));
+            Assert.That(ToJson(new uint[] { 7 }), Is.EqualTo("""{"format":"U4","value":[7]}"""));
+            Assert.That(RoundTrip(default(SecsValue)).IsEmpty, Is.True);
         }
 
         [Test]
@@ -111,11 +99,11 @@ namespace SecsGem.NetCore.Test.Test
         {
             var item = U4(1);
             for (var i = 0; i < ItemHelper.MaxDepth; i++) item = L(item);
-            var value = item.ToValue();
-            Assert.That(() => L(item).ToValue(), Throws.InstanceOf<FormatException>(), "one more is refused");
+            var value = item.ToSecsValue();
+            Assert.That(() => L(item).ToSecsValue(), Throws.InstanceOf<FormatException>(), "one more is refused");
 
-            var back = RoundTrip(new List<StoredConstant> { new(StoredValue.From(1u), StoredValue.From(value)) });
-            Assert.That(back.Single().Value.ToValue(), Is.EqualTo(value));
+            var back = RoundTrip(new List<StoredConstant> { new(1u, value) });
+            Assert.That(back.Single().Value, Is.EqualTo(value));
         }
 
         private static readonly Item[] Ids =
@@ -126,7 +114,7 @@ namespace SecsGem.NetCore.Test.Test
         [TestCaseSource(nameof(Ids))]
         public void Id_Keeps_Its_Format(Item item)
         {
-            var back = RoundTrip(StoredValue.From(item.ToId())).ToId();
+            var back = RoundTrip((SecsValue)item.ToId()).ToId();
             Assert.That(back.ToItem().Encode(), Is.EqualTo(item.Encode()));
         }
 
@@ -146,8 +134,8 @@ namespace SecsGem.NetCore.Test.Test
 
         private static T RoundTrip<T>(T value) => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value, Json), Json);
 
-        private static string ToJson(Item item) => JsonSerializer.Serialize(StoredValue.From(item), Json);
+        private static string ToJson(SecsValue value) => JsonSerializer.Serialize(value, Json);
 
-        private static Item FromJson(string json) => JsonSerializer.Deserialize<StoredValue>(json, Json).ToItem();
+        private static Item FromJson(string json) => JsonSerializer.Deserialize<SecsValue>(json, Json).Item;
     }
 }

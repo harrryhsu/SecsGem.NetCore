@@ -63,7 +63,7 @@ namespace SecsGem.NetCore.Test.Test
 
             ack = await _client.Function.S2F15NewEquipmentConstantSend(new List<EquipmentConstant> { new() { Id = EC.Id, Value = 50 } });
             Assert.That(ack, Is.EqualTo(SECS_RESPONSE.EAC.Ok));
-            Assert.That(_server.Feature.EquipmentConstants.First().Value, Is.EqualTo(50));
+            Assert.That(_server.Feature.EquipmentConstants.First().Value.ToInt32(), Is.EqualTo(50));
         }
 
         [TestCase(false, SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange)]
@@ -76,7 +76,7 @@ namespace SecsGem.NetCore.Test.Test
             {
                 OnConstants = constants =>
                 {
-                    Assert.That(constants.Select(x => x.Value), Is.EqualTo(new object[] { 50, 71 }));
+                    Assert.That(constants.Select(x => x.Value.ToInt32()), Is.EqualTo(new[] { 50, 71 }));
                     return crash ? throw new Exception("PLC not reachable") : expected;
                 }
             };
@@ -92,14 +92,14 @@ namespace SecsGem.NetCore.Test.Test
             _server.Feature.Edit(f => f.EquipmentConstants.Add(new EquipmentConstant { Id = 7, Value = 70 }));
 
             var values = await _client.Function.S2F13EquipmentConstantRequest();
-            Assert.That(values, Is.EqualTo(new Dictionary<SecsId, object> { [EC.Id] = EC.Value, [7] = 70 }));
+            Assert.That(values, Is.EqualTo(new Dictionary<SecsId, SecsValue> { [EC.Id] = EC.Value, [7] = 70 }));
         }
 
         [Test]
         public async Task Get_Unknown_Equipment_Constant()
         {
             var values = await _client.Function.S2F13EquipmentConstantRequest(new SecsId[] { 99, EC.Id });
-            Assert.That(values, Is.EqualTo(new Dictionary<SecsId, object> { [EC.Id] = EC.Value }));
+            Assert.That(values, Is.EqualTo(new Dictionary<SecsId, SecsValue> { [EC.Id] = EC.Value }));
         }
 
         [Test]
@@ -123,13 +123,13 @@ namespace SecsGem.NetCore.Test.Test
             var recipe = new EquipmentConstant { Id = 3, Name = "Recipe", Value = "A" };
             _server.Feature.Edit(f => f.EquipmentConstants.AddRange(new[] { ratio, recipe }));
 
-            Task<SECS_RESPONSE.EAC> Set(SecsId id, object value) => _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = id, Value = value } });
+            Task<SECS_RESPONSE.EAC> Set(SecsId id, SecsValue value) => _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = id, Value = value } });
 
             // The host may send another format, the constant keeps its own
             Assert.That(await Set(2, "1.25"), Is.EqualTo(SECS_RESPONSE.EAC.Ok));
-            Assert.That(_server.Feature.EquipmentConstants[1].Value, Is.EqualTo(1.25).And.TypeOf<double>());
+            Assert.That(_server.Feature.EquipmentConstants[1].Value, Is.EqualTo((SecsValue)1.25));
             Assert.That(await Set(1, 60L), Is.EqualTo(SECS_RESPONSE.EAC.Ok));
-            Assert.That(EC.Value, Is.EqualTo(60).And.TypeOf<int>());
+            Assert.That(EC.Value, Is.EqualTo((SecsValue)60));
             Assert.That(await Set(3, "B"), Is.EqualTo(SECS_RESPONSE.EAC.Ok));
 
             Assert.That(await Set(2, 1.6), Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
@@ -137,9 +137,9 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(await Set(1, 60.5), Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
             Assert.That(await Set(1, "many"), Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
             Assert.That(await Set(1, new[] { 1, 2 }), Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
-            Assert.That(await Set(1, null), Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
+            Assert.That(await Set(1, default), Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
 
-            Assert.That(await _client.Function.S2F13EquipmentConstantRequest(), Is.EqualTo(new Dictionary<SecsId, object> { [1] = 60, [2] = 1.25, [3] = "B" }));
+            Assert.That(await _client.Function.S2F13EquipmentConstantRequest(), Is.EqualTo(new Dictionary<SecsId, SecsValue> { [1] = 60, [2] = 1.25, [3] = "B" }));
         }
 
         [Test]
@@ -150,10 +150,10 @@ namespace SecsGem.NetCore.Test.Test
             var text = new EquipmentConstant { Id = 4, Value = "5", Min = 0, Max = 10 };
             _server.Feature.Edit(f => f.EquipmentConstants.AddRange(new[] { untyped, array, text }));
 
-            var rejected = new (SecsId Id, object Value)[]
+            var rejected = new (SecsId Id, SecsValue Value)[]
             {
-                (2, "many"), (2, 11), (2, null), (2, new[] { 1, 2 }), (2, new object[] { 99 }),
-                (3, new[] { 1, 99 }), (3, 5),
+                (2, "many"), (2, 11), (2, default), (2, new[] { 1, 2 }), (2, SecsValue.List(99)),
+                (3, new[] { 1, 99 }), (3, 99),
                 (4, "11"), (4, "many"), (4, "NaN"),
             };
             foreach (var (id, value) in rejected)
@@ -162,7 +162,8 @@ namespace SecsGem.NetCore.Test.Test
                 Assert.That(ack, Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange), $"{id} {value}");
             }
 
-            foreach (var (id, value) in new (SecsId, object)[] { (2, 10), (3, new[] { 3, 4 }), (4, "10") })
+            // An array takes one element too, SECS-II sends it like a single value
+            foreach (var (id, value) in new (SecsId, SecsValue)[] { (2, 10), (3, new[] { 3, 4 }), (3, 5), (4, "10") })
             {
                 var ack = await _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = id, Value = value } });
                 Assert.That(ack, Is.EqualTo(SECS_RESPONSE.EAC.Ok), $"{id} {value}");

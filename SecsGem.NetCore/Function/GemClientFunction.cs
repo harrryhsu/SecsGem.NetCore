@@ -113,7 +113,7 @@ namespace SecsGem.NetCore.Function
             return svs;
         });
 
-        public Task<Dictionary<SecsId, object>> S1F3SelectedEquipmentStatusRequest(IEnumerable<SecsId> ids, CancellationToken ct = default) => Guard<Dictionary<SecsId, object>>(async () =>
+        public Task<Dictionary<SecsId, SecsValue>> S1F3SelectedEquipmentStatusRequest(IEnumerable<SecsId> ids, CancellationToken ct = default) => Guard<Dictionary<SecsId, SecsValue>>(async () =>
         {
             // The reply has no id, so ask for the names first when everything is requested
             var requested = ids.ToList();
@@ -121,10 +121,10 @@ namespace SecsGem.NetCore.Function
 
             var msg = await _kernel.SendAsync(1, 3, L(requested.Select(x => x.ToItem()).ToArray()), ct);
 
-            Dictionary<SecsId, object> values = new();
+            Dictionary<SecsId, SecsValue> values = new();
             for (var i = 0; i < msg.SecsItem.Count; i++)
             {
-                values[requested[i]] = msg.SecsItem[i].ToValue();
+                values[requested[i]] = msg.SecsItem[i].ToSecsValue();
             }
 
             return values;
@@ -157,7 +157,7 @@ namespace SecsGem.NetCore.Function
             var msg = await _kernel.SendAsync(2, 15, L(
                 ecs.Select(ec => L(
                     ec.Id.ToItem(),
-                    ec.Value.ToItem()
+                    ec.Value.Item
                 )).ToArray()
             ), ct);
 
@@ -177,9 +177,9 @@ namespace SecsGem.NetCore.Function
                 {
                     Id = msg.SecsItem[i][0].ToId(),
                     Name = msg.SecsItem[i][1].ToText(),
-                    Min = msg.SecsItem[i][2].ToValue(),
-                    Max = msg.SecsItem[i][3].ToValue(),
-                    Default = msg.SecsItem[i][4].ToValue(),
+                    Min = msg.SecsItem[i][2].ToSecsValue(),
+                    Max = msg.SecsItem[i][3].ToSecsValue(),
+                    Default = msg.SecsItem[i][4].ToSecsValue(),
                     Unit = msg.SecsItem[i][5].ToText(),
                 });
             }
@@ -187,7 +187,7 @@ namespace SecsGem.NetCore.Function
             return svs;
         });
 
-        public Task<Dictionary<SecsId, object>> S2F13EquipmentConstantRequest(IEnumerable<SecsId> ids = null, CancellationToken ct = default) => Guard<Dictionary<SecsId, object>>(async () =>
+        public Task<Dictionary<SecsId, SecsValue>> S2F13EquipmentConstantRequest(IEnumerable<SecsId> ids = null, CancellationToken ct = default) => Guard<Dictionary<SecsId, SecsValue>>(async () =>
         {
             // The reply has no id, so ask for the names first when everything is requested
             var requested = ids?.ToList() ?? new();
@@ -195,12 +195,12 @@ namespace SecsGem.NetCore.Function
 
             var msg = await _kernel.SendAsync(2, 13, L(requested.Select(x => x.ToItem()).ToArray()), ct);
 
-            Dictionary<SecsId, object> values = new();
+            Dictionary<SecsId, SecsValue> values = new();
             for (var i = 0; i < msg.SecsItem.Count; i++)
             {
                 // Unknown ids are returned as an empty list
                 if (msg.SecsItem[i].Format == SecsFormat.List) continue;
-                values[requested[i]] = msg.SecsItem[i].ToValue();
+                values[requested[i]] = msg.SecsItem[i].ToSecsValue();
             }
 
             return values;
@@ -364,13 +364,13 @@ namespace SecsGem.NetCore.Function
         });
 
         // CPVAL is the one value that can not be a float
-        private static Item ToParameter(object value)
+        private static Item ToParameter(SecsValue value)
         {
-            return value is float or double ? A(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)) : value.ToItem();
+            return value.Format is SecsFormat.F4 or SecsFormat.F8 ? A(value.ToText()) : value.Item;
         }
 
         /// <returns>Code, and the parameters that are wrong if the equipment names them</returns>
-        public Task<CommandResult> S2F41HostCommandSend(string name, Dictionary<string, object> param, CancellationToken ct = default) => Guard<CommandResult>(async () =>
+        public Task<CommandResult> S2F41HostCommandSend(string name, Dictionary<string, SecsValue> param, CancellationToken ct = default) => Guard<CommandResult>(async () =>
         {
             var msg = await _kernel.SendAsync(2, 41, L(
                 A(name),

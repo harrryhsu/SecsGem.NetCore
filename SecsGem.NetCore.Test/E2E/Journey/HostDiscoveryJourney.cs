@@ -24,7 +24,7 @@ namespace SecsGem.NetCore.Test.E2E
             var speed = constants.Single(x => x.Name == "Speed");
             Assert.That($"{speed.Min} {speed.Max} {speed.Default}", Is.EqualTo("0 500 50"));
             var values = await _client.Function.S1F3SelectedEquipmentStatusRequest(new[] { temperature.Id });
-            Assert.That(values[temperature.Id], Is.EqualTo(250u));
+            Assert.That(values[temperature.Id].ToUInt32(), Is.EqualTo(250u));
 
             // Not the constant, secsgem takes only status and data variables in a report
             var report = new CollectionReport { Id = 1, Variables = new() { new() { Id = temperature.Id }, new() { Id = "LOT" } } };

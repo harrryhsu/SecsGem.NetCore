@@ -93,8 +93,8 @@ namespace SecsGem.NetCore.Example
             {
                 case "START":
                     // Everything from the host has to be checked, and it helps to tell what is wrong
-                    if (request.Params.GetValueOrDefault("LOT") is not string { Length: > 0 } lot) return Wrong("LOT");
-                    var name = request.Params.GetValueOrDefault("RECIPE") as string;
+                    if (request.Params.GetValueOrDefault("LOT").ToText() is not { Length: > 0 } lot) return Wrong("LOT");
+                    var name = request.Params.GetValueOrDefault("RECIPE").ToText();
                     var program = _gem.Feature.ProcessPrograms.FirstOrDefault(x => x.Id == name);
                     if (program == null) return Wrong("RECIPE");
 
@@ -125,7 +125,7 @@ namespace SecsGem.NetCore.Example
         {
             foreach (var x in constants)
             {
-                if (x.Id == Ids.MaxTemperature) _tool.MaxTemperature = (double)x.Value;
+                if (x.Id == Ids.MaxTemperature) _tool.MaxTemperature = x.Value.ToDouble();
             }
             return SECS_RESPONSE.EAC.Ok;
         }
@@ -152,7 +152,7 @@ namespace SecsGem.NetCore.Example
         /// <summary>
         /// Send an event with the values that belong to it
         /// </summary>
-        private void Report(uint eventId, params (uint Id, object Value)[] values)
+        private void Report(uint eventId, params (uint Id, SecsValue Value)[] values)
         {
             _reports.Writer.TryWrite(async () =>
             {

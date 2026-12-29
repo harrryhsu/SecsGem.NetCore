@@ -147,7 +147,7 @@ namespace SecsGem.NetCore.Test.Test
 
         private static SecsId Id(GemEvent x) => Ids + (uint)x;
 
-        private async Task<object> Read(GemVariable x) => (await _client.Function.S1F3SelectedEquipmentStatusRequest(new[] { Id(x) }))[Id(x)];
+        private async Task<SecsValue> Read(GemVariable x) => (await _client.Function.S1F3SelectedEquipmentStatusRequest(new[] { Id(x) }))[Id(x)];
 
         #region Control state
 
@@ -155,11 +155,11 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Operator_Takes_Control()
         {
             foreach (var x in new[] { GemEvent.ControlOffline, GemEvent.ControlLocal, GemEvent.ControlRemote }) await Subscribe(Id(x));
-            Assert.That(await Read(GemVariable.ControlState), Is.EqualTo(5));
+            Assert.That((await Read(GemVariable.ControlState)).ToInt32(), Is.EqualTo(5));
 
             Assert.That(await _server.Function.GoOnlineLocal());
             await AssertReceived($"event {Id(GemEvent.ControlLocal)}");
-            Assert.That(await Read(GemVariable.ControlState), Is.EqualTo(4));
+            Assert.That((await Read(GemVariable.ControlState)).ToInt32(), Is.EqualTo(4));
 
             Assert.That(await _server.Function.GoOffline());
             await AssertReceived($"event {Id(GemEvent.ControlOffline)}");
@@ -419,7 +419,7 @@ namespace SecsGem.NetCore.Test.Test
 
             await _server.Function.S5F1AlarmReportSend(7);
             await AssertReceived("alarm 7 True", $"event {Id(GemEvent.AlarmSet)} 7");
-            Assert.That(await Read(GemVariable.AlarmsSet), Is.EqualTo(new object[] { 7u }));
+            Assert.That(await Read(GemVariable.AlarmsSet), Is.EqualTo(SecsValue.List(7u)));
 
             _server.Function.SetEquipmentConstant(2, 80);
             await AssertReceived($"event {Id(GemEvent.ConstantChange)} 2,80");
@@ -541,7 +541,7 @@ namespace SecsGem.NetCore.Test.Test
             await Restart();
             // The equipment is told to use the stored value
             Assert.That(_applied, Is.EqualTo(new[] { "2=60" }));
-            await _server.Function.S6F11EventReportSend(10, new Dictionary<SecsId, object> { [3] = "LOT" });
+            await _server.Function.S6F11EventReportSend(10, new Dictionary<SecsId, SecsValue> { [3] = "LOT" });
             await _server.Function.S5F1AlarmReportSend(7);
             await AssertReceived("event 10 20,60,LOT", "alarm 7 True");
             Assert.That(_server.Spool.Selection, Has.Count.EqualTo(1));
@@ -585,7 +585,7 @@ namespace SecsGem.NetCore.Test.Test
             await _server.DisposeAsync();
             await StartServer(created: _ => _equipment.OnConstants = _ => SECS_RESPONSE.EAC.Busy);
             await StartClient();
-            Assert.That(_server.Feature.EquipmentConstants[0].Value, Is.EqualTo(50));
+            Assert.That(_server.Feature.EquipmentConstants[0].Value.ToInt32(), Is.EqualTo(50));
         }
 
         /// <summary>
@@ -601,13 +601,13 @@ namespace SecsGem.NetCore.Test.Test
             await _server.DisposeAsync();
             await StartServer(created: _ => { if (!accepted) _equipment.OnConstants = _ => SECS_RESPONSE.EAC.Busy; });
             await StartClient();
-            Assert.That(_server.Feature.EquipmentConstants[0].Value, Is.EqualTo(accepted ? 60 : 50));
+            Assert.That(_server.Feature.EquipmentConstants[0].Value.ToInt32(), Is.EqualTo(accepted ? 60 : 50));
 
             _equipment.OnConstants = _ => SECS_RESPONSE.EAC.Ok;
             speed[0].Value = 50;
             Assert.That(await _client.Function.S2F15NewEquipmentConstantSend(speed), Is.EqualTo(SECS_RESPONSE.EAC.Ok));
             await Restart();
-            Assert.That(_server.Feature.EquipmentConstants[0].Value, Is.EqualTo(50));
+            Assert.That(_server.Feature.EquipmentConstants[0].Value.ToInt32(), Is.EqualTo(50));
         }
 
         [Test]
@@ -625,7 +625,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Constant_Starts_With_Its_Default()
         {
             await Restart(f => f.EquipmentConstants.Add(new EquipmentConstant { Id = 30, Default = 5 }));
-            Assert.That(await _client.Function.S2F13EquipmentConstantRequest(new SecsId[] { 30 }), Is.EqualTo(new Dictionary<SecsId, object> { [30] = 5 }));
+            Assert.That(await _client.Function.S2F13EquipmentConstantRequest(new SecsId[] { 30 }), Is.EqualTo(new Dictionary<SecsId, SecsValue> { [30] = 5 }));
         }
 
         [Test]
@@ -637,7 +637,7 @@ namespace SecsGem.NetCore.Test.Test
 
             // One element is stored like a single value, it has to be an array again
             await Restart(Init);
-            Assert.That(_server.Feature.EquipmentConstants.Single(x => x.Id == 30).Value, Is.EqualTo(new uint[] { 3 }));
+            Assert.That(_server.Feature.EquipmentConstants.Single(x => x.Id == 30).Value, Is.EqualTo((SecsValue)new uint[] { 3 }));
         }
 
         [Test]
@@ -663,7 +663,7 @@ namespace SecsGem.NetCore.Test.Test
         {
             await _client.Function.S5F3EnableDisableAlarmSend(7, true);
             await Restart(f => f.EquipmentConstants[0].Value = 55);
-            Assert.That(_server.Feature.EquipmentConstants[0].Value, Is.EqualTo(55));
+            Assert.That(_server.Feature.EquipmentConstants[0].Value.ToInt32(), Is.EqualTo(55));
             Assert.That(_applied, Is.Empty);
         }
 
@@ -681,7 +681,7 @@ namespace SecsGem.NetCore.Test.Test
                 f.EquipmentConstants.Clear();
                 f.EquipmentConstants.Add(new EquipmentConstant { Id = 2, Value = 10, Max = 80 });
             });
-            Assert.That(_server.Feature.EquipmentConstants[0].Value, Is.EqualTo(10));
+            Assert.That(_server.Feature.EquipmentConstants[0].Value.ToInt32(), Is.EqualTo(10));
             Assert.That(_server.Feature.CollectionReports.Select(x => x.Id), Is.EqualTo(new[] { (SecsId)("R" + Id(GemEvent.AlarmSet)) }));
             await _server.Function.S6F11EventReportSend(10);
             await AssertReceived("event 10");
@@ -715,7 +715,7 @@ namespace SecsGem.NetCore.Test.Test
             var sent = true;
             foreach (var x in lots)
             {
-                sent &= await _server.Function.S6F11EventReportSend(10, new Dictionary<SecsId, object> { [3] = x });
+                sent &= await _server.Function.S6F11EventReportSend(10, new Dictionary<SecsId, SecsValue> { [3] = x });
             }
             return sent;
         }
@@ -788,7 +788,7 @@ namespace SecsGem.NetCore.Test.Test
             await StartServer();
             await StartClient();
 
-            Assert.That(await Read(GemVariable.SpoolCountActual), Is.EqualTo(2));
+            Assert.That((await Read(GemVariable.SpoolCountActual)).ToInt32(), Is.EqualTo(2));
             // Kept in order behind the others even though there is a connection
             await SendLots("C");
             Assert.That(_received, Is.Empty);
@@ -820,9 +820,9 @@ namespace SecsGem.NetCore.Test.Test
             await SendLots("A", "B", "C");
             await StartClient();
 
-            Assert.That(await Read(GemVariable.SpoolCountActual), Is.EqualTo(2));
-            Assert.That(await Read(GemVariable.SpoolCountTotal), Is.EqualTo(3));
-            Assert.That(await Read(GemVariable.SpoolFullTime), Is.Not.Empty);
+            Assert.That((await Read(GemVariable.SpoolCountActual)).ToInt32(), Is.EqualTo(2));
+            Assert.That((await Read(GemVariable.SpoolCountTotal)).ToInt32(), Is.EqualTo(3));
+            Assert.That((await Read(GemVariable.SpoolFullTime)).ToText(), Is.Not.Empty);
             await _client.Function.S6F23RequestSpooledData();
             await AssertReceived(expected.Split(',').Select(x => "event 10 " + x).ToArray());
         }

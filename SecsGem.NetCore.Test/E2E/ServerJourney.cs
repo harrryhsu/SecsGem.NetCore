@@ -134,6 +134,6 @@ namespace SecsGem.NetCore.Test.E2E
 
         protected uint IdOf(GemVariable standard) => uint.Parse(_server.Feature.IdOf(standard).ToString());
 
-        protected Task<bool> Event(SecsId id, object lot) => _server.Function.S6F11EventReportSend(id, new Dictionary<SecsId, object> { ["LOT"] = lot });
+        protected Task<bool> Event(SecsId id, SecsValue lot) => _server.Function.S6F11EventReportSend(id, new Dictionary<SecsId, SecsValue> { ["LOT"] = lot });
     }
 }

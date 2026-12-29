@@ -38,7 +38,7 @@ namespace SecsGem.NetCore.Handler.Client
             return new CollectionReport
             {
                 Id = id,
-                Variables = values.Select((x, i) => new Variable { Id = known ? ids[i] : default, Value = x.ToValue() }).ToList()
+                Variables = values.Select((x, i) => new Variable { Id = known ? ids[i] : default, Value = x.ToSecsValue() }).ToList()
             };
         }
     }

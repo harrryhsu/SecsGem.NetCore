@@ -289,7 +289,7 @@ namespace SecsGem.NetCore.Test.Test
                 OnRead = variables => Assert.Fail("Asked for " + string.Join(",", variables.Select(x => x.Id)))
             };
 
-            await _server.Function.S6F11EventReportSend(1, new Dictionary<SecsId, object> { ["Test1"] = "Test1 Value", ["Test2"] = "Test2 Value" });
+            await _server.Function.S6F11EventReportSend(1, new Dictionary<SecsId, SecsValue> { ["Test1"] = "Test1 Value", ["Test2"] = "Test2 Value" });
 
             Assert.That(ce, Is.Not.Null);
             Assert.That(ce.Reports, Has.Count.EqualTo(2));
@@ -302,7 +302,7 @@ namespace SecsGem.NetCore.Test.Test
                 var dv = rp.Variables.First();
                 var sdv = sdvs[0];
                 sdvs.RemoveAt(0);
-                Assert.That(dv.Value, Is.EqualTo(sdv.Name + " Value"));
+                Assert.That(dv.Value.ToText(), Is.EqualTo(sdv.Name + " Value"));
             }
         }
 
@@ -371,10 +371,10 @@ namespace SecsGem.NetCore.Test.Test
 
             EventReport received = null;
             _client.Host = new FakeHost { OnEvent = x => received = x };
-            await _server.Function.S6F11EventReportSend(1, new Dictionary<SecsId, object> { ["Test1"] = "101" });
+            await _server.Function.S6F11EventReportSend(1, new Dictionary<SecsId, SecsValue> { ["Test1"] = "101" });
             var got = received.Reports.Single();
             Assert.That(got.Id, Is.EqualTo((SecsId)"MIX"));
-            Assert.That(got.Variables.Select(x => x.Value), Is.EqualTo(new object[] { 50, "101", 1.5 }));
+            Assert.That(got.Variables.Select(x => x.Value), Is.EqualTo(new SecsValue[] { 50, "101", 1.5 }));
             Assert.That(got.Variables.Select(x => x.Id), Is.EqualTo(new SecsId[] { 20, "Test1", 10 }));
 
             // Defined by someone else, known again after asking

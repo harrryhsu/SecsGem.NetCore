@@ -110,7 +110,7 @@ namespace SecsGem.NetCore.Test.Test
         {
             var reply = await _client.Function.Send(new SecsMessage(2, 15) { SecsItem = Item.L(Item.L(Item.U4(3), Item.F8(1e300))) });
             Assert.That((SECS_RESPONSE.EAC)reply.SecsItem.FirstValue<byte>(), Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
-            Assert.That(_server.Feature.EquipmentConstants[0].Value, Is.EqualTo(1.5f));
+            Assert.That(_server.Feature.EquipmentConstants[0].Value, Is.EqualTo((SecsValue)1.5f));
         }
 
         /// <summary>

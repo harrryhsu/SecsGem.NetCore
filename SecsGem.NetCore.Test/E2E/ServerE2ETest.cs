@@ -96,7 +96,7 @@ namespace SecsGem.NetCore.Test.E2E
         {
             await GoOnline();
             await _host.Call("subscribe", 100, new object[] { 300, 20, "LOT" }, "RPT");
-            await _server.Function.S6F11EventReportSend(100, new Dictionary<SecsId, object> { ["LOT"] = "LOT-1" });
+            await _server.Function.S6F11EventReportSend(100, new Dictionary<SecsId, SecsValue> { ["LOT"] = "LOT-1" });
             Assert.That(await _host.Call("events"), Is.EqualTo("[[\"event\",100,\"RPT\",{\"300\":25.5,\"20\":50,\"LOT\":\"LOT-1\"}]]"));
         }
 

@@ -12,7 +12,7 @@ namespace SecsGem.NetCore.Test.E2E
         public async Task Run()
         {
             var feature = _server.Feature;
-            object lot = null;
+            SecsValue lot = default;
             _equipment.OnCommand = x =>
             {
                 lot = x.Params["LOT"];
@@ -39,7 +39,7 @@ namespace SecsGem.NetCore.Test.E2E
 
             // Start the lot, the tool reports it with the linked values
             Assert.That(await _host.Send(2, 41, "{\"RCMD\":\"START\",\"PARAMS\":[{\"CPNAME\":\"LOT\",\"CPVAL\":\"LOT-42\"}]}"), Does.Contain("\"HCACK\":0"));
-            await _server.Function.S6F11EventReportSend(100, new Dictionary<SecsId, object> { ["LOT"] = lot, ["COUNT"] = 25, [1000] = 1.5 });
+            await _server.Function.S6F11EventReportSend(100, new Dictionary<SecsId, SecsValue> { ["LOT"] = lot, ["COUNT"] = 25, [1000] = 1.5 });
             Assert.That(await _host.Events(), Is.EqualTo("[[\"event\",100,1000,{\"LOT\":\"LOT-42\",\"COUNT\":25,\"1000\":1.5}]]"));
             Assert.That(await _host.Send(1, 3, "[1]"), Is.EqualTo("[\"S1F4\",[\"RUNNING LOT-42\"]]"));
 

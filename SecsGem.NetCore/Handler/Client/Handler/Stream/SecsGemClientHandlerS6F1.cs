@@ -19,7 +19,7 @@ namespace SecsGem.NetCore.Handler.Client
                 Id = item[0].ToId(),
                 Sample = item[1].ToULongs().Single(),
                 Time = item[2].ToText(),
-                Values = item[3].Items.Select(x => x.ToValue()).ToList(),
+                Values = item[3].Items.Select(x => x.ToSecsValue()).ToList(),
             };
             await Context.Kernel.NotifyAsync(x => x.TraceReceived(trace));
 

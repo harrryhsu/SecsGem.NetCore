@@ -29,12 +29,15 @@ namespace SecsGem.NetCore.Handler.Server
                 items.Select(x => L(
                     x.Id.ToItem(),
                     A(x.Name),
-                    (x.Min ?? "").ToItem(),
-                    (x.Max ?? "").ToItem(),
-                    (x.Default ?? "").ToItem(),
+                    OrEmptyText(x.Min),
+                    OrEmptyText(x.Max),
+                    OrEmptyText(x.Default),
                     A(x.Unit)
                 )).ToArray()
             ));
         }
+
+        // No limit or no default is sent as empty text
+        private static Item OrEmptyText(SecsValue x) => x.IsEmpty ? A("") : x.Item;
     }
 }
