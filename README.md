@@ -31,7 +31,7 @@ builder.Services.AddSingleton<MyEquipment>();
 builder.Services.AddSecsGem(option =>
 {
     option.Target = new IPEndPoint(IPAddress.Any, 5000);
-    option.StoragePath = "secsgem.db"; // keeps what the host set up
+    option.Storage = new SqliteStorage("secsgem.db"); // keeps what the host set up
 });
 
 var app = builder.Build();
@@ -181,7 +181,15 @@ If the host turned on spooling with S2F43, events, alarms, exceptions and trace 
 
 ### What survives a restart
 
-With `StoragePath` everything the host set up is kept in a SQLite file: reports, links, enabled events and alarms, constants, spooling and the spooled messages. Traces are not kept, the host sets them up again. It wins over what you set in `UseSecsGem`, delete the file to start over. Without a path it is all gone when the process stops.
+Everything the host set up is kept in `Storage`: reports, links, enabled events and alarms, constants, spooling and the spooled messages. Traces are not kept, the host sets them up again. What is stored wins over what you set in `UseSecsGem`.
+
+- `SqliteStorage(path)` keeps it in a file, delete the file to start over.
+- `MemoryStorage` is the default, it is all gone when the process stops.
+- Or implement `ISecsGemStorage` to keep it somewhere else. Calls come from several threads at once. If one throws while a message is handled, the host gets S9F7 and the error is reported.
+
+Each part of the settings is JSON that you can read, with values and ids in the SECS format they are sent in: `[{"id":{"format":"U4","value":2},"value":{"format":"F8","value":1.5}}]`. Spooled messages are kept as the SECS-II bytes they are sent as.
+
+The server disposes the storage when it stops, so give each server its own.
 
 Recipes are not stored. Save them in `ChangeProcessProgram` and add them to `ProcessPrograms` on start.
 
@@ -247,7 +255,7 @@ Only for the equipment:
 
 | Option | Default | |
 | --- | --- | --- |
-| `StoragePath` | none | SQLite file, see [What survives a restart](#what-survives-a-restart) |
+| `Storage` | `MemoryStorage` | Where the host settings and spooled messages are kept, see [What survives a restart](#what-survives-a-restart) |
 | `InitialControlState` | `HostOffline` | Control state after the start |
 | `StandardIdStart` | 900000 | Ids of the GEM variables and events |
 | `CommandReplyTimeout` | 5000 | ms until the host is told that a command finishes later, keep it below its T3 |

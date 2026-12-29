@@ -13,13 +13,18 @@ namespace SecsGem.NetCore.Test.Test
     /// What GEM requires around the messages: control states, standard events, storage, spooling, traces and stream 9
     /// </summary>
     [NonParallelizable]
-    public class GemTest
+    [TestFixture("sqlite")]
+    [TestFixture("memory")]
+    public class GemTest(string storage)
     {
         private const uint Ids = 900000;
 
         private IPEndPoint _target;
 
         private string _path;
+
+        // Outlives the servers of one test, like the file
+        private Storage.MemoryStorage _memory;
 
         private SecsGemServer _server;
 
@@ -39,6 +44,7 @@ namespace SecsGem.NetCore.Test.Test
             _target = (IPEndPoint)listener.LocalEndpoint;
             listener.Stop();
             _path = Path.Combine(Path.GetTempPath(), $"secsgem-{Guid.NewGuid():N}.db");
+            _memory = new();
             _received.Clear();
             _applied.Clear();
             await StartServer();
@@ -53,9 +59,11 @@ namespace SecsGem.NetCore.Test.Test
             foreach (var x in new[] { "", "-wal", "-shm" }) File.Delete(_path + x);
         }
 
+        private Storage.ISecsGemStorage OpenStorage() => storage == "memory" ? _memory : new Storage.SqliteStorage(_path);
+
         private async Task StartServer(Action<SecsGemOption> configure = null, Action<SecsGemServerFeature> init = null, Action<SecsGemServer> created = null)
         {
-            var option = new SecsGemOption { Target = _target, StoragePath = _path };
+            var option = new SecsGemOption { Target = _target, Storage = OpenStorage() };
             configure?.Invoke(option);
             var server = _server = new SecsGemServer(option);
             server.Feature.Edit(f =>
@@ -186,7 +194,7 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(_server.Feature.CollectionEvents.Single(x => x.Id == 10).Enabled);
             Assert.That(_server.Feature.CollectionEvents.Single(x => x.Id == 10).CollectionReports, Has.Count.EqualTo(1));
             Assert.That(_server.Feature.Alarms.Single().Enabled);
-            Assert.That(_server.Spool.ToItem().Count, Is.EqualTo(1));
+            Assert.That(_server.Spool.Selection, Has.Count.EqualTo(1));
         }
 
         [TestCase(GemControlState.EquipmentOffline)]
@@ -536,7 +544,7 @@ namespace SecsGem.NetCore.Test.Test
             await _server.Function.S6F11EventReportSend(10, new Dictionary<SecsId, object> { [3] = "LOT" });
             await _server.Function.S5F1AlarmReportSend(7);
             await AssertReceived("event 10 20,60,LOT", "alarm 7 True");
-            Assert.That(_server.Spool.ToItem().Count, Is.EqualTo(1));
+            Assert.That(_server.Spool.Selection, Has.Count.EqualTo(1));
 
             _server.Function.SetEquipmentConstant(2, 70);
             await Restart();
@@ -549,16 +557,16 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Settings_Are_Stored_Before_The_Reply()
         {
-            using var storage = new Storage.SqliteStorage(_path);
+            using var storage = OpenStorage();
             for (var i = 0; i < 50; i++)
             {
                 await _client.Function.S5F3EnableDisableAlarmSend(7, i % 2 == 0);
-                Assert.That(Read(storage, "alarms")[0][1].FirstValue<bool>(), Is.EqualTo(i % 2 == 0));
+                Assert.That(Read(storage, "alarms")[0].GetProperty("enabled").GetBoolean(), Is.EqualTo(i % 2 == 0));
                 await _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = 2, Value = i } });
-                Assert.That(Read(storage, "constants")[0][1].FirstValue<int>(), Is.EqualTo(i));
+                Assert.That(Read(storage, "constants")[0].GetProperty("value").GetProperty("value").GetInt32(), Is.EqualTo(i));
             }
 
-            static Item Read(Storage.SqliteStorage storage, string key) => NetCore.Helper.ItemHelper.Decode(storage.Get(key));
+            static System.Text.Json.JsonElement Read(Storage.ISecsGemStorage storage, string key) => System.Text.Json.JsonDocument.Parse(storage.GetSetting(key)).RootElement;
         }
 
         [Test]
@@ -685,7 +693,7 @@ namespace SecsGem.NetCore.Test.Test
             await Subscribe(10, 1);
             await _client.DisposeAsync();
             await _server.DisposeAsync();
-            using (var storage = new Storage.SqliteStorage(_path)) storage.Set("reports", new byte[] { 1, 9, 9 });
+            using (var storage = OpenStorage()) storage.SetSetting("reports", """[{"id":{"format":"Nope","value":1}}]""");
             await StartServer();
             await StartClient();
             await _server.Function.S6F11EventReportSend(10);

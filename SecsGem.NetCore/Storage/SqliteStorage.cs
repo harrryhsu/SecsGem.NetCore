@@ -2,25 +2,25 @@ using Microsoft.Data.Sqlite;
 
 namespace SecsGem.NetCore.Storage
 {
-    internal sealed record SpooledMessage(long Id, byte Stream, byte Function, bool ReplyExpected, byte[] Body);
-
     /// <summary>
-    /// Host settings and spooled messages, in memory if there is no path. Does nothing once disposed.
+    /// Keeps everything in a SQLite file, so the host does not have to set the equipment up again after a restart. Does nothing once disposed.
     /// </summary>
-    internal sealed class SqliteStorage : IDisposable
+    public sealed class SqliteStorage : ISecsGemStorage
     {
         private readonly SqliteConnection _connection;
 
         private bool _disposed;
 
+        /// <param name="path">The file, created if it is not there</param>
+        /// <exception cref="SqliteException">The file can not be opened</exception>
         public SqliteStorage(string path)
         {
-            _connection = new(new SqliteConnectionStringBuilder { DataSource = path ?? ":memory:", Pooling = false }.ToString());
+            _connection = new(new SqliteConnectionStringBuilder { DataSource = path ?? throw new ArgumentNullException(nameof(path)), Pooling = false }.ToString());
             try
             {
                 _connection.Open();
                 Execute("PRAGMA journal_mode=WAL");
-                Execute("CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value BLOB NOT NULL)");
+                Execute("CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
                 Execute("CREATE TABLE IF NOT EXISTS spool (id INTEGER PRIMARY KEY AUTOINCREMENT, time TEXT NOT NULL, stream INTEGER NOT NULL, function INTEGER NOT NULL, reply INTEGER NOT NULL, body BLOB)");
             }
             catch
@@ -30,9 +30,9 @@ namespace SecsGem.NetCore.Storage
             }
         }
 
-        public byte[] Get(string key) => Scalar("SELECT value FROM setting WHERE key = $0", key) as byte[];
+        public string GetSetting(string key) => Scalar("SELECT value FROM setting WHERE key = $0", key) as string;
 
-        public void Set(string key, byte[] value) => Execute("INSERT OR REPLACE INTO setting VALUES ($0, $1)", key, value);
+        public void SetSetting(string key, string json) => Execute("INSERT OR REPLACE INTO setting VALUES ($0, $1)", key, json);
 
         public long CountSpool() => Scalar("SELECT COUNT(*) FROM spool") as long? ?? 0;
 
@@ -40,9 +40,9 @@ namespace SecsGem.NetCore.Storage
 
         public string GetSpoolStart() => Scalar("SELECT time FROM spool ORDER BY id LIMIT 1") as string;
 
-        public void AddSpool(string time, byte stream, byte function, bool reply, byte[] body)
+        public void AddSpool(string time, byte stream, byte function, bool replyExpected, byte[] body)
         {
-            Execute("INSERT INTO spool (time, stream, function, reply, body) VALUES ($0, $1, $2, $3, $4)", time, stream, function, reply, body);
+            Execute("INSERT INTO spool (time, stream, function, reply, body) VALUES ($0, $1, $2, $3, $4)", time, stream, function, replyExpected, body);
         }
 
         public SpooledMessage PeekSpool()
@@ -56,7 +56,7 @@ namespace SecsGem.NetCore.Storage
             }
         }
 
-        public int RemoveSpool(long id) => Execute("DELETE FROM spool WHERE id = $0", id);
+        public bool RemoveSpool(long id) => Execute("DELETE FROM spool WHERE id = $0", id) > 0;
 
         public void ClearSpool() => Execute("DELETE FROM spool");
 

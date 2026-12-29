@@ -1,25 +1,43 @@
-using Secs4Net;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Helper;
-using static Secs4Net.Item;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace SecsGem.NetCore.Storage
 {
+    internal sealed record StoredReport(StoredValue Id, List<StoredValue> Variables);
+
+    internal sealed record StoredLink(StoredValue Id, List<StoredValue> Reports);
+
+    internal sealed record StoredSwitch(StoredValue Id, bool Enabled);
+
+    internal sealed record StoredConstant(StoredValue Id, StoredValue Value);
+
     /// <summary>
     /// Keeps what the host configured across restarts: reports, links, enabled events and alarms, constants and spooling. Traces are not kept, the host sets them up again.
+    /// Each part is JSON, values and ids with the format they are sent in, see StoredValue.
     /// </summary>
     internal sealed class ServerSettings
     {
         private readonly SecsGemServer _kernel;
 
-        private readonly SqliteStorage _storage;
+        private readonly ISecsGemStorage _storage;
 
-        private readonly Dictionary<string, Func<Item>> _parts;
+        internal static readonly JsonSerializerOptions Json = new()
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            // A constant may be NaN or infinity
+            NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
+            // The format by name only, a number could be anything
+            Converters = { new JsonStringEnumConverter(null, allowIntegerValues: false) },
+        };
 
-        private readonly Dictionary<string, byte[]> _saved = new();
+        private readonly Dictionary<string, Func<object>> _parts;
 
-        public ServerSettings(SecsGemServer kernel, SqliteStorage storage)
+        private readonly Dictionary<string, string> _saved = new();
+
+        public ServerSettings(SecsGemServer kernel, ISecsGemStorage storage)
         {
             _kernel = kernel;
             _storage = storage;
@@ -27,12 +45,13 @@ namespace SecsGem.NetCore.Storage
             var f = kernel.Feature;
             _parts = new()
             {
-                ["reports"] = () => List(f.CollectionReports, x => L(x.Id.ToItem(), List(x.Variables, y => y.Id.ToItem()))),
-                ["links"] = () => List(f.CollectionEvents, x => L(x.Id.ToItem(), List(x.CollectionReports, y => y.ToItem()))),
-                ["events"] = () => List(f.CollectionEvents, x => L(x.Id.ToItem(), Boolean(x.Enabled))),
-                ["alarms"] = () => List(f.Alarms, x => L(x.Id.ToItem(), Boolean(x.Enabled))),
-                ["constants"] = () => List(f.EquipmentConstants, x => L(x.Id.ToItem(), x.Value.ToItem())),
-                ["spool"] = () => kernel.Spool.ToItem(),
+                ["reports"] = () => f.CollectionReports.Select(x => new StoredReport(StoredValue.From(x.Id), x.Variables.Select(y => StoredValue.From(y.Id)).ToList())).ToList(),
+                ["links"] = () => f.CollectionEvents.Select(x => new StoredLink(StoredValue.From(x.Id), x.CollectionReports.Select(y => StoredValue.From(y)).ToList())).ToList(),
+                ["events"] = () => f.CollectionEvents.Select(x => new StoredSwitch(StoredValue.From(x.Id), x.Enabled)).ToList(),
+                ["alarms"] = () => f.Alarms.Select(x => new StoredSwitch(StoredValue.From(x.Id), x.Enabled)).ToList(),
+                ["constants"] = () => f.EquipmentConstants.Select(x => new StoredConstant(StoredValue.From(x.Id), StoredValue.From(x.Value))).ToList(),
+                // List and not byte[], that would be base64
+                ["spool"] = () => kernel.Spool.Selection.ToDictionary(x => x.Key, x => x.Value.ToList()),
             };
         }
 
@@ -46,9 +65,9 @@ namespace SecsGem.NetCore.Storage
             {
                 foreach (var key in keys.Length == 0 ? _parts.Keys.ToArray() : keys)
                 {
-                    var value = _parts[key]().Encode();
-                    if (_saved.TryGetValue(key, out var old) && old.AsSpan().SequenceEqual(value)) continue;
-                    _storage.Set(key, value);
+                    var value = Serialize(_parts[key]());
+                    if (_saved.TryGetValue(key, out var old) && old == value) continue;
+                    _storage.SetSetting(key, value);
                     _saved[key] = value;
                 }
             }
@@ -60,23 +79,23 @@ namespace SecsGem.NetCore.Storage
             var f = _kernel.Feature;
             var constants = new List<EquipmentConstant>();
 
-            await Restore("reports", items => f.Edit(e =>
+            await Restore<List<StoredReport>>("reports", items => f.Edit(e =>
             {
                 e.CollectionReports.Clear();
                 foreach (var x in items)
                 {
-                    var variables = x[1].Items.Select(y => e.FindVariable(y.ToId())).ToList();
+                    var variables = x.Variables.Select(y => e.FindVariable(y.ToId())).ToList();
                     // The equipment may not have the variable anymore
-                    if (!variables.Contains(null)) e.CollectionReports.Add(new CollectionReport { Id = x[0].ToId(), Variables = variables });
+                    if (!variables.Contains(null)) e.CollectionReports.Add(new CollectionReport { Id = x.Id.ToId(), Variables = variables });
                 }
             }));
 
             var links = f.CollectionEvents.ToDictionary(x => x.Id, x => x.CollectionReports.ToList());
-            await Restore("links", items =>
+            await Restore<List<StoredLink>>("links", items =>
             {
-                foreach (var x in items) links[x[0].ToId()] = x[1].Items.Select(y => y.ToId()).ToList();
+                foreach (var x in items) links[x.Id.ToId()] = x.Reports.Select(y => y.ToId()).ToList();
             });
-            if (_storage.Get("reports") != null || _storage.Get("links") != null)
+            if (_storage.GetSetting("reports") != null || _storage.GetSetting("links") != null)
             {
                 f.Edit(e =>
                 {
@@ -87,31 +106,31 @@ namespace SecsGem.NetCore.Storage
                 });
             }
 
-            await Restore("events", items => f.Edit(e =>
+            await Restore<List<StoredSwitch>>("events", items => f.Edit(e =>
             {
                 foreach (var x in items)
                 {
-                    var ce = e.CollectionEvents.FirstOrDefault(y => y.Id == x[0].ToId());
-                    if (ce != null) ce.Enabled = x[1].FirstValue<bool>();
+                    var ce = e.CollectionEvents.FirstOrDefault(y => y.Id == x.Id.ToId());
+                    if (ce != null) ce.Enabled = x.Enabled;
                 }
             }));
-            await Restore("alarms", items => f.Edit(e =>
+            await Restore<List<StoredSwitch>>("alarms", items => f.Edit(e =>
             {
                 foreach (var x in items)
                 {
-                    var alarm = e.Alarms.FirstOrDefault(y => y.Id == x[0].ToId());
-                    if (alarm != null) alarm.Enabled = x[1].FirstValue<bool>();
+                    var alarm = e.Alarms.FirstOrDefault(y => y.Id == x.Id.ToId());
+                    if (alarm != null) alarm.Enabled = x.Enabled;
                 }
             }));
-            await Restore("constants", items =>
+            await Restore<List<StoredConstant>>("constants", items =>
             {
                 foreach (var x in items)
                 {
-                    var ec = f.EquipmentConstants.FirstOrDefault(y => y.Id == x[0].ToId());
-                    var value = x[1].ToValue();
+                    var ec = f.EquipmentConstants.FirstOrDefault(y => y.Id == x.Id.ToId());
+                    var value = x.Value.ToValue();
                     if (ec == null || value == null) continue;
 
-                    // One element is read as itself, see ToValue
+                    // One element is read as itself, see StoredValue.ToValue
                     if (ec.Value is Array array && value.GetType() == array.GetType().GetElementType())
                     {
                         var wrapped = Array.CreateInstance(value.GetType(), 1);
@@ -123,22 +142,22 @@ namespace SecsGem.NetCore.Storage
                     constants.Add(((EquipmentConstant)ec).CopyWith(value));
                 }
             });
-            await Restore("spool", _kernel.Spool.Select);
+            await Restore<Dictionary<byte, List<byte>>>("spool", items => _kernel.Spool.Selection = items.ToDictionary(x => x.Key, x => x.Value.ToArray()));
 
-            foreach (var (key, part) in _parts) _saved[key] = part().Encode();
+            foreach (var (key, part) in _parts) _saved[key] = Serialize(part());
             // Not in use yet, the next save has to write what the equipment decided
             if (constants.Count > 0) _saved.Remove("constants");
             return constants;
         }
 
-        private async Task Restore(string key, Action<Item[]> apply)
+        private async Task Restore<T>(string key, Action<T> apply)
         {
-            var value = _storage.Get(key);
+            var value = _storage.GetSetting(key);
             if (value == null) return;
 
             try
             {
-                apply(ItemHelper.Decode(value).Items);
+                apply(JsonSerializer.Deserialize<T>(value, Json) ?? throw new JsonException("Stored null"));
             }
             catch (Exception ex)
             {
@@ -147,6 +166,6 @@ namespace SecsGem.NetCore.Storage
             }
         }
 
-        private static Item List<T>(IEnumerable<T> items, Func<T, Item> convert) => L(items.Select(convert).ToArray());
+        private static string Serialize(object part) => JsonSerializer.Serialize(part, Json);
     }
 }

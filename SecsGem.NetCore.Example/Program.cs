@@ -7,6 +7,7 @@ using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Example;
 using SecsGem.NetCore.Extension;
 using SecsGem.NetCore.Feature.Server;
+using SecsGem.NetCore.Storage;
 using System.Net;
 using System.Text;
 
@@ -24,7 +25,7 @@ builder.Services.AddSecsGem(option =>
 {
     option.Target = address;
     // Keeps what the host set up, run the example twice and the constant is still there
-    option.StoragePath = Path.Combine(AppContext.BaseDirectory, "etch-tool.db");
+    option.Storage = new SqliteStorage(Path.Combine(AppContext.BaseDirectory, "etch-tool.db"));
 });
 // After AddSecsGem, so it stops before the server
 builder.Services.AddHostedService(x => x.GetRequiredService<EtchToolGem>());

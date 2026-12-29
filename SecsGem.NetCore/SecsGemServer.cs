@@ -71,7 +71,7 @@ namespace SecsGem.NetCore
 
         private readonly CancellationTokenSource _cts = new();
 
-        private SqliteStorage _storage;
+        private ISecsGemStorage _storage;
 
         private ServerSettings _settings;
 
@@ -94,7 +94,7 @@ namespace SecsGem.NetCore
         public async Task StartAsync(CancellationToken ct)
         {
             Item.ASCIIEncoding = _option.TextEncoding;
-            _storage = new(_option.StoragePath);
+            _storage = _option.Storage ?? new MemoryStorage();
             Spool.Open(_storage);
             _settings = new(this, _storage);
             await Restore();

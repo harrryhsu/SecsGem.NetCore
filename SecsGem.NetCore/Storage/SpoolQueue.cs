@@ -21,7 +21,7 @@ namespace SecsGem.NetCore.Storage
 
         private Dictionary<byte, byte[]> _selected = new();
 
-        private SqliteStorage _storage;
+        private ISecsGemStorage _storage;
 
         private bool _transmitting;
 
@@ -42,7 +42,7 @@ namespace SecsGem.NetCore.Storage
             _kernel = kernel;
         }
 
-        public void Open(SqliteStorage storage)
+        public void Open(ISecsGemStorage storage)
         {
             _storage = storage;
             Count = Total = (uint)storage.CountSpool();
@@ -51,10 +51,10 @@ namespace SecsGem.NetCore.Storage
             StartTime = storage.GetSpoolStart() ?? "";
         }
 
-        public Item ToItem()
-        {
-            return L(_selected.Select(x => L(U1(x.Key), L(x.Value.Select(y => U1(y)).ToArray()))).ToArray());
-        }
+        /// <summary>
+        /// Functions the host selected per stream, none for all of them
+        /// </summary>
+        public Dictionary<byte, byte[]> Selection { get => _selected; set => _selected = value; }
 
         /// <summary>
         /// Body of S2F43, replaces the selection
@@ -223,7 +223,7 @@ namespace SecsGem.NetCore.Storage
         private void Remove(SpooledMessage message)
         {
             // May already be overwritten
-            if (_storage.RemoveSpool(message.Id) == 0) return;
+            if (!_storage.RemoveSpool(message.Id)) return;
             Count--;
             _bytes -= message.Body?.Length ?? 0;
         }
