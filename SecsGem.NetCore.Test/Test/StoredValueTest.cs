@@ -106,6 +106,18 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(RoundTrip(StoredValue.From(new object[0])).ToValue(), Is.Null);
         }
 
+        [Test]
+        public void Deepest_Value_The_Host_Can_Set_Is_Stored()
+        {
+            var item = U4(1);
+            for (var i = 0; i < ItemHelper.MaxDepth; i++) item = L(item);
+            var value = item.ToValue();
+            Assert.That(() => L(item).ToValue(), Throws.InstanceOf<FormatException>(), "one more is refused");
+
+            var back = RoundTrip(new List<StoredConstant> { new(StoredValue.From(1u), StoredValue.From(value)) });
+            Assert.That(back.Single().Value.ToValue(), Is.EqualTo(value));
+        }
+
         private static readonly Item[] Ids =
         {
             U1(1), U2(300), U4(900001), U8(ulong.MaxValue), I1(1), I2(300), I4(900001), I8(long.MaxValue), A("temp"),

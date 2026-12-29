@@ -10,7 +10,7 @@ namespace SecsGem.NetCore.Helper
     /// </summary>
     internal static class ItemHelper
     {
-        private const int MaxDepth = 32;
+        internal const int MaxDepth = 32;
 
         /// <summary>
         /// Id of a variable, collection event, report or alarm

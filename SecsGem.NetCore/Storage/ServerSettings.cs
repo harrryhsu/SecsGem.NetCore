@@ -31,6 +31,8 @@ namespace SecsGem.NetCore.Storage
             NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
             // The format by name only, a number could be anything
             Converters = { new JsonStringEnumConverter(null, allowIntegerValues: false) },
+            // A value the host may set has to fit, or no save works anymore: two levels per list, plus the part around it
+            MaxDepth = 2 * (ItemHelper.MaxDepth + 1) + 8,
         };
 
         private readonly Dictionary<string, Func<object>> _parts;
