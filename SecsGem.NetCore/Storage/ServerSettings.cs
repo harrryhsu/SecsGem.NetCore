@@ -16,7 +16,7 @@ namespace SecsGem.NetCore.Storage
 
     /// <summary>
     /// Keeps what the host configured across restarts: reports, links, enabled events and alarms, constants and spooling. Traces are not kept, the host sets them up again.
-    /// Each part is JSON, values and ids with the format they are sent in, see SecsValueJson in SecsValue.cs.
+    /// Each part is JSON, values and ids with the format they are sent in, see SecsValueJson in Message/SecsValue.cs.
     /// </summary>
     internal sealed class ServerSettings
     {
