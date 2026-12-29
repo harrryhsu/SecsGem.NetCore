@@ -45,7 +45,7 @@ namespace SecsGem.NetCore
 
         private int _disposed;
 
-        /// <param name="equipment">Your code, called for everything the library can not do by itself. Null does only that, UseSecsGem gives it with DI.</param>
+        /// <param name="equipment">Your code, called for everything the library can not do by itself. Null does only that, AddSecsGem gives it with DI.</param>
         public SecsGemServer(SecsGemOption option, ISecsGemEquipment equipment = null) : base(option, equipment ?? new NoEquipment())
         {
             Stopping = _cts.Token;

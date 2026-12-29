@@ -16,16 +16,15 @@ builder.Logging.SetMinimumLevel(LogLevel.Warning);
 if (onlyEquipment) builder.Logging.AddFilter("SecsGem.NetCore", LogLevel.Debug);
 builder.Services.AddSingleton<EtchTool>();
 builder.Services.AddSingleton<EtchToolGem>();
-builder.Services.AddSecsGem(option =>
+builder.Services.AddSecsGem<EtchToolGem>(option =>
 {
     option.Target = address;
     // Keeps what the host set up, run the example twice and the constant is still there
     option.Storage = new SqliteStorage(Path.Combine(AppContext.BaseDirectory, "etch-tool.db"));
-});
+}, EtchToolGem.Setup);
 // After AddSecsGem, so it stops before the server
 builder.Services.AddHostedService(x => x.GetRequiredService<EtchToolGem>());
 using var app = builder.Build();
-app.UseSecsGem<EtchToolGem>(EtchToolGem.Setup);
 
 if (onlyEquipment)
 {

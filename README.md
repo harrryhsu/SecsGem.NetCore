@@ -28,14 +28,11 @@ dotnet run --project SecsGem.NetCore.Example equipment  # only the tool on port 
 ```csharp
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddSingleton<MyEquipment>();
-builder.Services.AddSecsGem(option =>
+builder.Services.AddSecsGem<MyEquipment>(option =>
 {
     option.Target = new IPEndPoint(IPAddress.Any, 5000);
     option.Storage = new SqliteStorage("secsgem.db"); // keeps what the host set up
-});
-
-var app = builder.Build();
-app.UseSecsGem<MyEquipment>(feature =>
+}, feature =>
 {
     feature.Device.Model = "ETCH-1";
     feature.Device.Revision = "1.0";
@@ -46,7 +43,7 @@ app.UseSecsGem<MyEquipment>(feature =>
     feature.Alarms.Add(new Alarm { Id = 1, Description = "Chamber too hot" });
     feature.Commands.Add(new Command { Name = "START" });
 });
-app.Run();
+builder.Build().Run();
 ```
 
 This works with any `IHost`, ASP.NET Core too. Without one, create a `SecsGemServer` with your equipment, fill it with `Feature.Edit` and call `StartAsync`.
@@ -191,7 +188,7 @@ If the host turned on spooling with S2F43, events, alarms, exceptions and trace 
 
 ### What survives a restart
 
-Everything the host set up is kept in `Storage`: reports, links, enabled events and alarms, constants, spooling and the spooled messages. Traces are not kept, the host sets them up again. What is stored wins over what you set in `UseSecsGem`.
+Everything the host set up is kept in `Storage`: reports, links, enabled events and alarms, constants, spooling and the spooled messages. Traces are not kept, the host sets them up again. What is stored wins over what you set up in `AddSecsGem`.
 
 It is stored by `Feature.Edit`, before anyone sees the change, so the host can rely on it once it has the reply. This also stores what your own code changes of these, such as an alarm you disable. If storing fails, nothing changed: `Edit` and `SetEquipmentConstant` throw a `SecsGemException`, the host gets S9F7, for S2F15 Busy. Edits of anything else, such as status variable values, write nothing.
 

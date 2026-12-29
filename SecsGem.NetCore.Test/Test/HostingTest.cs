@@ -17,9 +17,8 @@ namespace SecsGem.NetCore.Test.Test
             builder.Services.AddScoped<ScopedEquipment>();
             var logger = new TestLogger<SecsGemServer>();
             builder.Services.AddSingleton<ILogger<SecsGemServer>>(logger);
-            builder.Services.AddSecsGem();
+            builder.Services.AddSecsGem<ScopedEquipment>(setup: feature => feature.Alarms.Add(new Alarm { Id = 1 }));
             await using var app = builder.Build();
-            app.UseSecsGem<ScopedEquipment>(feature => feature.Alarms.Add(new Alarm { Id = 1 }));
             var server = app.Services.GetRequiredService<SecsGemServer>();
             Assert.That(server.Feature.Alarms, Has.Count.EqualTo(1));
 
@@ -34,9 +33,21 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(ScopedEquipment.Calls, Is.EqualTo(new[] { "Error", "Dispose", "Error", "Dispose" }));
             // Also logged with the logger of the host
             Assert.That(logger.Errors, Has.Count.EqualTo(2));
+        }
 
+        [Test]
+        public async Task Setup_Mistake_Stops_The_Start()
+        {
+            var builder = WebApplication.CreateBuilder();
+            builder.Services.AddScoped<ScopedEquipment>();
+            builder.Services.AddSecsGem<ScopedEquipment>(setup: feature =>
+            {
+                feature.Alarms.Add(new Alarm { Id = 1 });
+                feature.Alarms.Add(new Alarm { Id = 1 });
+            });
+            await using var app = builder.Build();
             // A mistake in the setup is not something to start with
-            Assert.Throws<ArgumentException>(() => app.UseSecsGem<ScopedEquipment>(feature => feature.Alarms.Add(new Alarm { Id = 1 })));
+            Assert.ThrowsAsync<ArgumentException>(() => app.StartAsync());
         }
 
         public sealed class ScopedEquipment : ISecsGemEquipment, IAsyncDisposable
