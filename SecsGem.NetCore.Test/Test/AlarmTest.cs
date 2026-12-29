@@ -82,6 +82,21 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(reply.SecsItem.FirstValue<byte>(), Is.Not.EqualTo(0));
         }
 
+        [TestCase(SecsFormat.U4)]
+        [TestCase(SecsFormat.ASCII)]
+        public async Task Empty_Alid_Toggles_Every_Alarm(SecsFormat format)
+        {
+            _server.Feature.Edit(f => f.Alarms.Add(new Alarm { Id = 2, Description = "second", Enabled = true }));
+            var empty = format == SecsFormat.U4 ? Item.U4() : Item.A("");
+
+            var reply = await _client.Function.Send(new SecsMessage(5, 3) { SecsItem = Item.L(Item.B(0), empty) });
+            Assert.That(reply.SecsItem.FirstValue<byte>(), Is.EqualTo(0));
+            Assert.That(_server.Feature.Current.Alarms.Select(x => x.Enabled), Is.All.False);
+
+            await _client.Function.Send(new SecsMessage(5, 3) { SecsItem = Item.L(Item.B(128), empty) });
+            Assert.That(_server.Feature.Current.Alarms.Select(x => x.Enabled), Is.All.True);
+        }
+
         [Test]
         public async Task Alarm_Set_And_Clear()
         {
