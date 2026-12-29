@@ -216,12 +216,12 @@ builder.Services.AddSecsGem<MyEquipment>(setup: f =>
 });
 ```
 
-Or add only some with `GemStandards.StatusVariable`, `DataVariable` and `Event`. The library sends a standard event when it happens, with its data variables, only if you added it. The values of the standard status variables come from `ReadVariables` like any other, `Function.Read` gives what the library knows:
+Or add only some with `GemStandards.StatusVariable`, `DataVariable` and `Event`. The library sends a standard event when it happens, with its data variables, only if you added it. The values of the standard status variables come from `ReadVariables` like any other, `Function.ReadVariableValue` gives what the library knows:
 
 ```csharp
 foreach (var x in variables)
 {
-    if (x.Standard != null) x.Value = server.Function.Read(x);
+    if (x.Standard != null) x.Value = server.Function.ReadVariableValue(x);
 }
 ```
 
