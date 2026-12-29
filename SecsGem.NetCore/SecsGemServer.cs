@@ -71,16 +71,17 @@ namespace SecsGem.NetCore
             _storage = _option.Storage ?? new MemoryStorage();
             Spool.Open(_storage);
             _settings = new(this, _storage);
-            await Restore();
-            await StartSaving();
+            await RestoreFeature();
 
             Listen();
         }
 
         /// <summary>
-        /// Add what GEM requires and take over what the host set the last time, before the host can see anything
+        /// Add what GEM requires and take over what the host set the last time, before the host can see anything.
+        /// Saving starts at the end: before, saving one part would write the defaults of the parts not restored yet over the stored ones.
         /// </summary>
-        private async Task Restore()
+        /// <exception cref="Exception">ValidateConstants or ApplyConstants threw, there is nothing to start with</exception>
+        private async Task RestoreFeature()
         {
             Feature.Edit(f =>
             {
@@ -91,28 +92,25 @@ namespace SecsGem.NetCore
             });
 
             var constants = await _settings.Restore();
-            if (constants.Count == 0) return;
-
-            // Nothing to start with if these throw
-            var result = await CallAsync(x => x.ValidateConstants(constants.Select(y => y.CopyWith(y.Value)).ToList()));
-            if (result != SECS_RESPONSE.EAC.Ok)
+            if (constants.Count > 0)
             {
-                await ReportAsync(new SecsGemException($"Stored constants refused by the equipment: {result}, using the defaults"));
-                return;
+                List<EquipmentConstant> Copies() => constants.Select(x => x.CopyWith(x.Value)).ToList();
+                var result = await CallAsync(x => x.ValidateConstants(Copies()));
+                if (result == SECS_RESPONSE.EAC.Ok)
+                {
+                    Feature.Edit(f => f.SetConstants(constants));
+                    await CallAsync(async x =>
+                    {
+                        await x.ApplyConstants(Copies());
+                        return true;
+                    });
+                }
+                else
+                {
+                    await ReportAsync(new SecsGemException($"Stored constants refused by the equipment: {result}, using the defaults"));
+                }
             }
-            Feature.Edit(f => f.SetConstants(constants));
-            await CallAsync(async x =>
-            {
-                await x.ApplyConstants(constants.Select(y => y.CopyWith(y.Value)).ToList());
-                return true;
-            });
-        }
 
-        /// <summary>
-        /// Only now, while restoring each part saved would write the defaults of the parts not restored yet over the stored ones
-        /// </summary>
-        private async Task StartSaving()
-        {
             Feature.Saving = _settings.Save;
             try
             {
