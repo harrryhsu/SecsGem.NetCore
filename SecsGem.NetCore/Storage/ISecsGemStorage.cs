@@ -7,7 +7,7 @@ namespace SecsGem.NetCore
 
     /// <summary>
     /// Where the equipment keeps what the host configured and the spooled messages, see SecsGemOption.Storage.
-    /// Calls can come from several threads at once. SetSetting is called inside of Feature.Edit, which throws and changes nothing if it does.
+    /// Calls can come from several threads at once. SetSetting is called while other changes wait. If it throws, nothing changes.
     /// If a call throws while a message is handled, the host gets an error and the error is reported.
     /// Calls after Dispose must not throw: the server may still finish a message while it stops.
     /// </summary>

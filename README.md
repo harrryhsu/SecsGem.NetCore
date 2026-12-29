@@ -46,7 +46,7 @@ builder.Services.AddSecsGem<MyEquipment>(option =>
 builder.Build().Run();
 ```
 
-This works with any `IHost`, ASP.NET Core too. Without one, create a `SecsGemServer` with your equipment, fill it with `Feature.Edit` and call `StartAsync`.
+This works with any `IHost`, ASP.NET Core too. Without one, create a `SecsGemServer` with your equipment and the same setup, then call `StartAsync`.
 
 `MyEquipment` is where the host reaches your machine:
 
@@ -127,7 +127,7 @@ gem.Function.SetProcessState(2);
 
 // The operator did something at the machine
 gem.Function.SetEquipmentConstant(3, 80.0);
-gem.Function.ProcessProgramChanged("OXIDE", ProcessProgramChange.Edited);
+gem.Function.ProcessProgramChanged(new ProcessProgram { Id = "OXIDE", Body = body }, ProcessProgramChange.Edited);
 await gem.Function.S10F1TerminalRequest(1, "Need help");
 ```
 
@@ -190,24 +190,24 @@ If the host turned on spooling with S2F43, events, alarms, exceptions and trace 
 
 Everything the host set up is kept in `Storage`: reports, links, enabled events and alarms, constants, spooling and the spooled messages. Traces are not kept, the host sets them up again. What is stored wins over what you set up in `AddSecsGem`.
 
-It is stored by `Feature.Edit`, before anyone sees the change, so the host can rely on it once it has the reply. This also stores what your own code changes of these, such as an alarm you disable. If storing fails, nothing changed: `Edit` and `SetEquipmentConstant` throw a `SecsGemException`, the host gets S9F7, for S2F15 Busy. Edits of anything else, such as status variable values, write nothing.
+It is stored before anyone sees the change, so the host can rely on it once it has the reply. If storing fails, nothing changed: `SetEquipmentConstant` throws a `SecsGemException`, the host gets S9F7, for S2F15 Busy.
 
 - `SqliteStorage(path)` keeps it in a file, delete the file to start over.
 - `MemoryStorage` is the default, it is all gone when the process stops.
-- Or implement `ISecsGemStorage` to keep it somewhere else. Calls come from several threads at once. `SetSetting` is called inside of `Feature.Edit`, so keep it quick.
+- Or implement `ISecsGemStorage` to keep it somewhere else. Calls come from several threads at once. `SetSetting` is called while other changes wait, so keep it quick.
 
 Each part of the settings is JSON that you can read, with values and ids in the SECS format they are sent in. `SecsValue` is written like this by `System.Text.Json` too: `[{"id":{"format":"U4","value":2},"value":{"format":"F8","value":1.5}}]`. Spooled messages are kept as the SECS-II bytes they are sent as.
 
 The server disposes the storage when it stops, so give each server its own.
 
-Recipes are not stored. Save them in `ChangeProcessProgram` and add them to `ProcessPrograms` on start.
+Recipes are not stored. Save them in `ChangeProcessProgram` and add them to `ProcessPrograms` in the setup.
 
 ### Variables and events from GEM
 
 GEM asks for a set of standard ones, such as `ControlState`, `Clock` or an event for every control state change, see `GemVariable` and `GemEvent`. The library does not add them, you choose which ones the equipment has and their ids. `GemStandards.AddAll` adds all of them with ids from a start number, ones you added before keep theirs:
 
 ```csharp
-server.Feature.Edit(f =>
+builder.Services.AddSecsGem<MyEquipment>(setup: f =>
 {
     f.StatusVariables.Add(GemStandards.StatusVariable(GemVariable.ControlState, 5));
     GemStandards.AddAll(f, 900000);

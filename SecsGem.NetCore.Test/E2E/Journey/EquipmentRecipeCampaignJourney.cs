@@ -43,7 +43,7 @@ namespace SecsGem.NetCore.Test.E2E
             // The operator changes a recipe at the machine
             var change = IdOf(GemEvent.ProcessProgramChange);
             await _host.Call("subscribe", change, new[] { IdOf(GemVariable.ProcessProgramName), IdOf(GemVariable.ProcessProgramStatus) }, change);
-            _server.Function.ProcessProgramChanged("OXIDE", ProcessProgramChange.Edited);
+            _server.Function.ProcessProgramChanged(new ProcessProgram { Id = "OXIDE", Body = "TEMP=950"u8.ToArray() }, ProcessProgramChange.Edited);
             Assert.That(await EventsUntil("event"), Is.EqualTo($"[[\"event\",{change},{change},{{\"{IdOf(GemVariable.ProcessProgramName)}\":\"OXIDE\",\"{IdOf(GemVariable.ProcessProgramStatus)}\":2}}]]"));
         }
     }

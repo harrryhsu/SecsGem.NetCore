@@ -5,7 +5,7 @@ using SecsGem.NetCore.Handler;
 namespace SecsGem.NetCore
 {
     /// <summary>
-    /// The equipment side, waits for the host to connect. Add what it has with Feature.Edit, then start it.
+    /// The equipment side, waits for the host to connect. Give what it has to the constructor, then start it.
     /// </summary>
     public class SecsGemServer : SecsGemPeer<ISecsGemEquipment>, IHostedService
     {
@@ -13,7 +13,7 @@ namespace SecsGem.NetCore
         { }
 
         /// <summary>
-        /// Variables, events, alarms and so on of the equipment, add them with Feature.Edit before the server is started
+        /// Variables, events, alarms and so on of the equipment, as set up in the constructor. Change them at runtime with Function.
         /// </summary>
         public FeatureStore Feature { get; } = new();
 
@@ -46,8 +46,11 @@ namespace SecsGem.NetCore
         private int _disposed;
 
         /// <param name="equipment">Your code, called for everything the library can not do by itself. Null does only that, AddSecsGem gives it with DI.</param>
-        public SecsGemServer(SecsGemOption option, ISecsGemEquipment equipment = null) : base(option, equipment ?? new NoEquipment())
+        /// <param name="setup">Adds what the equipment has: variables, events, alarms, constants, commands, process programs</param>
+        /// <exception cref="ArgumentException">A mistake in setup, such as an id used twice</exception>
+        public SecsGemServer(SecsGemOption option, ISecsGemEquipment equipment = null, Action<SecsGemServerFeature> setup = null) : base(option, equipment ?? new NoEquipment())
         {
+            if (setup != null) Feature.Edit(setup);
             Stopping = _cts.Token;
             Function = new(this);
             State = new(this);

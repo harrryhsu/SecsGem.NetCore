@@ -63,7 +63,7 @@ namespace SecsGem.NetCore
         /// </summary>
         /// <exception cref="InvalidOperationException">Called inside of another Edit</exception>
         /// <exception cref="SecsGemException">The host settings could not be stored, nothing changed</exception>
-        public void Edit(Action<SecsGemServerFeature> change)
+        internal void Edit(Action<SecsGemServerFeature> change)
         {
             Edit(f =>
             {
@@ -74,7 +74,7 @@ namespace SecsGem.NetCore
 
         /// <inheritdoc cref="Edit(Action{SecsGemServerFeature})"/>
         /// <returns>What the callback returns</returns>
-        public T Edit<T>(Func<SecsGemServerFeature, T> change)
+        internal T Edit<T>(Func<SecsGemServerFeature, T> change)
         {
             lock (_lock)
             {
@@ -103,9 +103,9 @@ namespace SecsGem.NetCore
         // Not old, these two only make Edit(async ...) a compile error. It would commit at the first await and lose what comes after it.
 
         [Obsolete("Edit can not wait for something, do that first and call Edit with the result", true)]
-        public void Edit(Func<SecsGemServerFeature, Task> change) => throw new NotSupportedException();
+        internal void Edit(Func<SecsGemServerFeature, Task> change) => throw new NotSupportedException();
 
         [Obsolete("Edit can not wait for something, do that first and call Edit with the result", true)]
-        public void Edit<T>(Func<SecsGemServerFeature, Task<T>> change) => throw new NotSupportedException();
+        internal void Edit<T>(Func<SecsGemServerFeature, Task<T>> change) => throw new NotSupportedException();
     }
 }

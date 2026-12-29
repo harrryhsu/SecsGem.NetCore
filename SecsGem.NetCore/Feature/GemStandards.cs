@@ -2,7 +2,7 @@
 namespace SecsGem.NetCore
 {
     /// <summary>
-    /// Builds the variables and events GEM requires, with the ids you choose. Add the ones you want with Feature.Edit,
+    /// Builds the variables and events GEM requires, with the ids you choose. Add the ones you want in the setup of the server,
     /// fill the values of the status variables with Function.Read in ReadVariables.
     /// </summary>
     public static class GemStandards
@@ -29,7 +29,7 @@ namespace SecsGem.NetCore
 
         /// <summary>
         /// Add every variable and event GEM requires with the ids start plus their number, and link each event to the data variables the library sends with it.
-        /// Ones already in the feature keep their id, so add your own first to choose theirs: Feature.Edit(f => GemStandards.AddAll(f, 900000)).
+        /// Ones already in the feature keep their id, so add your own first to choose theirs: setup: f => GemStandards.AddAll(f, 900000).
         /// </summary>
         public static void AddAll(SecsGemServerFeature feature, uint start)
         {

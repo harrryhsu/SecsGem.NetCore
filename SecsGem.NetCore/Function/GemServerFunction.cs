@@ -236,11 +236,22 @@ namespace SecsGem.NetCore
         }
 
         /// <summary>
-        /// The operator created, edited or deleted a process program, change it with Feature.Edit first
+        /// The operator created, edited or deleted a process program. It is changed in ProcessPrograms, then the event is raised.
+        /// For Deleted only the Id of the program is used.
         /// </summary>
-        public void ProcessProgramChanged(string id, ProcessProgramChange change)
+        /// <exception cref="ArgumentException">Created for an id that is there, Edited or Deleted for one that is not</exception>
+        public void ProcessProgramChanged(ProcessProgram program, ProcessProgramChange change)
         {
-            Raise(GemEvent.ProcessProgramChange, new() { [GemVariable.ProcessProgramName] = id, [GemVariable.ProcessProgramStatus] = (byte)change });
+            _kernel.Feature.Edit(f =>
+            {
+                var index = f.ProcessPrograms.FindIndex(x => x.Id == program.Id);
+                if (index >= 0 == (change == ProcessProgramChange.Created)) throw new ArgumentException($"Process program {program.Id} can not be {change}", nameof(change));
+
+                if (change == ProcessProgramChange.Deleted) f.ProcessPrograms.RemoveAt(index);
+                else if (index >= 0) f.ProcessPrograms[index] = program;
+                else f.ProcessPrograms.Add(program);
+            });
+            Raise(GemEvent.ProcessProgramChange, new() { [GemVariable.ProcessProgramName] = program.Id, [GemVariable.ProcessProgramStatus] = (byte)change });
         }
 
         /// <summary>

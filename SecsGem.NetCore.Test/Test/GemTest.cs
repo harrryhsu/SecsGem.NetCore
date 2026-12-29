@@ -425,8 +425,15 @@ namespace SecsGem.NetCore.Test.Test
             _server.Function.SetEquipmentConstant(2, 80);
             await AssertReceived($"event {Id(GemEvent.ConstantChange)} 2,80");
             Assert.Throws<ArgumentException>(() => _server.Function.SetEquipmentConstant(2, 101));
-            _server.Function.ProcessProgramChanged("R1", ProcessProgramChange.Edited);
-            await AssertReceived($"event {Id(GemEvent.ProcessProgramChange)} R1,2");
+            _server.Function.ProcessProgramChanged(new ProcessProgram { Id = "R1" }, ProcessProgramChange.Created);
+            await AssertReceived($"event {Id(GemEvent.ProcessProgramChange)} R1,1");
+            Assert.That(_server.Feature.ProcessPrograms.Select(x => x.Id), Does.Contain("R1"));
+            // The status has to match the list, nothing is changed or raised otherwise
+            Assert.Throws<ArgumentException>(() => _server.Function.ProcessProgramChanged(new ProcessProgram { Id = "R1" }, ProcessProgramChange.Created));
+            Assert.Throws<ArgumentException>(() => _server.Function.ProcessProgramChanged(new ProcessProgram { Id = "R9" }, ProcessProgramChange.Edited));
+            _server.Function.ProcessProgramChanged(new ProcessProgram { Id = "R1" }, ProcessProgramChange.Deleted);
+            await AssertReceived($"event {Id(GemEvent.ProcessProgramChange)} R1,3");
+            Assert.That(_server.Feature.ProcessPrograms.Select(x => x.Id), Does.Not.Contain("R1"));
         }
 
         [Test]

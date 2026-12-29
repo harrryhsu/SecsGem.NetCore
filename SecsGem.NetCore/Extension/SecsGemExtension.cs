@@ -17,9 +17,7 @@ namespace Microsoft.Extensions.DependencyInjection
             collection.AddSingleton<SecsGemServer>(p =>
             {
                 option.Logger ??= p.GetService<ILogger<SecsGemServer>>();
-                var server = new SecsGemServer(option, p.GetRequiredService<TEquipment>());
-                if (setup != null) server.Feature.Edit(setup);
-                return server;
+                return new SecsGemServer(option, p.GetRequiredService<TEquipment>(), setup);
             });
             collection.AddHostedService(p => p.GetRequiredService<SecsGemServer>());
         }
