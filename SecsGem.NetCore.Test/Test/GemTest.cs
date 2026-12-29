@@ -1044,6 +1044,84 @@ namespace SecsGem.NetCore.Test.Test
         }
 
         /// <summary>
+        /// Holds back its reply until released, so the other side runs into T3
+        /// </summary>
+        [Handler.Common.SecsGemStream(6, 11)]
+        [Handler.Common.SecsGemFunctionType(Handler.Common.SecsGemFunctionType.ReadOnly)]
+        public class LateEventReply : Handler.Client.SecsGemClientStreamHandler
+        {
+            public static TaskCompletionSource Release = new();
+
+            public override async Task Execute()
+            {
+                await Release.Task;
+                await Context.ReplyAsync(Item.B(0));
+            }
+        }
+
+        [Handler.Common.SecsGemStream(1, 1)]
+        [Handler.Common.SecsGemFunctionType(Handler.Common.SecsGemFunctionType.Communication)]
+        public class LateS1F2 : Handler.Server.SecsGemServerStreamHandler
+        {
+            public static TaskCompletionSource Release = new();
+
+            public override async Task Execute()
+            {
+                await Release.Task;
+                await Context.ReplyAsync(Item.L());
+            }
+        }
+
+        /// <summary>
+        /// Only a host that answered has the message, one that did not still gets it later
+        /// </summary>
+        [Test]
+        public async Task Spooled_Message_The_Host_Does_Not_Answer_Is_Kept()
+        {
+            await Subscribe(10, 3);
+            await _client.Function.S2F43ResetSpooling(new() { [6] = Array.Empty<byte>() });
+            // The next link is made when this one closes
+            _server._option.T3 = 1000;
+            await Disconnect();
+            await SendLots("A");
+            await StartClient();
+
+            var errors = new System.Collections.Concurrent.ConcurrentQueue<SecsGemException>();
+            _equipment.OnError = errors.Enqueue;
+            LateEventReply.Release = new();
+            _client.Handler.Register<LateEventReply>();
+            try
+            {
+                Assert.That(await _client.Function.S6F23RequestSpooledData(), Is.EqualTo(SECS_RESPONSE.RSDA.Ok));
+                await TaskHelperWait(() => errors.Any(x => x.Code == SecsGemErrorCode.ReplyTimeout));
+                Assert.That(_server.Spool.Count, Is.EqualTo(1));
+            }
+            finally
+            {
+                LateEventReply.Release.TrySetResult();
+            }
+        }
+
+        /// <summary>
+        /// No answer is not the same as offline
+        /// </summary>
+        [Test]
+        public async Task Are_You_Online_Without_An_Answer_Throws()
+        {
+            LateS1F2.Release = new();
+            _server.Handler.Register<LateS1F2>();
+            try
+            {
+                var ex = await AssertEx.ThrowAsync<SecsGemTransactionException>(() => _client.Function.S1F1AreYouOnline());
+                Assert.That(ex.Code, Is.EqualTo(SecsGemErrorCode.ReplyTimeout));
+            }
+            finally
+            {
+                LateS1F2.Release.TrySetResult();
+            }
+        }
+
+        /// <summary>
         /// Nobody waits for a standard event, so a host that refuses one is reported
         /// </summary>
         [Test]

@@ -110,7 +110,7 @@ try
 {
     await Start("LOT-4", "OXIDE");
 }
-catch (SecsGemTransactionException)
+catch (SecsGemTransactionException ex) when (ex.Code == SecsGemErrorCode.Aborted)
 {
     Console.WriteLine("Local, but it can not start a lot");
 }

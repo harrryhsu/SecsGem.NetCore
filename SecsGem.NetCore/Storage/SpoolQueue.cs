@@ -205,7 +205,7 @@ namespace SecsGem.NetCore.Storage
                             SecsItem = message.Body == null ? null : ItemHelper.Decode(message.Body)
                         });
                     }
-                    catch (SecsGemTransactionException ex)
+                    catch (SecsGemTransactionException ex) when (ex.Code != SecsGemErrorCode.ReplyTimeout)
                     {
                         // The host has it but does not like it, sending it again would block the ones behind it
                         await _kernel.ReportAsync(ex);

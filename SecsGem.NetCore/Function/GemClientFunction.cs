@@ -67,7 +67,8 @@ namespace SecsGem.NetCore.Function
             {
                 await _kernel.SendAsync(1, 1, null, ct);
             }
-            catch (SecsGemTransactionException)
+            // Without an answer it is not known
+            catch (SecsGemTransactionException ex) when (ex.Code != SecsGemErrorCode.ReplyTimeout)
             {
                 return false;
             }
