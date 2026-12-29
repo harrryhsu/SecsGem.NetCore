@@ -127,7 +127,7 @@ namespace SecsGem.NetCore.Storage
                 await _kernel.SendAsync(message, ct);
                 return true;
             }
-            catch (SecsGemConnectionException ex) when (ex.Code is "not_connected" or "disposed")
+            catch (SecsGemConnectionException ex) when (ex.Code is SecsGemErrorCode.NotConnected or SecsGemErrorCode.Closed)
             {
                 // The connection broke before the state changed
                 if (online && !_kernel.Stopping.IsCancellationRequested) Activate();
@@ -205,16 +205,18 @@ namespace SecsGem.NetCore.Storage
                             SecsItem = message.Body == null ? null : ItemHelper.Decode(message.Body)
                         });
                     }
-                    catch (SecsGemTransactionException)
+                    catch (SecsGemTransactionException ex)
                     {
                         // The host has it but does not like it, sending it again would block the ones behind it
+                        await _kernel.ReportAsync(ex);
                     }
 
                     lock (_lock) Remove(message);
                 }
             }
-            catch (SecsGemException)
+            catch (SecsGemException ex)
             {
+                await _kernel.ReportAsync(ex);
                 _kernel.Function.Raise(GemEvent.SpoolTransmitFailure);
             }
             finally

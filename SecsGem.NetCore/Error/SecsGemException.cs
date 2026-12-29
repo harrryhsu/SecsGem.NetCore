@@ -2,16 +2,11 @@
 {
     public class SecsGemException : Exception
     {
-        public virtual SecsGemExceptionType Type => SecsGemExceptionType.General;
+        public SecsGemErrorCode Code { get; }
 
-        public string Code { get; set; }
-
-        public SecsGemException(string msg) : base(msg)
+        public SecsGemException(string msg, Exception ex = null, SecsGemErrorCode code = SecsGemErrorCode.General) : base(msg, ex)
         {
-        }
-
-        public SecsGemException(string msg, Exception ex) : base(msg, ex)
-        {
+            Code = code;
         }
     }
 }

@@ -11,7 +11,7 @@ namespace SecsGem.NetCore.Handler.Client
     {
         public override async Task Execute()
         {
-            var exception = new EquipmentException
+            var exception = new ExceptionReport
             {
                 Timestamp = Context.Message.SecsItem[0].ToText(),
                 Id = Context.Message.SecsItem[1].ToText(),

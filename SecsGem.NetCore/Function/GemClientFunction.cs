@@ -31,7 +31,7 @@ namespace SecsGem.NetCore.Function
             }
             catch (Exception ex) when (ex is NullReferenceException or IndexOutOfRangeException or (ArgumentException and not ArgumentNullException) or InvalidCastException or NotSupportedException or FormatException or OverflowException or InvalidOperationException)
             {
-                throw new SecsGemTransactionException(null, "Unexpected reply from the equipment", ex) { Code = "unexpected_reply" };
+                throw new SecsGemTransactionException(null, "Unexpected reply from the equipment", ex, SecsGemErrorCode.UnexpectedReply);
             }
         }
 

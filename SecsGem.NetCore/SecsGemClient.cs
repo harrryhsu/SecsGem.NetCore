@@ -74,11 +74,11 @@ namespace SecsGem.NetCore
             }
             catch (TimeoutException ex)
             {
-                throw new SecsGemConnectionException("Communication not established", ex) { Code = "not_established" };
+                throw new SecsGemConnectionException("Communication not established", ex, SecsGemErrorCode.NotEstablished);
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
-                throw new SecsGemConnectionException("Connection Closed") { Code = "disposed" };
+                throw new SecsGemConnectionException("Connection closed", code: SecsGemErrorCode.Closed);
             }
         }
 
@@ -88,7 +88,7 @@ namespace SecsGem.NetCore
             {
                 return await base.SendAsync(message, ct);
             }
-            catch (SecsGemTransactionException ex) when (ex.Code == "abort" && State.EquipmentOnline != false)
+            catch (SecsGemTransactionException ex) when (ex.Code == SecsGemErrorCode.Aborted && State.EquipmentOnline != false)
             {
                 // The operator may have taken the equipment offline, that is not reported. Stream 1 is only aborted while offline,
                 // other messages also in local control, so ask.

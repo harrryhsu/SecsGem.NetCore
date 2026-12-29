@@ -180,7 +180,6 @@ namespace SecsGem.NetCore.Handler.Common
                 {
                     if (!context.HasReplied) await context.Error(HsmsErrorCode.IllegalData);
                 }
-                catch (SecsGemException) { } // Already reported
                 catch (Exception error)
                 {
                     await context.Kernel.ReportAsync(new SecsGemException("Error not sent", error));

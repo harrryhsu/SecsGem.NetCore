@@ -104,12 +104,7 @@ namespace SecsGem.NetCore
         internal virtual async Task<SecsMessage> SendAsync(SecsMessage message, CancellationToken ct = default)
         {
             var link = _link;
-            if (link == null)
-            {
-                var error = new SecsGemConnectionException("Not connected") { Code = "not_connected" };
-                await ReportAsync(error);
-                throw error;
-            }
+            if (link == null) throw new SecsGemConnectionException("Not connected", code: SecsGemErrorCode.NotConnected);
 
             return await link.SendAsync(message, ct);
         }

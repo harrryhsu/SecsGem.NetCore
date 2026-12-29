@@ -23,7 +23,8 @@ namespace SecsGem.NetCore
         Task<SecsMessage> UnknownMessage(SecsMessage message) => Task.FromResult<SecsMessage>(null);
 
         /// <summary>
-        /// Something failed: the connection, a message, or another method of this handler. It is already logged, see SecsGemOption.Logger.
+        /// Something failed that no caller is told of: a message from the other side, something sent in the background, or another method of this handler.
+        /// What a call of yours throws is not sent here. What is sent here is already logged, see SecsGemOption.Logger.
         /// The other side going away is not an error, ConnectionChanged tells that.
         /// It can be called while a message is handled, which then waits until this returns.
         /// </summary>

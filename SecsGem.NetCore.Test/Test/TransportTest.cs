@@ -120,6 +120,8 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Equipment_Reports_What_It_Did_Not_Get()
         {
+            var errors = new List<SecsGemException>();
+            Equipment.Target = new FakeEquipment { OnError = x => { lock (errors) errors.Add(x); } };
             await Connect();
             var send = _server.Function.Send(new Secs4Net.SecsMessage(1, 1));
             var request = await Read();
@@ -127,7 +129,11 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(error[2..4], Is.EqualTo(new byte[] { 9, 9 }));
             // The body is the header of the message without reply
             Assert.That(error[10..], Is.EqualTo(new byte[] { 0x21, 10 }.Concat(request[..10])));
-            Assert.ThrowsAsync<SecsGemConnectionException>(() => send);
+            // The connection is still up, and the caller is the one told
+            var ex = await AssertEx.ThrowAsync<SecsGemTransactionException>(() => send);
+            Assert.That(ex.Code, Is.EqualTo(SecsGemErrorCode.ReplyTimeout));
+            await Task.Delay(200);
+            lock (errors) Assert.That(errors.Select(x => x.Message), Is.Empty);
         }
 
         [Test]
@@ -244,7 +250,7 @@ namespace SecsGem.NetCore.Test.Test
             await Read();
             _host.Dispose();
             var ex = await AssertEx.ThrowAsync<SecsGemConnectionException>(() => send);
-            Assert.That(ex.Code, Is.EqualTo("disposed"));
+            Assert.That(ex.Code, Is.EqualTo(SecsGemErrorCode.Closed));
             // Without spooling a lost connection only means that the host did not get it
             Assert.That(await alarm, Is.False);
         }
@@ -272,7 +278,7 @@ namespace SecsGem.NetCore.Test.Test
             await _client.ConnectAsync();
             await _client.State.WaitForConnection(GemConnectionState.Communicating);
             var ex = await AssertEx.ThrowAsync<SecsGemTransactionException>(() => _client.Function.S2F17DateAndTimeRequest());
-            Assert.That(ex.Code, Is.EqualTo("abort"));
+            Assert.That(ex.Code, Is.EqualTo(SecsGemErrorCode.Aborted));
         }
 
         [Test]
@@ -313,7 +319,7 @@ namespace SecsGem.NetCore.Test.Test
             _server.Handler.Register<RefuseCommunication>();
             _client.Handler.Register<HostRefusesCommunication>();
             var ex = await AssertEx.ThrowAsync<SecsGemConnectionException>(() => _client.ConnectAsync());
-            Assert.That(ex.Code, Is.EqualTo("not_established"));
+            Assert.That(ex.Code, Is.EqualTo(SecsGemErrorCode.NotEstablished));
             Assert.That(RefuseCommunication.Attempts, Is.EqualTo(1));
         }
 

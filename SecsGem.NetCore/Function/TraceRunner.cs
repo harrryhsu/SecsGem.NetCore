@@ -110,7 +110,11 @@ namespace SecsGem.NetCore.Function
                     {
                         await _kernel.Spool.SendAsync(message);
                     }
-                    catch (SecsGemException) { } // Already reported, the next sample may work again
+                    catch (SecsGemException ex)
+                    {
+                        // The next sample may work again
+                        await _kernel.ReportAsync(ex);
+                    }
                     finally
                     {
                         // Counts until the message is gone, sending can take a while

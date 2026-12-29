@@ -2,18 +2,17 @@ using Secs4Net;
 
 namespace SecsGem.NetCore.Error
 {
+    /// <summary>
+    /// The connection is up, but this message did not get the reply asked for
+    /// </summary>
     public class SecsGemTransactionException : SecsGemException
     {
-        public override SecsGemExceptionType Type => SecsGemExceptionType.Transaction;
+        /// <summary>
+        /// The reply that was not expected, or for a timeout the message sent
+        /// </summary>
+        public SecsMessage SecsMessage { get; }
 
-        public SecsMessage SecsMessage { get; set; }
-
-        public SecsGemTransactionException(SecsMessage message, string msg) : base(msg)
-        {
-            SecsMessage = message;
-        }
-
-        public SecsGemTransactionException(SecsMessage message, string msg, Exception ex) : base(msg, ex)
+        public SecsGemTransactionException(SecsMessage message, string msg, Exception ex = null, SecsGemErrorCode code = SecsGemErrorCode.General) : base(msg, ex, code)
         {
             SecsMessage = message;
         }

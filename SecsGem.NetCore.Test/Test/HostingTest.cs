@@ -27,9 +27,13 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(server.Feature.Alarms, Has.Count.EqualTo(1));
 
             ScopedEquipment.Calls.Clear();
-            // Not possible without a connection
+            // Not possible without a connection, the caller is told and Error is not called
             await AssertEx.ThrowAsync<SecsGemConnectionException>(() => server.Function.Send(new Secs4Net.SecsMessage(1, 1)));
-            await AssertEx.ThrowAsync<SecsGemConnectionException>(() => server.Function.Send(new Secs4Net.SecsMessage(1, 1)));
+            Assert.That(ScopedEquipment.Calls, Is.Empty);
+
+            // Each report gets its own scope
+            await server.ReportAsync(new SecsGemException("first"));
+            await server.ReportAsync(new SecsGemException("second"));
             Assert.That(ScopedEquipment.Calls, Is.EqualTo(new[] { "Error", "Dispose", "Error", "Dispose" }));
             // Also logged with the logger of the host
             Assert.That(logger.Errors, Has.Count.EqualTo(2));

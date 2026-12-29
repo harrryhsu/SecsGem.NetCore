@@ -100,7 +100,7 @@ Every method is optional:
 | `SetTime` | S2F31 | Refused | Refused |
 | `UnknownMessage` | A message the library does not know | S9F3 or S9F5 | S9F3 or S9F5 |
 | `ConnectionChanged`, `ControlChanged` | It already changed. In line with the messages, return quickly | | |
-| `Error` | Something failed. Not a lost connection, that is `ConnectionChanged`. In line with the messages, return quickly | | |
+| `Error` | Something failed that no call of yours is told of, see [Errors](#errors). In line with the messages, return quickly | | |
 
 They can run at the same time, so STOP gets through while START is busy. Several commands and `ReadVariables` run at once. The constants methods, `ChangeProcessProgram`, `DisplayText` and `SetTime` get one call each at a time. What `ExecuteCommand` returns is the reply, and the host waits for it no longer than its T3. For long work start it, return `AsyncCompletion` and send an event when it is done. At most `MaxRunningHandlers` (64) messages are handled at once, also counting what an old connection left running. With more the host gets busy right away (`CannotDoNow`, `Busy`, SxF0 for the others), so a host that keeps sending can not stall the equipment. S1F1, S1F13, S1F15 and S1F17 do not count, the host can always check the equipment and go online or offline.
 
@@ -247,7 +247,20 @@ There is also `TraceReceived`, `ExceptionReceived`, `DisplayText`, `ConnectionCh
 - **The client does not reconnect by itself.** Call `ConnectAsync` again after `ConnectionChanged` to `Disconnected`, but do not await it inside of a method of `ISecsGemHost`, use `Task.Run`
 - **Defining a report twice is refused**, and the equipment may still have yours from last time. Send S2F33 without reports first to delete them all
 - **Events have no variable ids on the wire.** The client fills them in for reports it defined. If the equipment already had them, call `S2F53RequestReportDefinitions` once
-- **A refused request throws** a `SecsGemTransactionException`, for example a command while the equipment is in local control
+- **A refused request throws** a `SecsGemTransactionException` with `Code` `Aborted`, for example a command while the equipment is in local control
+
+## Errors
+
+A call of yours that fails throws, and that is all: `Error` is not called for it. `Error` gets what nobody else is told of: a message from the other side that failed, an event, trace or spooled message sent in the background, a method of yours that threw. A lost connection is not an error, `ConnectionChanged` tells that.
+
+| Exception | When |
+| --- | --- |
+| `SecsGemConnectionException` | No connection, or it closed or broke. Connect again |
+| `SecsGemTransactionException` | The connection is up, but the message did not get the reply asked for. `SecsMessage` is that reply, for a timeout the message sent |
+| `SecsGemInvalidOperationException` | The equipment has to be online for this |
+| `SecsGemException` | Anything else, like an unknown id or host settings that could not be stored |
+
+`Code` says what went wrong: `NotConnected`, `Closed`, `NotEstablished`, `SendFailed`, `ReplyTimeout`, `Aborted` (SxF0), `UnexpectedReply` (also stream 9), `NotOnline`, or `General` for anything else.
 
 ## Options
 

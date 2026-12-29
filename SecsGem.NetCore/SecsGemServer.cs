@@ -166,7 +166,7 @@ namespace SecsGem.NetCore
                 }
                 catch (Exception ex)
                 {
-                    await ReportAsync(new SecsGemConnectionException("Listen Failure", ex));
+                    await ReportAsync(new SecsGemConnectionException("Listen failed", ex));
                     await Task.Delay(1000);
                 }
             }

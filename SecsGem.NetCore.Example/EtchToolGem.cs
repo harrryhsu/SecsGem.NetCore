@@ -170,7 +170,11 @@ namespace SecsGem.NetCore.Example
                 {
                     await send();
                 }
-                catch (SecsGemException) { } // The host refused it or did not answer, already logged
+                catch (SecsGemException ex)
+                {
+                    // The host refused it or did not answer. It is only thrown, Error is not called for it.
+                    Console.WriteLine($"  [tool] Event not sent: {ex.Code} {ex.Message}");
+                }
             }
         }
 

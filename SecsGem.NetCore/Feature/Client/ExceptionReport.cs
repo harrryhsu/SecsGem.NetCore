@@ -1,6 +1,6 @@
 namespace SecsGem.NetCore.Feature.Client
 {
-    public class EquipmentException
+    public class ExceptionReport
     {
         public string Timestamp { get; init; }
 

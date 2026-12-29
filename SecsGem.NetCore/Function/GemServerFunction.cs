@@ -64,7 +64,7 @@ namespace SecsGem.NetCore.Function
         {
             var alarm = _kernel.Feature.Edit(f =>
             {
-                var x = f.Alarms.FirstOrDefault(x => x.Id == id) ?? throw new SecsGemException("Id not found");
+                var x = f.Alarms.FirstOrDefault(x => x.Id == id) ?? throw new SecsGemException($"Alarm {id} not found");
                 x.Active = active;
                 return x;
             });
@@ -120,7 +120,7 @@ namespace SecsGem.NetCore.Function
             return await SendEvent(Find(id), values, ct: ct);
         }
 
-        private ICollectionEvent Find(SecsId id) => _kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Id == id) ?? throw new SecsGemException("Id not found");
+        private ICollectionEvent Find(SecsId id) => _kernel.Feature.CollectionEvents.FirstOrDefault(x => x.Id == id) ?? throw new SecsGemException($"Collection event {id} not found");
 
         private async Task<bool> SendEvent(ICollectionEvent ce, IReadOnlyDictionary<SecsId, SecsValue> values = null, bool force = false, CancellationToken ct = default)
         {
@@ -143,17 +143,14 @@ namespace SecsGem.NetCore.Function
         /// </summary>
         internal void Raise(GemEvent id, Dictionary<GemVariable, SecsValue> values = null)
         {
+            // A failure is reported by AfterMessage
             _kernel.AfterMessage(async () =>
             {
-                try
-                {
-                    // Not an error, standard events can be left out
-                    var ceid = _kernel.Feature.IdOf(id);
-                    if (ceid.IsEmpty) return;
-                    // This one is about being offline, so it is sent anyway
-                    await SendEvent(Find(ceid), ById(values), force: id == GemEvent.ControlOffline);
-                }
-                catch (SecsGemException) { } // Already reported
+                // Not an error, standard events can be left out
+                var ceid = _kernel.Feature.IdOf(id);
+                if (ceid.IsEmpty) return;
+                // This one is about being offline, so it is sent anyway
+                await SendEvent(Find(ceid), ById(values), force: id == GemEvent.ControlOffline);
             });
         }
 
@@ -196,7 +193,7 @@ namespace SecsGem.NetCore.Function
         {
             var ec = _kernel.Feature.Edit(f =>
             {
-                var x = f.EquipmentConstants.FirstOrDefault(x => x.Id == id) ?? throw new SecsGemException("Id not found");
+                var x = f.EquipmentConstants.FirstOrDefault(x => x.Id == id) ?? throw new SecsGemException($"Equipment constant {id} not found");
                 if (!x.IsValid(value, out var converted)) throw new ArgumentException($"{value} is not valid for equipment constant {id}", nameof(value));
                 x.Value = converted;
                 return x;
@@ -308,8 +305,9 @@ namespace SecsGem.NetCore.Function
             {
                 await _kernel.SendAsync(1, 1);
             }
-            catch (SecsGemException)
+            catch (SecsGemException ex)
             {
+                await _kernel.ReportAsync(ex);
                 return;
             }
             await _kernel.State.HostAnswered();

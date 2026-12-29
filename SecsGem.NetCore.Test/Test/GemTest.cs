@@ -1032,11 +1032,31 @@ namespace SecsGem.NetCore.Test.Test
             await SendLots("A", "B", "C");
             await StartClient();
 
+            var errors = new System.Collections.Concurrent.ConcurrentQueue<SecsGemException>();
+            _equipment.OnError = errors.Enqueue;
             AbortFirstEvent.Count = 0;
             _client.Handler.Register<AbortFirstEvent>();
             Assert.That(await _client.Function.S6F23RequestSpooledData(), Is.EqualTo(SECS_RESPONSE.RSDA.Ok));
             await AssertReceived("event 10 B", "event 10 C");
             await TaskHelperWait(() => !_server.Spool.Active);
+            // Nobody else is told that A is gone
+            Assert.That(errors.Select(x => x.Code), Has.Member(SecsGemErrorCode.Aborted));
+        }
+
+        /// <summary>
+        /// Nobody waits for a standard event, so a host that refuses one is reported
+        /// </summary>
+        [Test]
+        public async Task Refused_Standard_Event_Is_Reported()
+        {
+            await Subscribe(Id(GemEvent.ControlLocal));
+            var errors = new System.Collections.Concurrent.ConcurrentQueue<SecsGemException>();
+            _equipment.OnError = errors.Enqueue;
+            AbortFirstEvent.Count = 0;
+            _client.Handler.Register<AbortFirstEvent>();
+
+            Assert.That(await _server.Function.GoOnlineLocal());
+            await TaskHelperWait(() => errors.Any(x => (x.InnerException as SecsGemException)?.Code == SecsGemErrorCode.Aborted));
         }
 
         [Test]

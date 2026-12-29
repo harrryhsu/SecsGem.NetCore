@@ -29,7 +29,7 @@ namespace SecsGem.NetCore
         /// <summary>
         /// Something went wrong on the equipment, S5F9
         /// </summary>
-        Task ExceptionReceived(EquipmentException exception) => Task.CompletedTask;
+        Task ExceptionReceived(ExceptionReport exception) => Task.CompletedTask;
 
         /// <summary>
         /// The state of the connection changed, it already happened

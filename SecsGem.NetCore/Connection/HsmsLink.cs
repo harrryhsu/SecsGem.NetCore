@@ -165,10 +165,13 @@ namespace SecsGem.NetCore.Connection
                     {
                         if (await attempt(_cts.Token)) return;
                     }
-                    catch (SecsGemException) { } // Already reported by SendAsync
+                    catch (SecsGemException ex)
+                    {
+                        await _onError(ex);
+                    }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
-                        await _onError(new SecsGemException("Unexpected reply", ex));
+                        await _onError(new SecsGemException("Unexpected reply", ex, SecsGemErrorCode.UnexpectedReply));
                     }
 
                     await Task.Delay(3000, _cts.Token);
@@ -177,53 +180,52 @@ namespace SecsGem.NetCore.Connection
             catch (OperationCanceledException) { }
         }
 
+        /// <summary>
+        /// A failure is only thrown, not reported: the caller knows of it
+        /// </summary>
         /// <returns>The reply, or null if the message does not expect one</returns>
         /// <exception cref="SecsGemConnectionException"></exception>
         /// <exception cref="SecsGemTransactionException"></exception>
         public async Task<SecsMessage> SendAsync(SecsMessage message, CancellationToken ct = default)
         {
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _cts.Token);
-            SecsGemException error;
 
             try
             {
                 var reply = await _session.SendAsync(message, linked.Token).ConfigureAwait(false);
                 if (!message.ReplyExpected || (reply.S == message.S && reply.F == message.F + 1)) return reply;
 
-                error = new SecsGemTransactionException(reply, $"Unexpected Reply: {reply}") { Code = "unexpected_reply" };
+                throw new SecsGemTransactionException(reply, $"Unexpected reply: {reply}", code: SecsGemErrorCode.UnexpectedReply);
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
-                error = new SecsGemConnectionException("Connection Closed") { Code = "disposed" };
+                throw new SecsGemConnectionException("Connection closed", code: SecsGemErrorCode.Closed);
             }
             catch (SecsException ex) when (ex.SecsMessage == null)
             {
-                error = new SecsGemConnectionException(ex.Message, ex) { Code = "not_connected" };
+                throw new SecsGemConnectionException(ex.Message, ex, SecsGemErrorCode.NotConnected);
             }
             catch (SecsException ex) when (ex.SecsMessage == message)
             {
-                // Already reported through the logger, only the equipment sends stream 9
+                // Only the equipment sends stream 9
                 if (!_active && _pending.TryGetValue(message, out var id)) await ReportTimeout(message, id);
-                throw new SecsGemConnectionException(ex.Message, ex) { Code = "reply_timeout" };
+                throw new SecsGemTransactionException(message, ex.Message, ex, SecsGemErrorCode.ReplyTimeout);
             }
             catch (SecsException ex)
             {
-                var code = ex.SecsMessage.F == 0 ? "abort" : "unexpected_reply";
-                error = new SecsGemTransactionException(ex.SecsMessage, $"{ex.Message} {ex.SecsMessage}") { Code = code };
+                var code = ex.SecsMessage.F == 0 ? SecsGemErrorCode.Aborted : SecsGemErrorCode.UnexpectedReply;
+                throw new SecsGemTransactionException(ex.SecsMessage, $"{ex.Message} {ex.SecsMessage}", ex, code);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException and not SecsGemException)
             {
-                error = new SecsGemConnectionException("Message Send Error", ex);
+                throw new SecsGemConnectionException("Message not sent", ex, SecsGemErrorCode.SendFailed);
             }
             finally
             {
                 _pending.TryRemove(message, out _);
-                // secs4net completes replies on its receive loop, get off it before running user code
+                // secs4net completes replies on its receive loop, get off it before running the code of the caller
                 await Task.Yield();
             }
-
-            await _onError(error);
-            throw error;
         }
 
         private async Task ReportTimeout(SecsMessage message, int id)
@@ -273,7 +275,7 @@ namespace SecsGem.NetCore.Connection
                 _option.Log(LogLevel.Warning, "Error while closing connection", ex);
             }
 
-            _connected.TrySetException(new SecsGemConnectionException("Connection Closed") { Code = "disposed" });
+            _connected.TrySetException(new SecsGemConnectionException("Connection closed", code: SecsGemErrorCode.Closed));
             _ = _connected.Task.Exception; // Observed, nobody may be waiting for it
             _cts.Cancel();
             _session.Dispose();
@@ -300,6 +302,13 @@ namespace SecsGem.NetCore.Connection
         void ISecsGemLogger.Error(string msg, SecsMessage message, Exception ex)
         {
             if (_disposed != 0) return;
+
+            // A timeout of a message sent, its sender gets the exception. secs4net only passes the text, it names the id.
+            if (_pending.Values.Any(id => msg.StartsWith($"T3 Timeout[id=0x{id:X8}]", StringComparison.OrdinalIgnoreCase)))
+            {
+                _option.Log(LogLevel.Debug, $"{msg} {message}");
+                return;
+            }
 
             var error = new SecsGemConnectionException($"{msg} {message}", ex);
             if (_connected.TrySetException(error)) _ = _connected.Task.Exception;
