@@ -128,13 +128,6 @@ namespace SecsGem.NetCore.Test.Test
             // The body is the header of the message without reply
             Assert.That(error[10..], Is.EqualTo(new byte[] { 0x21, 10 }.Concat(request[..10])));
             Assert.ThrowsAsync<SecsGemConnectionException>(() => send);
-
-            _server._option.ConversationTimeout = 200;
-            await Write(Primary(7, 1, 5, 0x01, 0x02, 0x41, 0x01, (byte)'A', 0xB1, 0x04, 0, 0, 0, 1));
-            Assert.That((await Read())[3], Is.EqualTo(2));
-            error = await Read();
-            Assert.That(error[2..4], Is.EqualTo(new byte[] { 9, 13 }));
-            Assert.That(error[10..], Is.EqualTo(new byte[] { 0x01, 0x02, 0x41, 0x06 }.Concat("S07F03"u8.ToArray()).Concat(new byte[] { 0x41, 0x01, (byte)'A' })));
         }
 
         [Test]

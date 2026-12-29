@@ -99,11 +99,6 @@ namespace SecsGem.NetCore
         /// </summary>
         public bool SpoolOverwrite { get; set; } = false;
 
-        /// <summary>
-        /// Server only, time for the host to send a process program after it was granted, S9F13 is sent after that
-        /// </summary>
-        public int ConversationTimeout { get; set; } = 45000;
-
         internal bool LogsMessages => Logger?.IsEnabled(LogLevel.Debug) == true;
 
         internal void Log(LogLevel level, string message, Exception ex = null)

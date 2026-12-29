@@ -39,11 +39,6 @@ namespace SecsGem.NetCore
         internal VariableReader Variables { get; }
 
         /// <summary>
-        /// Announced with S7F1, not sent with S7F3 yet. Only used while a message is handled.
-        /// </summary>
-        internal Dictionary<string, object> ExpectedProcessPrograms { get; } = new();
-
-        /// <summary>
         /// Cancelled when the server stops
         /// </summary>
         internal CancellationToken Stopping { get; }
@@ -200,7 +195,6 @@ namespace SecsGem.NetCore
 
                 case HsmsLinkState.Closed:
                     _ = Task.Run(ListenAgain);
-                    ExpectedProcessPrograms.Clear();
                     await State.MoveToAsync(GemConnectionState.Disconnected);
                     break;
             }

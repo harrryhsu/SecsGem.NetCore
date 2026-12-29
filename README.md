@@ -270,7 +270,6 @@ Only for the equipment:
 | `Storage` | `MemoryStorage` | Where the host settings and spooled messages are kept, see [What survives a restart](#what-survives-a-restart) |
 | `InitialControlState` | `HostOffline` | Control state after the start |
 | `StandardIdStart` | 900000 | Ids of the GEM variables and events |
-| `ConversationTimeout` | 45000 | ms to wait for a recipe announced with S7F1 |
 | `SpoolMax`, `SpoolMaxBytes` | 10000, 100 MB | Limits for spooling, `SpoolMax = 0` turns it off |
 | `SpoolOverwrite` | `false` | Drop the oldest message instead of the new one |
 

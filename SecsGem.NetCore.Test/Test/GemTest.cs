@@ -1161,19 +1161,6 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(ex.SecsMessage.ToString(), Does.Contain($"S9F{error}"));
         }
 
-        [Test]
-        public async Task Process_Program_After_The_Timeout()
-        {
-            await _client.DisposeAsync();
-            await _server.DisposeAsync();
-            await StartServer(x => x.ConversationTimeout = 300);
-            await StartClient();
-            await _client.Function.S7F1ProcessProgramLoadInquire("R1", 1);
-            await Task.Delay(600);
-            var reply = await _client.Function.Send(new SecsMessage(7, 3) { SecsItem = Item.L(Item.A("R1"), Item.B(1)) });
-            Assert.That(reply.SecsItem.FirstValue<byte>(), Is.EqualTo((byte)SECS_RESPONSE.ACKC7.Accept));
-        }
-
         #endregion
     }
 }

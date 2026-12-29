@@ -21,9 +21,6 @@ namespace SecsGem.NetCore.Handler.Server
             var body = Context.Message.SecsItem[1].ToBytes();
             bool Exists() => kernel.Feature.ProcessPrograms.Any(x => x.Id == id);
 
-            // S7F1 is optional, not every host sends it. In line, where S7F1 keeps them.
-            await kernel.InOrderAsync(async () => kernel.ExpectedProcessPrograms.Remove(id));
-
             var program = new ProcessProgram { Id = id, Body = body };
             var change = Exists() ? ProcessProgramChange.Edited : ProcessProgramChange.Created;
             var result = await kernel.CallAsync(x => x.ChangeProcessProgram(program, change), SECS_RESPONSE.ACKC7.PermissionNotGranted);
