@@ -253,9 +253,10 @@ namespace SecsGem.NetCore.Function
         }
 
         /// <summary>
-        /// Read(variable.Standard), empty if it is not a standard one
+        /// What the library knows of a variable: Read(variable.Standard) for a standard one, its Value in Feature for the others.
+        /// Does not call ReadVariables, so it can be used in there.
         /// </summary>
-        public SecsValue Read(IVariable variable) => variable.Standard is GemVariable standard ? Read(standard) : default;
+        public SecsValue Read(IVariable variable) => variable.Standard is GemVariable standard ? Read(standard) : variable.Value;
 
         /// <summary>
         /// The operator confirmed a terminal message
