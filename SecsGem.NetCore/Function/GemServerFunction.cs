@@ -162,8 +162,9 @@ namespace SecsGem.NetCore.Function
             .ToDictionary(x => x.Id, x => x.Value);
 
         /// <summary>
-        /// Values to send for these variables, in the same order: reports, traces and S1F3. Event data first, status variables from one ReadVariables call,
-        /// constants from the feature, data variables empty outside their event.
+        /// Values to fill a report with, in the order of the variables. S1F3 and traces are filled the same way.
+        /// A value given with the event wins. Status variables come from one ReadVariables call, constants are their value in the feature,
+        /// data variables are empty outside their event.
         /// </summary>
         /// <param name="values">Values that belong to the event being sent, by variable id</param>
         /// <returns>Empty for the status variables if the equipment failed to read them</returns>
