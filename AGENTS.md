@@ -65,3 +65,4 @@ dotnet test --filter "FullyQualifiedName~Trace" # one area
 
 - Short imperative subject, saying what changes for the user: "Refuse impossible recipes in the example", "Send data variables with their event".
 - Work on a branch, `master` is the main one.
+- Commit by yourself, without asking, once a change builds and its tests pass. One commit per change, not pushed.
