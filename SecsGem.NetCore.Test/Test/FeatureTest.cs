@@ -1,3 +1,4 @@
+using SecsGem.NetCore.Standard;
 using SecsGem.NetCore.Feature.Server;
 
 namespace SecsGem.NetCore.Test.Test
@@ -134,8 +135,8 @@ namespace SecsGem.NetCore.Test.Test
         public void Every_Property_Is_Copied()
         {
             var alarm = new Alarm { Id = 5, Description = "D", Enabled = true, Active = true, Code = 3, SetEventId = 6, ClearEventId = 7 };
-            var ec = new EquipmentConstant { Id = 8, Name = "N", Unit = "U", Value = 2, Min = 1, Max = 3, Default = 2, Standard = Enum.GemVariable.Clock };
-            var ce = new CollectionEvent { Id = 9, Name = "N", Enabled = true, Standard = Enum.GemEvent.AlarmSet };
+            var ec = new EquipmentConstant { Id = 8, Name = "N", Unit = "U", Value = 2, Min = 1, Max = 3, Default = 2, Standard = GemVariable.Clock };
+            var ce = new CollectionEvent { Id = 9, Name = "N", Enabled = true, Standard = GemEvent.AlarmSet };
             _feature.Edit(f =>
             {
                 f.Alarms.Add(alarm);
@@ -186,15 +187,15 @@ namespace SecsGem.NetCore.Test.Test
         {
             _feature.Edit(f =>
             {
-                f.StatusVariables.Add(GemStandards.StatusVariable(Enum.GemVariable.ControlState, 5));
-                f.DataVariables.Add(GemStandards.DataVariable(Enum.GemVariable.AlarmId, 6));
+                f.StatusVariables.Add(GemStandards.StatusVariable(GemVariable.ControlState, 5));
+                f.DataVariables.Add(GemStandards.DataVariable(GemVariable.AlarmId, 6));
                 GemStandards.AddAll(f, 900000);
             });
-            Assert.That(_feature.StatusVariables.Count(x => x.Standard == Enum.GemVariable.ControlState), Is.EqualTo(1));
-            Assert.That(_feature.IdOf(Enum.GemVariable.ControlState), Is.EqualTo((SecsId)5));
-            Assert.That(_feature.IdOf(Enum.GemVariable.Clock), Is.EqualTo((SecsId)900001));
-            Assert.That(_feature.CollectionEvents.First(x => x.Standard == Enum.GemEvent.AlarmSet).DataVariables, Is.EqualTo(new SecsId[] { 6 }));
-            Assert.Throws<ArgumentException>(() => GemStandards.StatusVariable(Enum.GemVariable.AlarmId, 7));
+            Assert.That(_feature.StatusVariables.Count(x => x.Standard == GemVariable.ControlState), Is.EqualTo(1));
+            Assert.That(_feature.IdOf(GemVariable.ControlState), Is.EqualTo((SecsId)5));
+            Assert.That(_feature.IdOf(GemVariable.Clock), Is.EqualTo((SecsId)900001));
+            Assert.That(_feature.CollectionEvents.First(x => x.Standard == GemEvent.AlarmSet).DataVariables, Is.EqualTo(new SecsId[] { 6 }));
+            Assert.Throws<ArgumentException>(() => GemStandards.StatusVariable(GemVariable.AlarmId, 7));
         }
 
         [Test]

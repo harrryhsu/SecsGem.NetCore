@@ -1,4 +1,4 @@
-namespace SecsGem.NetCore.Enum
+namespace SecsGem.NetCore.Standard
 {
     public static class SECS_RESPONSE
     {

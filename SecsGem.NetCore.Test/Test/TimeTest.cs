@@ -1,4 +1,4 @@
-using SecsGem.NetCore.Enum;
+using SecsGem.NetCore.Standard;
 using SecsGem.NetCore.Test.Helper;
 
 namespace SecsGem.NetCore.Test.Test

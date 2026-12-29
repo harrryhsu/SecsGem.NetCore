@@ -1,5 +1,5 @@
 using SecsGem.NetCore.Helper;
-using SecsGem.NetCore.Enum;
+using SecsGem.NetCore.Standard;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Handler.Common;

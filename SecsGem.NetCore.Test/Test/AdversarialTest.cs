@@ -1,6 +1,6 @@
 using static SecsGem.NetCore.SecsValue;
 using Secs4Net;
-using SecsGem.NetCore.Enum;
+using SecsGem.NetCore.Standard;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Handler.Client;

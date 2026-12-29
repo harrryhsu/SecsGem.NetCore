@@ -1,4 +1,4 @@
-using SecsGem.NetCore.Enum;
+using SecsGem.NetCore.Standard;
 using SecsGem.NetCore.Error;
 using System.Reflection;
 using System.Threading.Channels;

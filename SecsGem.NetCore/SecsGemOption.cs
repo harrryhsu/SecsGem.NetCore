@@ -1,5 +1,5 @@
 using Microsoft.Extensions.Logging;
-using SecsGem.NetCore.Enum;
+using SecsGem.NetCore.Standard;
 using SecsGem.NetCore.State;
 using System.Net;
 using System.Text;

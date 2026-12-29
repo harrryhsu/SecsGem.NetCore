@@ -1,4 +1,4 @@
-using SecsGem.NetCore.Enum;
+using SecsGem.NetCore.Standard;
 using SecsGem.NetCore.Feature.Common;
 using SecsGem.NetCore.Helper;
 using SecsGem.NetCore.Handler.Common;

@@ -27,7 +27,7 @@ dotnet test --filter "FullyQualifiedName~Trace" # one area
 | `Feature/Server/` | What the equipment has: variables, events, reports, alarms, commands |
 | `State/` | Connection and control state |
 | `Storage/` | SQLite: host settings (`ServerSettings`) and the spool |
-| `Enum/SecsResponse.cs` | Ack codes from the standard (`SECS_RESPONSE.HCACK`, `TIAACK` and so on) |
+| `Standard/SecsResponse.cs` | Ack codes from the standard (`SECS_RESPONSE.HCACK`, `TIAACK` and so on) |
 | `SecsGem.NetCore.Example/` | An etch tool and a factory host, keep it building and in line with the README |
 
 ## Adding a message handler

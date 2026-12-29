@@ -1,5 +1,5 @@
 using Secs4Net;
-using SecsGem.NetCore.Enum;
+using SecsGem.NetCore.Standard;
 using System.Buffers;
 using System.Globalization;
 

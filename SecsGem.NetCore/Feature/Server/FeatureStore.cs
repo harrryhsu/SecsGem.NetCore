@@ -1,4 +1,4 @@
-using SecsGem.NetCore.Enum;
+using SecsGem.NetCore.Standard;
 
 namespace SecsGem.NetCore.Feature.Server
 {

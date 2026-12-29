@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Secs4Net;
-using SecsGem.NetCore.Enum;
+using SecsGem.NetCore.Standard;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Feature.Client;
 using SecsGem.NetCore.Feature.Common;

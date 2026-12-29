@@ -1,4 +1,4 @@
-namespace SecsGem.NetCore.Enum
+namespace SecsGem.NetCore.Standard
 {
     /// <summary>
     /// Function number of the stream 9 error messages
