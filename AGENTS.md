@@ -38,6 +38,7 @@ dotnet test --filter "FullyQualifiedName~Trace" # one area
 
 ## Rules that are easy to break
 
+- secs4net stays in `Connection/` and the wrapper around it (`SecsValue`, `SecsId`, `SecsFormat`, `Helper/ItemHelper.cs`). Everything else reads and builds bodies with `SecsValue`, whose reads throw `SecsValueException` for a wrong shape. A reply that throws that is the other side's fault (`SecsGemTransactionException.Guard`), anything else is ours: do not catch more to blame the peer.
 - Anything from the network is untrusted. Put a limit on what the host can make the equipment keep or do (see `TraceRunner`: number of traces, values per message, buffered bytes).
 - User code (`ISecsGemEquipment`) can block, throw or run at the same time as other calls. Do not call it under a lock, and document what happens if it throws (see the table in the README).
 - Call user code only through `CallAsync` with a fallback or `NotifyAsync`. They give each call its DI scope and report what it throws. That is why the equipment and the host are only given to the constructor.

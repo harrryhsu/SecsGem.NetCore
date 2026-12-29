@@ -1,11 +1,10 @@
-using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Helper;
 using System.Collections.Concurrent;
 using System.Globalization;
-using static Secs4Net.Item;
+using static SecsGem.NetCore.SecsValue;
 
 namespace SecsGem.NetCore.Function
 {
@@ -42,7 +41,7 @@ namespace SecsGem.NetCore.Function
         internal int Count => _traces.Count;
 
         /// <param name="request">Body of S2F23</param>
-        public SECS_RESPONSE.TIAACK Start(Item request)
+        public SECS_RESPONSE.TIAACK Start(SecsValue request)
         {
             var id = request[0].ToId();
             var total = Number(request[2]);
@@ -55,7 +54,7 @@ namespace SecsGem.NetCore.Function
             var variables = request[4].Items.Select(x => x.ToId()).ToList();
             var size = Number(request[3]);
             if (variables.Count == 0 || variables.Any(x => _kernel.Feature.FindVariable(x) is not IStatusVariable)) return SECS_RESPONSE.TIAACK.UnknownVariable;
-            if (!TryParsePeriod(request[1].ToText(), out var period)) return SECS_RESPONSE.TIAACK.InvalidPeriod;
+            if (!TryParsePeriod(request[1].ReadText(), out var period)) return SECS_RESPONSE.TIAACK.InvalidPeriod;
             if (size == 0 || size > total || size > (ulong)(MaxValuesPerMessage / variables.Count)) return SECS_RESPONSE.TIAACK.InvalidGroupSize;
             if (_traces.Count >= MaxTraces && !_traces.ContainsKey(id)) return SECS_RESPONSE.TIAACK.TooManyTraces;
 
@@ -82,7 +81,7 @@ namespace SecsGem.NetCore.Function
             try
             {
                 using var timer = new PeriodicTimer(period);
-                var values = new List<Item>();
+                var values = new List<SecsValue>();
                 var sample = 0UL;
 
                 while (sample < total && await timer.WaitForNextTickAsync(cts.Token))
@@ -103,7 +102,7 @@ namespace SecsGem.NetCore.Function
 
                     var message = new SecsMessage(6, 1, false)
                     {
-                        SecsItem = L(id.ToItem(), sample <= uint.MaxValue ? U4((uint)sample) : U8(sample), A(DateTime.Now.ToSecsTime(_kernel._option.TimeFormat)), L(values.ToArray()))
+                        Body = L(id.ToValue(), sample <= uint.MaxValue ? U4((uint)sample) : U8(sample), A(DateTime.Now.ToSecsTime(_kernel._option.TimeFormat)), L(values.ToArray()))
                     };
                     values.Clear();
                     try
@@ -137,9 +136,9 @@ namespace SecsGem.NetCore.Function
             _traces.TryRemove(new(id, cts));
         }
 
-        private static int CountItems(Item item) => item.Format == SecsFormat.List ? 1 + item.Items.Sum(CountItems) : 1;
+        private static int CountItems(SecsValue item) => item.Format == SecsFormat.List ? 1 + item.Items.Sum(CountItems) : 1;
 
-        private static ulong Number(Item item) => ulong.Parse(item.ToText() ?? "", CultureInfo.InvariantCulture);
+        private static ulong Number(SecsValue item) => ulong.Parse(item.ReadText() ?? "", CultureInfo.InvariantCulture);
 
         /// <summary>
         /// hhmmss or hhmmsscc

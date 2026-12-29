@@ -1,7 +1,6 @@
-using Secs4Net;
 using SecsGem.NetCore.Handler.Common;
 using SecsGem.NetCore.Helper;
-using static Secs4Net.Item;
+using static SecsGem.NetCore.SecsValue;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -11,7 +10,7 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            await Context.ReplyAsync(B((byte)Context.Kernel.Traces.Start(Context.Message.SecsItem)));
+            await Context.ReplyAsync(B((byte)Context.Kernel.Traces.Start(Context.Message.Root)));
         }
     }
 }

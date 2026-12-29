@@ -162,9 +162,9 @@ Read `Feature` from any thread without a lock. What you read does not change lat
 
 Ids are numbers or text. Use numbers, not every host takes text. Status variables, data variables and constants share one id space.
 
-Values are `SecsValue`. Set one from a C# value and it is sent in that format: `250` is I4, `250u` is U4, `25.5` is F8, `"abc"` is text, `new[] { 1, 2 }` is an I4 array, `byte[]` is Binary. Use `SecsValue.List`, `SecsValue.U1` and `SecsValue.J` for the rest. `default` is an empty list, which GEM reads as unknown.
+Values are `SecsValue`. Set one from a C# value and it is sent in that format: `250` is I4, `250u` is U4, `25.5` is F8, `"abc"` is text, `new[] { 1, 2 }` is an I4 array, `byte[]` is Binary. Use `SecsValue.L`, `SecsValue.U1` and `SecsValue.J` for the rest. `default` is an empty list, which GEM reads as unknown.
 
-Read one with `ToInt32()`, `ToDouble()`, `ToArray<int>()` and so on. They take any format the value fits in exactly, so a U1 `5` reads as `5` with `ToInt32()`, and throw `InvalidCastException` if it does not fit, like `1.5` with `ToInt32()`. `ToText()` never throws: it gives the text, numbers with spaces between them, or `null` for a list.
+Read one with `ToInt32()`, `ToDouble()`, `ToArray<int>()` and so on. They take any format the value fits in exactly, so a U1 `5` reads as `5` with `ToInt32()`, and throw `SecsValueException`, an `InvalidCastException`, if it does not fit, like `1.5` with `ToInt32()`. `Items` and `value[i]` throw it too if the value is not a list or has no such item. `ToText()` never throws: it gives the text, numbers with spaces between them, or `null` for a list.
 
 A constant from the host is converted to the format of the current value. A single value takes one element, an array takes any number.
 
@@ -256,11 +256,11 @@ A call of yours that fails throws, and that is all: `Error` is not called for it
 | Exception | When |
 | --- | --- |
 | `SecsGemConnectionException` | No connection, or it closed or broke. Connect again |
-| `SecsGemTransactionException` | The connection is up, but the message did not get the reply asked for. `SecsMessage` is that reply, for a timeout the message sent |
+| `SecsGemTransactionException` | The connection is up, but the message did not get the reply asked for. `SecsMessage` is that reply, for a timeout the message sent, null if the reply could not be read |
 | `SecsGemInvalidOperationException` | The equipment has to be online for this |
 | `SecsGemException` | Anything else, like an unknown id or host settings that could not be stored |
 
-`Code` says what went wrong: `NotConnected`, `Closed`, `NotEstablished`, `SendFailed`, `ReplyTimeout`, `Aborted` (SxF0), `UnexpectedReply` (also stream 9), `NotOnline`, or `General` for anything else.
+`Code` says what went wrong: `NotConnected`, `Closed`, `NotEstablished`, `SendFailed`, `ReplyTimeout`, `Aborted` (SxF0), `UnexpectedReply` (also stream 9, and a reply of the wrong shape), `NotOnline`, or `General` for anything else.
 
 ## Options
 
@@ -302,14 +302,14 @@ The client has a method for each of them except S2F49, S6F15 and S6F19, use `Sen
 
 Not there: limits monitoring, S9F11, enhanced recipes, and recipe transfer started by the equipment.
 
-For anything else, `Send` sends any message and `UnknownMessage` answers any message. To add a message, or replace how a known one is handled, register a handler:
+For anything else, `Send` sends any message and `UnknownMessage` answers any message. A message is a `SecsMessage`, with its body as a `SecsValue`: `new SecsMessage(64, 1) { Body = SecsValue.L(1u, "x") }`. To add a message, or replace how a known one is handled, register a handler:
 
 ```csharp
 [SecsGemStream(64, 1)]
 [SecsGemFunctionType(SecsGemFunctionType.ReadOnly)] // allowed while online
 public class S64F1 : SecsGemServerStreamHandler
 {
-    public override async Task Execute() => await Context.ReplyAsync(Item.A("Hello"));
+    public override async Task Execute() => await Context.ReplyAsync(SecsValue.A($"Hello {Context.Message.Body?[0].ToText()}"));
 }
 ```
 
@@ -317,7 +317,7 @@ public class S64F1 : SecsGemServerStreamHandler
 gem.Handler.Register<S64F1>();
 ```
 
-A handler runs in line with the messages, the next one waits for it. For something slow, like calling your equipment, put it in the background with `[SecsGemLane(SecsGemLane.Parallel)]`, or one of the other lanes to get one at a time in order. Override `Busy` with the reply that says busy, for when too many messages are handled already, otherwise the host gets SxF0.
+A handler runs in line with the messages, the next one waits for it. For something slow, like calling your equipment, put it in the background with `[SecsGemLane(SecsGemLane.Parallel)]`, or one of the other lanes to get one at a time in order. Override `Busy` with the reply that says busy, for when too many messages are handled already, otherwise the host gets SxF0. If reading the message throws, because it is not of the shape you expect, the other side gets S9F7 and `Error` is called, so there is no need to check the shape first.
 
 ## Tests
 

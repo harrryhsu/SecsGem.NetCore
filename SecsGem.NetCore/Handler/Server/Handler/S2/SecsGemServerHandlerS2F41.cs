@@ -1,9 +1,8 @@
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Helper;
-using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Handler.Common;
-using static Secs4Net.Item;
+using static SecsGem.NetCore.SecsValue;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -12,25 +11,25 @@ namespace SecsGem.NetCore.Handler.Server
     [SecsGemLane(SecsGemLane.Parallel)]
     public class SecsGemServerHandlerS2F41 : SecsGemServerStreamHandler
     {
-        public override Item Busy => L(B((byte)SECS_RESPONSE.HCACK.CannotDoNow), L());
+        public override SecsValue? Busy => L(B((byte)SECS_RESPONSE.HCACK.CannotDoNow), L());
 
         public override async Task Execute()
         {
-            var item = Context.Message.SecsItem;
-            await Run(Context, item[0].ToText(), item[1]);
+            var item = Context.Message.Root;
+            await Run(Context, item[0].ReadText(), item[1]);
         }
 
-        internal static async Task Run(SecsGemRequestContext<SecsGemServer> context, string name, Item param, string target = null)
+        internal static async Task Run(SecsGemRequestContext<SecsGemServer> context, string name, SecsValue param, string target = null)
         {
             // CPACK of S2F42 is binary, CEPACK of S2F50 is U1
-            Item Error(SECS_RESPONSE.CPACK error) => context.Message.F == 49 ? U1((byte)error) : B((byte)error);
+            SecsValue Error(SECS_RESPONSE.CPACK error) => context.Message.F == 49 ? U1((byte)error) : B((byte)error);
             Task Reply(CommandResult result) => context.ReplyAsync(L(
                 B((byte)result.Code),
                 L(result.Parameters.Select(x => L(A(x.Name), Error(x.Error))).ToArray())
             ));
 
             var kernel = context.Kernel;
-            var pairs = param.Items.Select(x => (Name: x[0].ToText(), Value: x[1].ToSecsValue())).ToList();
+            var pairs = param.Items.Select(x => (Name: x[0].ReadText(), Value: x[1])).ToList();
             var command = kernel.Feature.Commands.FirstOrDefault(x => x.Name == name);
             if (command == null)
             {

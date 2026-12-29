@@ -1,9 +1,8 @@
 using SecsGem.NetCore.Helper;
-using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Handler.Common;
-using static Secs4Net.Item;
+using static SecsGem.NetCore.SecsValue;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -13,7 +12,7 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var reports = Context.Message.SecsItem[1].Items
+            var reports = Context.Message.Root[1].Items
                 .Select(x => (Id: x[0].ToId(), Variables: x[1].Items.Select(y => y.ToId()).ToList()))
                 .ToList();
 

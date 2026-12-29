@@ -37,9 +37,10 @@ namespace SecsGem.NetCore
 
         internal static SecsId From(Item item)
         {
-            return item.Format is SecsFormat.ASCII or SecsFormat.JIS8
+            var format = (SecsFormat)(int)item.Format;
+            return format is SecsFormat.ASCII or SecsFormat.JIS8
                 ? new(item.GetString(), SecsFormat.ASCII)
-                : new(item.ToULongs().Single().ToString(CultureInfo.InvariantCulture), item.Format);
+                : new(item.ToULongs().Single().ToString(CultureInfo.InvariantCulture), format);
         }
 
         /// <summary>
@@ -47,10 +48,11 @@ namespace SecsGem.NetCore
         /// </summary>
         internal static List<SecsId> FromMany(Item item)
         {
-            if (item.Format == SecsFormat.List) return item.Items.Select(From).ToList();
+            var format = (SecsFormat)(int)item.Format;
+            if (format == SecsFormat.List) return item.Items.Select(From).ToList();
             if (item.Count == 0) return new();
-            if (item.Format is SecsFormat.ASCII or SecsFormat.JIS8) return new() { From(item) };
-            return item.ToULongs().Select(x => new SecsId(x.ToString(CultureInfo.InvariantCulture), item.Format)).ToList();
+            if (format is SecsFormat.ASCII or SecsFormat.JIS8) return new() { From(item) };
+            return item.ToULongs().Select(x => new SecsId(x.ToString(CultureInfo.InvariantCulture), format)).ToList();
         }
 
         /// <summary>
@@ -59,11 +61,13 @@ namespace SecsGem.NetCore
         internal static Item ToItem(IEnumerable<SecsId> ids)
         {
             var items = ids.Select(x => x.ToItem()).ToArray();
-            if (items.Any(x => x.Format == SecsFormat.ASCII)) return Item.L(items);
+            if (items.Any(x => x.Format == Secs4Net.SecsFormat.ASCII)) return Item.L(items);
 
             var numbers = items.Select(x => x.ToULongs().Single()).ToArray();
             return numbers.All(x => x <= uint.MaxValue) ? Item.U4(numbers.Select(x => (uint)x).ToArray()) : Item.U8(numbers);
         }
+
+        internal SecsValue ToValue() => new(ToItem());
 
         internal Item ToItem()
         {

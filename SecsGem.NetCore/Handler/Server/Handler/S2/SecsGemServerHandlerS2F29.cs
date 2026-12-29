@@ -1,8 +1,7 @@
 using SecsGem.NetCore.Helper;
-using Secs4Net;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Handler.Common;
-using static Secs4Net.Item;
+using static SecsGem.NetCore.SecsValue;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -13,13 +12,13 @@ namespace SecsGem.NetCore.Handler.Server
         public override async Task Execute()
         {
             IEnumerable<IEquipmentConstant> items;
-            if (Context.Message.SecsItem.Count == 0)
+            if (Context.Message.Root.Count == 0)
             {
                 items = Context.Kernel.Feature.EquipmentConstants;
             }
             else
             {
-                items = Context.Message.SecsItem.Items.Select(x =>
+                items = Context.Message.Root.Items.Select(x =>
                     Context.Kernel.Feature.EquipmentConstants.FirstOrDefault(y => y.Id == x.ToId())
                     ?? new EquipmentConstant { Id = x.ToId() }
                 ).ToList();
@@ -27,7 +26,7 @@ namespace SecsGem.NetCore.Handler.Server
 
             await Context.ReplyAsync(L(
                 items.Select(x => L(
-                    x.Id.ToItem(),
+                    x.Id.ToValue(),
                     A(x.Name),
                     OrEmptyText(x.Min),
                     OrEmptyText(x.Max),
@@ -38,6 +37,6 @@ namespace SecsGem.NetCore.Handler.Server
         }
 
         // No limit or no default is sent as empty text
-        private static Item OrEmptyText(SecsValue x) => x.IsEmpty ? A("") : x.Item;
+        private static SecsValue OrEmptyText(SecsValue x) => x.IsEmpty ? A("") : x;
     }
 }

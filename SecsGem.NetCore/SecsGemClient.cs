@@ -1,4 +1,3 @@
-using Secs4Net;
 using SecsGem.NetCore.Connection;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Feature.Client;
@@ -117,7 +116,7 @@ namespace SecsGem.NetCore
             }
         }
 
-        private protected override Task HandleMessage(HsmsLink link, PrimaryMessageWrapper message)
+        private protected override Task HandleMessage(HsmsLink link, HsmsRequest message)
         {
             return Handler.Handle(new SecsGemRequestContext<SecsGemClient>(this, link, message));
         }

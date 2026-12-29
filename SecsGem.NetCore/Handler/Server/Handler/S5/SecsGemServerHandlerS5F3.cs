@@ -1,7 +1,6 @@
 using SecsGem.NetCore.Helper;
-using Secs4Net;
 using SecsGem.NetCore.Handler.Common;
-using static Secs4Net.Item;
+using static SecsGem.NetCore.SecsValue;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -11,8 +10,8 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var enabled = Context.Message.SecsItem[0].FirstValue<byte>() == 128;
-            var item = Context.Message.SecsItem[1];
+            var enabled = Context.Message.Root[0].ToByte() == 128;
+            var item = Context.Message.Root[1];
             // A zero-length ALID is every alarm
             var all = item.Count == 0;
             var id = all ? default : item.ToId();

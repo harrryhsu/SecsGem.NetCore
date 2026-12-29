@@ -1,6 +1,5 @@
-using Secs4Net;
 using SecsGem.NetCore.Handler.Common;
-using static Secs4Net.Item;
+using static SecsGem.NetCore.SecsValue;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -15,7 +14,7 @@ namespace SecsGem.NetCore.Handler.Server
             await Context.ReplyAsync(L(
                 alarms.Select(x => L(
                     B(x.Alcd),
-                    x.Id.ToItem(),
+                    x.Id.ToValue(),
                     A(x.Description)
                 )).ToArray()
             ));

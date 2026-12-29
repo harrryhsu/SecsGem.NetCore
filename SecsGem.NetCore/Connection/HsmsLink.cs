@@ -6,6 +6,9 @@ using System.Collections.Concurrent;
 
 namespace SecsGem.NetCore.Connection
 {
+    // The only folder that knows secs4net, everything else sees SecsGem.NetCore.SecsMessage and SecsValue
+    using RawMessage = Secs4Net.SecsMessage;
+
     internal enum HsmsLinkState
     {
         Connected,
@@ -30,7 +33,7 @@ namespace SecsGem.NetCore.Connection
 
         private readonly Action<HsmsLink, HsmsLinkState> _onState;
 
-        private readonly Func<HsmsLink, PrimaryMessageWrapper, Task> _onMessage;
+        private readonly Func<HsmsLink, HsmsRequest, Task> _onMessage;
 
         private readonly Func<SecsGemException, Task> _onError;
 
@@ -43,7 +46,7 @@ namespace SecsGem.NetCore.Connection
         /// <summary>
         /// System bytes of the messages waiting for a reply
         /// </summary>
-        private readonly ConcurrentDictionary<SecsMessage, int> _pending = new(ReferenceEqualityComparer.Instance);
+        private readonly ConcurrentDictionary<RawMessage, int> _pending = new(ReferenceEqualityComparer.Instance);
 
         private readonly bool _active;
 
@@ -73,7 +76,7 @@ namespace SecsGem.NetCore.Connection
             SecsGemOption option,
             bool active,
             Action<HsmsLink, HsmsLinkState> onState,
-            Func<HsmsLink, PrimaryMessageWrapper, Task> onMessage,
+            Func<HsmsLink, HsmsRequest, Task> onMessage,
             Func<SecsGemException, Task> onError
         )
         {
@@ -141,7 +144,7 @@ namespace SecsGem.NetCore.Connection
 
                 await foreach (var message in _session.GetPrimaryMessageAsync(_cts.Token))
                 {
-                    await _onMessage(this, message);
+                    await _onMessage(this, new HsmsRequest(message));
                 }
             }
             catch (OperationCanceledException) { }
@@ -189,13 +192,19 @@ namespace SecsGem.NetCore.Connection
         public async Task<SecsMessage> SendAsync(SecsMessage message, CancellationToken ct = default)
         {
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _cts.Token);
+            var raw = ToRaw(message);
 
             try
             {
-                var reply = await _session.SendAsync(message, linked.Token).ConfigureAwait(false);
-                if (!message.ReplyExpected || (reply.S == message.S && reply.F == message.F + 1)) return reply;
+                var reply = await _session.SendAsync(raw, linked.Token).ConfigureAwait(false);
+                if (!message.ReplyExpected) return null;
+                if (reply.S == message.S && reply.F == message.F + 1) return ToMessage(reply);
 
-                throw new SecsGemTransactionException(reply, $"Unexpected reply: {reply}", code: SecsGemErrorCode.UnexpectedReply);
+                throw new SecsGemTransactionException(ToHeader(reply), $"Unexpected reply: {reply}", code: SecsGemErrorCode.UnexpectedReply);
+            }
+            catch (SecsValueException ex)
+            {
+                throw new SecsGemTransactionException(null, $"Unexpected reply to {message}: {ex.Message}", ex, SecsGemErrorCode.UnexpectedReply);
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
@@ -205,16 +214,16 @@ namespace SecsGem.NetCore.Connection
             {
                 throw new SecsGemConnectionException(ex.Message, ex, SecsGemErrorCode.NotConnected);
             }
-            catch (SecsException ex) when (ex.SecsMessage == message)
+            catch (SecsException ex) when (ex.SecsMessage == raw)
             {
                 // Only the equipment sends stream 9
-                if (!_active && _pending.TryGetValue(message, out var id)) await ReportTimeout(message, id);
+                if (!_active && _pending.TryGetValue(raw, out var id)) await ReportTimeout(raw, id);
                 throw new SecsGemTransactionException(message, ex.Message, ex, SecsGemErrorCode.ReplyTimeout);
             }
             catch (SecsException ex)
             {
                 var code = ex.SecsMessage.F == 0 ? SecsGemErrorCode.Aborted : SecsGemErrorCode.UnexpectedReply;
-                throw new SecsGemTransactionException(ex.SecsMessage, $"{ex.Message} {ex.SecsMessage}", ex, code);
+                throw new SecsGemTransactionException(ToHeader(ex.SecsMessage), $"{ex.Message} {ex.SecsMessage}", ex, code);
             }
             catch (Exception ex) when (ex is not OperationCanceledException and not SecsGemException)
             {
@@ -222,17 +231,17 @@ namespace SecsGem.NetCore.Connection
             }
             finally
             {
-                _pending.TryRemove(message, out _);
+                _pending.TryRemove(raw, out _);
                 // secs4net completes replies on its receive loop, get off it before running the code of the caller
                 await Task.Yield();
             }
         }
 
-        private async Task ReportTimeout(SecsMessage message, int id)
+        private async Task ReportTimeout(RawMessage message, int id)
         {
             try
             {
-                await _session.SendAsync(new SecsMessage(9, 9, false) { SecsItem = Item.B(GetHeader(message, id)) }, _cts.Token);
+                await _session.SendAsync(new RawMessage(9, 9, false) { SecsItem = Item.B(GetHeader(message, id)) }, _cts.Token);
             }
             catch (Exception ex)
             {
@@ -243,7 +252,7 @@ namespace SecsGem.NetCore.Connection
         /// <summary>
         /// Header of a message as stream 9 wants it
         /// </summary>
-        public byte[] GetHeader(SecsMessage message, int id)
+        public byte[] GetHeader(RawMessage message, int id)
         {
             var header = new MessageHeader
             {
@@ -282,12 +291,12 @@ namespace SecsGem.NetCore.Connection
             _onState(this, HsmsLinkState.Closed);
         }
 
-        void ISecsGemLogger.MessageIn(SecsMessage msg, int id)
+        void ISecsGemLogger.MessageIn(RawMessage msg, int id)
         {
             if (_option.LogsMessages) _option.Log(LogLevel.Debug, $"RECV [{id:X8}] {msg}");
         }
 
-        void ISecsGemLogger.MessageOut(SecsMessage msg, int id)
+        void ISecsGemLogger.MessageOut(RawMessage msg, int id)
         {
             if (msg.ReplyExpected) _pending[msg] = id;
             if (_option.LogsMessages) _option.Log(LogLevel.Debug, $"SEND [{id:X8}] {msg}");
@@ -299,7 +308,7 @@ namespace SecsGem.NetCore.Connection
 
         void ISecsGemLogger.Warning(string msg) => _option.Log(LogLevel.Warning, msg);
 
-        void ISecsGemLogger.Error(string msg, SecsMessage message, Exception ex)
+        void ISecsGemLogger.Error(string msg, RawMessage message, Exception ex)
         {
             if (_disposed != 0) return;
 
@@ -332,5 +341,25 @@ namespace SecsGem.NetCore.Connection
             }
             return false;
         }
+
+        #region Conversion
+
+        /// <exception cref="SecsValueException">The body is nested too deep</exception>
+        internal static SecsMessage ToMessage(RawMessage message) => new(message.S, message.F, message.ReplyExpected)
+        {
+            Body = message.SecsItem == null ? (SecsValue?)null : SecsValue.FromNetwork(message.SecsItem)
+        };
+
+        /// <summary>
+        /// Without the body, for a message that is only told about
+        /// </summary>
+        internal static SecsMessage ToHeader(RawMessage message) => new(message.S, message.F, message.ReplyExpected);
+
+        internal static RawMessage ToRaw(SecsMessage message) => new(message.S, message.F, message.ReplyExpected)
+        {
+            SecsItem = message.Body?.Item
+        };
+
+        #endregion
     }
 }

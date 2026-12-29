@@ -28,7 +28,7 @@ namespace SecsGem.NetCore.Test.Test
 
             ScopedEquipment.Calls.Clear();
             // Not possible without a connection, the caller is told and Error is not called
-            await AssertEx.ThrowAsync<SecsGemConnectionException>(() => server.Function.Send(new Secs4Net.SecsMessage(1, 1)));
+            await AssertEx.ThrowAsync<SecsGemConnectionException>(() => server.Function.Send(new SecsMessage(1, 1)));
             Assert.That(ScopedEquipment.Calls, Is.Empty);
 
             // Each report gets its own scope

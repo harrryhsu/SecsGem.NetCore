@@ -1,9 +1,8 @@
-using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Helper;
 using SecsGem.NetCore.State;
-using static Secs4Net.Item;
+using static SecsGem.NetCore.SecsValue;
 
 namespace SecsGem.NetCore.Storage
 {
@@ -59,9 +58,9 @@ namespace SecsGem.NetCore.Storage
         /// <summary>
         /// Body of S2F43, replaces the selection
         /// </summary>
-        public void Select(Item[] streams)
+        public void Select(IReadOnlyList<SecsValue> streams)
         {
-            var selected = streams.ToDictionary(x => (byte)x[0].ToULongs().Single(), x => x[1].Items.Select(y => (byte)y.ToULongs().Single()).ToArray());
+            var selected = streams.ToDictionary(x => (byte)x[0].ToULong(), x => x[1].Items.Select(y => (byte)y.ToULong()).ToArray());
             // Stored first, the host relies on it once it has the reply
             _kernel.SaveSpool(selected);
             _selected = selected;
@@ -143,7 +142,7 @@ namespace SecsGem.NetCore.Storage
                 if (!Active || !_selected.TryGetValue(message.S, out var functions) || (functions.Length > 0 && !functions.Contains(message.F))) return null;
 
                 Total++;
-                var body = message.SecsItem?.Encode();
+                var body = message.Body?.Encode();
                 var size = body?.Length ?? 0;
                 while (Count >= _kernel._option.SpoolMax || _bytes + size > _kernel._option.SpoolMaxBytes)
                 {
@@ -202,7 +201,7 @@ namespace SecsGem.NetCore.Storage
                     {
                         await _kernel.SendAsync(new SecsMessage(message.Stream, message.Function, message.ReplyExpected)
                         {
-                            SecsItem = message.Body == null ? null : ItemHelper.Decode(message.Body)
+                            Body = message.Body == null ? (SecsValue?)null : SecsValue.Decode(message.Body)
                         });
                     }
                     catch (SecsGemTransactionException ex) when (ex.Code != SecsGemErrorCode.ReplyTimeout)

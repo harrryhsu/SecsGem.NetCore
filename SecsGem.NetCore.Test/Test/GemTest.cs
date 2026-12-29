@@ -1,3 +1,4 @@
+using static SecsGem.NetCore.SecsValue;
 using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
@@ -420,7 +421,7 @@ namespace SecsGem.NetCore.Test.Test
 
             await _server.Function.S5F1AlarmReportSend(7);
             await AssertReceived("alarm 7 True", $"event {Id(GemEvent.AlarmSet)} 7");
-            Assert.That(await Read(GemVariable.AlarmsSet), Is.EqualTo(SecsValue.List(7u)));
+            Assert.That(await Read(GemVariable.AlarmsSet), Is.EqualTo(SecsValue.L(7u)));
 
             _server.Function.SetEquipmentConstant(2, 80);
             await AssertReceived($"event {Id(GemEvent.ConstantChange)} 2,80");
@@ -486,11 +487,11 @@ namespace SecsGem.NetCore.Test.Test
             foreach (var (id, code) in new[] { ("GOOD", 0), ("BAD", 3), ("CRASH", 1) })
             {
                 await _client.Function.S7F1ProcessProgramLoadInquire(id, 1);
-                var reply = await _client.Function.Send(new SecsMessage(7, 3) { SecsItem = Item.L(Item.A(id), Item.B(1)) });
-                Assert.That(reply.SecsItem.FirstValue<byte>(), Is.EqualTo(code), id);
+                var reply = await _client.Function.Send(new SecsMessage(7, 3) { Body = L(A(id), B(1)) });
+                Assert.That(reply.Root.ToByte(), Is.EqualTo(code), id);
             }
             Assert.That(_server.Feature.ProcessPrograms.Select(x => x.Id), Is.EqualTo(new[] { "GOOD" }));
-            await _client.Function.Send(new SecsMessage(7, 17) { SecsItem = Item.L(Item.A("GOOD")) });
+            await _client.Function.Send(new SecsMessage(7, 17) { Body = L(A("GOOD")) });
 
             await _client.DisposeAsync();
             await _server.State.WaitForConnection(GemConnectionState.Disconnected, 3000);
@@ -514,8 +515,8 @@ namespace SecsGem.NetCore.Test.Test
             };
             Assert.That((await _client.Function.S2F41HostCommandSend("START", new())).Code, Is.EqualTo(SECS_RESPONSE.HCACK.CannotDoNow));
 
-            var reply = await _client.Function.Send(new SecsMessage(2, 49) { SecsItem = Item.L(Item.U4(0), Item.A("chamber3"), Item.A("START"), Item.L(Item.L(Item.A("LOT"), Item.A("1")))) });
-            Assert.That(reply.SecsItem[0].FirstValue<byte>(), Is.EqualTo(0));
+            var reply = await _client.Function.Send(new SecsMessage(2, 49) { Body = L(U4(0), A("chamber3"), A("START"), L(L(A("LOT"), A("1")))) });
+            Assert.That(reply.Root[0].ToByte(), Is.EqualTo(0));
             Assert.That(target, Is.EqualTo("chamber3"));
         }
 
@@ -523,8 +524,8 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Single_Report()
         {
             await Subscribe(10, 1, 2);
-            var reply = await _client.Function.Send(new SecsMessage(6, 19) { SecsItem = Item.A("R10") });
-            Assert.That(reply.SecsItem.Items.Select(x => x.FirstValue<int>()), Is.EqualTo(new[] { 20, 50 }));
+            var reply = await _client.Function.Send(new SecsMessage(6, 19) { Body = A("R10") });
+            Assert.That(reply.Root.Items.Select(x => x.ToInt32()), Is.EqualTo(new[] { 20, 50 }));
         }
 
         #endregion
@@ -618,8 +619,8 @@ namespace SecsGem.NetCore.Test.Test
             await _server.Function.S5F1AlarmReportSend(7);
             await AssertReceived("event " + Id(GemEvent.AlarmSet) + " 7");
             // Asked later, the value is not kept
-            var reply = await _client.Function.Send(new SecsMessage(6, 15) { SecsItem = Item.U4(Ids + (uint)GemEvent.AlarmSet) });
-            Assert.That(reply.SecsItem[2][0][1][0].Count, Is.EqualTo(0));
+            var reply = await _client.Function.Send(new SecsMessage(6, 15) { Body = U4(Ids + (uint)GemEvent.AlarmSet) });
+            Assert.That(reply.Root[2][0][1][0].Count, Is.EqualTo(0));
         }
 
         [Test]
@@ -649,13 +650,13 @@ namespace SecsGem.NetCore.Test.Test
             _equipment.OnText = _ => throw new Exception("No screen");
             foreach (var message in new[]
             {
-                new SecsMessage(10, 3) { SecsItem = Item.L(Item.B(1), Item.A("x")) },
-                new SecsMessage(10, 5) { SecsItem = Item.L(Item.B(1), Item.L(Item.A("x"))) },
-                new SecsMessage(10, 9) { SecsItem = Item.L(Item.A("x")) },
-                new SecsMessage(2, 31) { SecsItem = Item.A("2026-01-01T00:00:00") },
+                new SecsMessage(10, 3) { Body = L(B(1), A("x")) },
+                new SecsMessage(10, 5) { Body = L(B(1), L(A("x"))) },
+                new SecsMessage(10, 9) { Body = L(A("x")) },
+                new SecsMessage(2, 31) { Body = A("2026-01-01T00:00:00") },
             })
             {
-                Assert.That((await _client.Function.Send(message)).SecsItem.FirstValue<byte>(), Is.EqualTo(1), message.ToString());
+                Assert.That((await _client.Function.Send(message)).Root.ToByte(), Is.EqualTo(1), message.ToString());
             }
         }
 
@@ -933,9 +934,9 @@ namespace SecsGem.NetCore.Test.Test
             await _client.Function.S2F43ResetSpooling(new() { [6] = Array.Empty<byte>() });
             foreach (var (stream, function, code) in new (byte, byte, byte)[] { (1, 1, 1), (99, 1, 2), (6, 3, 3), (6, 12, 4) })
             {
-                var reply = await _client.Function.Send(new SecsMessage(2, 43) { SecsItem = Item.L(Item.L(Item.U1(stream), Item.L(Item.U1(function)))) });
-                Assert.That(reply.SecsItem[0].FirstValue<byte>(), Is.EqualTo(1));
-                Assert.That(reply.SecsItem[1][0][1].FirstValue<byte>(), Is.EqualTo(code), $"S{stream}F{function}");
+                var reply = await _client.Function.Send(new SecsMessage(2, 43) { Body = L(L(U1(stream), L(U1(function)))) });
+                Assert.That(reply.Root[0].ToByte(), Is.EqualTo(1));
+                Assert.That(reply.Root[1][0][1].ToByte(), Is.EqualTo(code), $"S{stream}F{function}");
             }
 
             await Disconnect();
@@ -1055,7 +1056,7 @@ namespace SecsGem.NetCore.Test.Test
             public override async Task Execute()
             {
                 await Release.Task;
-                await Context.ReplyAsync(Item.B(0));
+                await Context.ReplyAsync(B(0));
             }
         }
 
@@ -1068,7 +1069,7 @@ namespace SecsGem.NetCore.Test.Test
             public override async Task Execute()
             {
                 await Release.Task;
-                await Context.ReplyAsync(Item.L());
+                await Context.ReplyAsync(L());
             }
         }
 
@@ -1243,8 +1244,8 @@ namespace SecsGem.NetCore.Test.Test
         [TestCase("000001", uint.MaxValue, uint.MaxValue, 1u, 5)]
         public async Task Trace_Rejected(string period, uint samples, uint group, uint id, int code)
         {
-            var reply = await _client.Function.Send(new SecsMessage(2, 23) { SecsItem = Item.L(Item.U4(1), Item.A(period), Item.U4(samples), Item.U4(group), Item.L(Item.U4(id))) });
-            Assert.That(reply.SecsItem.FirstValue<byte>(), Is.EqualTo(code));
+            var reply = await _client.Function.Send(new SecsMessage(2, 23) { Body = L(U4(1), A(period), U4(samples), U4(group), L(U4(id))) });
+            Assert.That(reply.Root.ToByte(), Is.EqualTo(code));
         }
 
         #endregion

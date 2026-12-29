@@ -1,3 +1,4 @@
+using static SecsGem.NetCore.SecsValue;
 using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
@@ -40,15 +41,15 @@ namespace SecsGem.NetCore.Test.Test
         {
             Equipment.Target = new FakeEquipment
             {
-                OnUnknown = x => x.S == 11 ? new SecsMessage(11, 2, false) { SecsItem = Item.B((byte)(x.SecsItem.FirstValue<byte>() + 1)) } : null
+                OnUnknown = x => x.S == 11 ? new SecsMessage(11, 2, false) { Body = B((byte)(x.Root.ToByte() + 1)) } : null
             };
 
-            var message = await _client.Function.Send(new SecsMessage(11, 1) { SecsItem = Item.B(1) });
+            var message = await _client.Function.Send(new SecsMessage(11, 1) { Body = B(1) });
 
             byte ret = 0;
             Assert.DoesNotThrow(() =>
             {
-                ret = message.SecsItem.FirstValue<byte>();
+                ret = message.Root.ToByte();
             });
 
             Assert.That(ret, Is.EqualTo(2));

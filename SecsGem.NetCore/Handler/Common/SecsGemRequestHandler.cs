@@ -1,4 +1,3 @@
-using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
 using System.Reflection;
@@ -86,6 +85,12 @@ namespace SecsGem.NetCore.Handler.Common
 
         internal async Task Handle(SecsGemRequestContext<TKernel> context)
         {
+            if (context.Malformed != null)
+            {
+                await Answer(context, () => throw context.Malformed);
+                return;
+            }
+
             var handler = _handlers.FirstOrDefault(x => x.IsMatch(context.Message.S, context.Message.F));
             if (handler != null && !IsAllowed(context.Kernel, handler.FunctionType))
             {
@@ -195,7 +200,7 @@ namespace SecsGem.NetCore.Handler.Common
         private async Task HandleUnknown(SecsGemRequestContext<TKernel> context)
         {
             var reply = await context.Kernel.CallAsync(x => x.UnknownMessage(context.Message), (SecsMessage)null);
-            if (reply != null) await context.ReplyAsync(reply);
+            if (reply != null) await context.SendReplyAsync(reply);
             else await context.Error(_handlers.Any(x => x.Stream == context.Message.S) ? HsmsErrorCode.UnrecognizedFunction : HsmsErrorCode.UnrecognizedStream);
         }
 

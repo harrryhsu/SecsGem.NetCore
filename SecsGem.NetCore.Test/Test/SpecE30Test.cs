@@ -4,7 +4,7 @@ using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.State;
 using SecsGem.NetCore.Test.Helper;
-using static Secs4Net.Item;
+using static SecsGem.NetCore.SecsValue;
 
 namespace SecsGem.NetCore.Test.Test
 {
@@ -39,11 +39,11 @@ namespace SecsGem.NetCore.Test.Test
         }
 
         /// <returns>False if the equipment answered with SxF0</returns>
-        private async Task<bool> Accepted(byte s, byte f, Item item)
+        private async Task<bool> Accepted(byte s, byte f, SecsValue? item)
         {
             try
             {
-                var reply = await _client.Function.Send(new SecsMessage(s, f) { SecsItem = item });
+                var reply = await _client.Function.Send(new SecsMessage(s, f) { Body = item });
                 Assert.That((reply.S, reply.F), Is.EqualTo((s, (byte)(f + 1))), $"S{s}F{f}");
                 return true;
             }
@@ -55,7 +55,7 @@ namespace SecsGem.NetCore.Test.Test
         }
 
         // Read, set up, operate
-        private static readonly (byte S, byte F, Item Item, string Kind)[] Messages =
+        private static readonly (byte S, byte F, SecsValue? Item, string Kind)[] Messages =
         {
             (1, 3, L(), "read"),
             (1, 11, L(), "read"),
@@ -110,8 +110,8 @@ namespace SecsGem.NetCore.Test.Test
         public async Task S1F13_In_Every_Control_State(GemControlState state)
         {
             await Enter(state);
-            var reply = await _client.Function.Send(new SecsMessage(1, 13) { SecsItem = L() });
-            Assert.That(reply.SecsItem[0].FirstValue<byte>(), Is.EqualTo(0));
+            var reply = await _client.Function.Send(new SecsMessage(1, 13) { Body = L() });
+            Assert.That(reply.Root[0].ToByte(), Is.EqualTo(0));
             Assert.That(_server.State.Control, Is.EqualTo(state));
         }
 
@@ -126,7 +126,7 @@ namespace SecsGem.NetCore.Test.Test
         {
             await Enter(state);
             var reply = await _client.Function.Send(new SecsMessage(1, 17));
-            Assert.That(reply.SecsItem.FirstValue<byte>(), Is.EqualTo(ack));
+            Assert.That(reply.Root.ToByte(), Is.EqualTo(ack));
         }
 
         /// <summary>
@@ -139,8 +139,8 @@ namespace SecsGem.NetCore.Test.Test
         {
             string received = null;
             _equipment.OnTime = x => { received = x; return false; };
-            var reply = await _client.Function.Send(new SecsMessage(2, 31) { SecsItem = A(time) });
-            Assert.That(reply.SecsItem.FirstValue<byte>(), Is.EqualTo(1));
+            var reply = await _client.Function.Send(new SecsMessage(2, 31) { Body = A(time) });
+            Assert.That(reply.Root.ToByte(), Is.EqualTo(1));
             Assert.That(received, Is.EqualTo(time));
         }
 
@@ -150,7 +150,7 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Acks_Are_Binary()
         {
-            foreach (var (s, f, item) in new (byte, byte, Item)[]
+            foreach (var (s, f, item) in new (byte, byte, SecsValue?)[]
             {
                 (2, 33, L(U4(0), L())),
                 (2, 35, L(U4(0), L())),
@@ -162,9 +162,9 @@ namespace SecsGem.NetCore.Test.Test
                 (1, 15, null),
             })
             {
-                var reply = await _client.Function.Send(new SecsMessage(s, f) { SecsItem = item });
-                Assert.That(reply.SecsItem.Format, Is.EqualTo(SecsFormat.Binary), $"S{s}F{f}");
-                Assert.That(reply.SecsItem.Count, Is.EqualTo(1), $"S{s}F{f}");
+                var reply = await _client.Function.Send(new SecsMessage(s, f) { Body = item });
+                Assert.That(reply.Root.Format, Is.EqualTo(SecsFormat.Binary), $"S{s}F{f}");
+                Assert.That(reply.Root.Count, Is.EqualTo(1), $"S{s}F{f}");
             }
         }
     }

@@ -1,6 +1,6 @@
 using Secs4Net;
 using SecsGem.NetCore.Helper;
-using static Secs4Net.Item;
+using static SecsGem.NetCore.SecsValue;
 
 namespace SecsGem.NetCore.Test.Test
 {
@@ -14,7 +14,7 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(A("").ToText(), Is.EqualTo(""));
             Assert.That(F4(1.5f).ToText(), Is.EqualTo("1.5"));
             Assert.That(I4(-1, 2).ToText(), Is.EqualTo("-1 2"));
-            Assert.That(Item.Boolean(true).ToText(), Is.EqualTo("True"));
+            Assert.That(Boolean(true).ToText(), Is.EqualTo("True"));
             Assert.That(L().ToText(), Is.Null);
         }
 
@@ -37,8 +37,10 @@ namespace SecsGem.NetCore.Test.Test
         public void Nested_Lists_Are_Limited()
         {
             var item = L();
-            for (var i = 0; i < 40; i++) item = L(item);
-            Assert.Throws<FormatException>(() => item.ToSecsValue());
+            Assert.Throws<SecsGem.NetCore.Error.SecsValueException>(() =>
+            {
+                for (var i = 0; i < 40; i++) item = L(item);
+            });
         }
     }
 }

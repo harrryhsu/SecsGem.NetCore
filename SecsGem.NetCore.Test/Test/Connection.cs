@@ -119,7 +119,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Host_Never_Sends_Stream_9()
         {
             await Init();
-            var ex = await AssertEx.ThrowAsync<SecsGemTransactionException>(() => _server.Function.Send(new Secs4Net.SecsMessage(99, 1)));
+            var ex = await AssertEx.ThrowAsync<SecsGemTransactionException>(() => _server.Function.Send(new SecsMessage(99, 1)));
             Assert.That((ex.SecsMessage.S, ex.SecsMessage.F), Is.EqualTo((99, 0)));
         }
 

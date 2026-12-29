@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Logging;
-using Secs4Net;
 using SecsGem.NetCore.Connection;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Mutex;
@@ -73,13 +72,13 @@ namespace SecsGem.NetCore
             });
         }
 
-        private Task OnMessage(HsmsLink link, PrimaryMessageWrapper message)
+        private Task OnMessage(HsmsLink link, HsmsRequest message)
         {
             return InOrderAsync(async () =>
             {
                 try
                 {
-                    MessageReceived?.Invoke(message.PrimaryMessage);
+                    MessageReceived?.Invoke(message.Message);
                 }
                 catch (Exception ex)
                 {
@@ -99,7 +98,7 @@ namespace SecsGem.NetCore
 
         private protected abstract Task HandleLinkState(HsmsLink link, HsmsLinkState state);
 
-        private protected abstract Task HandleMessage(HsmsLink link, PrimaryMessageWrapper message);
+        private protected abstract Task HandleMessage(HsmsLink link, HsmsRequest message);
 
         internal virtual async Task<SecsMessage> SendAsync(SecsMessage message, CancellationToken ct = default)
         {
@@ -109,9 +108,9 @@ namespace SecsGem.NetCore
             return await link.SendAsync(message, ct);
         }
 
-        internal Task<SecsMessage> SendAsync(byte s, byte f, Item item = null, CancellationToken ct = default)
+        internal Task<SecsMessage> SendAsync(byte s, byte f, SecsValue? item = null, CancellationToken ct = default)
         {
-            return SendAsync(new SecsMessage(s, f) { SecsItem = item }, ct);
+            return SendAsync(new SecsMessage(s, f) { Body = item }, ct);
         }
 
         #endregion

@@ -1,3 +1,4 @@
+using static SecsGem.NetCore.SecsValue;
 using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
@@ -108,8 +109,8 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Constant_That_Does_Not_Fit_Its_Type_Is_Refused()
         {
-            var reply = await _client.Function.Send(new SecsMessage(2, 15) { SecsItem = Item.L(Item.L(Item.U4(3), Item.F8(1e300))) });
-            Assert.That((SECS_RESPONSE.EAC)reply.SecsItem.FirstValue<byte>(), Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
+            var reply = await _client.Function.Send(new SecsMessage(2, 15) { Body = L(L(U4(3), F8(1e300))) });
+            Assert.That((SECS_RESPONSE.EAC)reply.Root.ToByte(), Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
             Assert.That(_server.Feature.EquipmentConstants[0].Value, Is.EqualTo((SecsValue)1.5f));
         }
 
@@ -121,10 +122,10 @@ namespace SecsGem.NetCore.Test.Test
         {
             var reply = await _client.Function.Send(new SecsMessage(2, 41)
             {
-                SecsItem = Item.L(Item.A("START"), Item.L(Item.L(Item.A("LOT"), Item.A("A")), Item.L(Item.A("LOT"), Item.A("B"))))
+                Body = L(A("START"), L(L(A("LOT"), A("A")), L(A("LOT"), A("B"))))
             });
             Assert.That((reply.S, reply.F), Is.EqualTo((2, 42)));
-            Assert.That((SECS_RESPONSE.HCACK)reply.SecsItem[0].FirstValue<byte>(), Is.EqualTo(SECS_RESPONSE.HCACK.ParameterError));
+            Assert.That((SECS_RESPONSE.HCACK)reply.Root[0].ToByte(), Is.EqualTo(SECS_RESPONSE.HCACK.ParameterError));
         }
 
         /// <summary>
@@ -135,7 +136,7 @@ namespace SecsGem.NetCore.Test.Test
         {
             var reply = await _client.Function.Send(new SecsMessage(2, 43)
             {
-                SecsItem = Item.L(Item.L(Item.U1(6), Item.L(Item.U1(11))), Item.L(Item.U1(6), Item.L(Item.U1(1))))
+                Body = L(L(U1(6), L(U1(11))), L(U1(6), L(U1(1))))
             });
             Assert.That((reply.S, reply.F), Is.EqualTo((2, 44)));
         }
@@ -151,7 +152,7 @@ namespace SecsGem.NetCore.Test.Test
             _equipment.OnRead = _ => release.Wait();
 
             // More than can wait for their reply
-            for (var i = 0; i < 110; i++) _ = _client.Function.Send(new SecsMessage(1, 3) { SecsItem = Item.L(Item.U4(1)) }).ContinueWith(x => x.Exception);
+            for (var i = 0; i < 110; i++) _ = _client.Function.Send(new SecsMessage(1, 3) { Body = L(U4(1)) }).ContinueWith(x => x.Exception);
             await Task.Delay(500);
 
             await _client.DisposeAsync();
@@ -166,14 +167,14 @@ namespace SecsGem.NetCore.Test.Test
         [SecsGemFunctionType(SecsGemFunctionType.ReadOnly)]
         public class ExtraValuesS1F3 : SecsGemServerStreamHandler
         {
-            public override Task Execute() => Context.ReplyAsync(Item.L(Item.U4(1), Item.U4(2), Item.U4(3)));
+            public override Task Execute() => Context.ReplyAsync(L(U4(1), U4(2), U4(3)));
         }
 
         [SecsGemStream(2, 13)]
         [SecsGemFunctionType(SecsGemFunctionType.ReadOnly)]
         public class ExtraValuesS2F13 : SecsGemServerStreamHandler
         {
-            public override Task Execute() => Context.ReplyAsync(Item.L(Item.U4(1), Item.U4(2), Item.U4(3)));
+            public override Task Execute() => Context.ReplyAsync(L(U4(1), U4(2), U4(3)));
         }
 
         /// <summary>
@@ -197,7 +198,7 @@ namespace SecsGem.NetCore.Test.Test
                 }
                 catch (Exception ex)
                 {
-                    Assert.That(ex, Is.InstanceOf<SecsGemException>());
+                    AssertUnexpectedReply(ex, "more values");
                 }
             }
         }
@@ -213,7 +214,7 @@ namespace SecsGem.NetCore.Test.Test
         /// </summary>
         public abstract class BadReply : SecsGemServerStreamHandler
         {
-            public static Item Body;
+            public static SecsValue? Body;
 
             public override Task Execute() => Context.ReplyAsync(Body);
         }
@@ -228,17 +229,17 @@ namespace SecsGem.NetCore.Test.Test
         private static readonly object[] _badBodies =
         {
             new object[] { "header only", null },
-            new object[] { "empty list", Item.L() },
-            new object[] { "list of an empty list", Item.L(Item.L()) },
-            new object[] { "U4 instead of a list", Item.U4(1) },
-            new object[] { "list of text", Item.L(Item.A("x"), Item.A("y")) },
+            new object[] { "empty list", L() },
+            new object[] { "list of an empty list", L(L()) },
+            new object[] { "U4 instead of a list", U4(1) },
+            new object[] { "list of text", L(A("x"), A("y")) },
         };
 
         /// <summary>
         /// A reply of the wrong shape: the host gets a SecsGemException it can catch, never an index or null error
         /// </summary>
         [TestCaseSource(nameof(_badBodies))]
-        public async Task Reply_Of_The_Wrong_Shape(string name, Item body)
+        public async Task Reply_Of_The_Wrong_Shape(string name, SecsValue? body)
         {
             BadReply.Body = body;
             foreach (var type in new[] { typeof(BadS1F11), typeof(BadS1F17), typeof(BadS2F41), typeof(BadS2F43), typeof(BadS5F7), typeof(BadS7F5) }) _server.Handler.Register(type);
@@ -259,9 +260,64 @@ namespace SecsGem.NetCore.Test.Test
                 }
                 catch (Exception ex)
                 {
-                    Assert.That(ex, Is.InstanceOf<SecsGemException>(), $"{name}: {ex}");
+                    AssertUnexpectedReply(ex, name);
                 }
             }
+        }
+
+        /// <summary>
+        /// Replies whatever Body is, to the equipment
+        /// </summary>
+        public abstract class BadHostReply : SecsGemClientStreamHandler
+        {
+            public static SecsValue? Body;
+
+            public override Task Execute() => Context.ReplyAsync(Body);
+        }
+
+        [SecsGemStream(1, 13)][SecsGemFunctionType(SecsGemFunctionType.Communication)] public class BadHostS1F13 : BadHostReply { }
+        [SecsGemStream(10, 1)][SecsGemFunctionType(SecsGemFunctionType.Communication)] public class BadHostS10F1 : BadHostReply { }
+
+        /// <summary>
+        /// The equipment reads the replies of the host as carefully as the host reads its replies
+        /// </summary>
+        [TestCaseSource(nameof(_badBodies))]
+        public async Task Host_Reply_Of_The_Wrong_Shape(string name, SecsValue? body)
+        {
+            BadHostReply.Body = body;
+            _client.Handler.Register<BadHostS1F13>();
+            _client.Handler.Register<BadHostS10F1>();
+
+            foreach (var call in new Func<Task>[]
+            {
+                () => _server.Function.S1F13EstablishCommunicationRequest(),
+                () => _server.Function.S10F1TerminalRequest(1, "Hello"),
+            })
+            {
+                try
+                {
+                    await call();
+                }
+                catch (Exception ex)
+                {
+                    AssertUnexpectedReply(ex, name);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Only a reply that can not be read is blamed on the other side, not a bug of the library
+        /// </summary>
+        [Test]
+        public void Library_Bug_Is_Not_Unexpected_Reply()
+        {
+            Assert.ThrowsAsync<IndexOutOfRangeException>(() => SecsGemTransactionException.Guard<int>("the host", () => throw new IndexOutOfRangeException()));
+        }
+
+        private static void AssertUnexpectedReply(Exception ex, string name)
+        {
+            Assert.That(ex, Is.InstanceOf<SecsGemTransactionException>(), $"{name}: {ex}");
+            Assert.That(((SecsGemException)ex).Code, Is.EqualTo(SecsGemErrorCode.UnexpectedReply), $"{name}: {ex}");
         }
 
 

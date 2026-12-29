@@ -1,6 +1,5 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Secs4Net;
 using SecsGem.NetCore.Connection;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
@@ -68,7 +67,7 @@ namespace SecsGem.NetCore
 
         public async Task StartAsync(CancellationToken ct)
         {
-            Item.ASCIIEncoding = _option.TextEncoding;
+            SecsValue.TextEncoding = _option.TextEncoding;
             _storage = _option.Storage ?? new MemoryStorage();
             Spool.Open(_storage);
             _settings = new(this, _storage);
@@ -200,7 +199,7 @@ namespace SecsGem.NetCore
             }
         }
 
-        private protected override Task HandleMessage(HsmsLink link, PrimaryMessageWrapper message)
+        private protected override Task HandleMessage(HsmsLink link, HsmsRequest message)
         {
             return Handler.Handle(new SecsGemRequestContext<SecsGemServer>(this, link, message));
         }

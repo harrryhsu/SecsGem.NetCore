@@ -1,3 +1,4 @@
+using static SecsGem.NetCore.SecsValue;
 using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
@@ -60,8 +61,8 @@ namespace SecsGem.NetCore.Test.Test
 
             async Task<string[]> Read()
             {
-                var reply = await _client.Function.Send(new SecsMessage(1, 3) { SecsItem = Item.L(Item.U4(1), Item.U4(5)) });
-                return reply.SecsItem.Items.Select(x => x.Format == SecsFormat.List ? "empty" : x.Format == SecsFormat.ASCII ? x.GetString() : x.FirstValue<byte>().ToString()).ToArray();
+                var reply = await _client.Function.Send(new SecsMessage(1, 3) { Body = L(U4(1), U4(5)) });
+                return reply.Root.Items.Select(x => x.Format == SecsFormat.List ? "empty" : x.Format == SecsFormat.ASCII ? x.ToText() : x.ToByte().ToString()).ToArray();
             }
 
             // What the library knows is still right
@@ -222,10 +223,10 @@ namespace SecsGem.NetCore.Test.Test
         {
             public override async Task Execute()
             {
-                var mode = Context.Message.SecsItem.GetString();
+                var mode = Context.Message.Root.ToText();
                 await Task.Delay(50);
                 if (mode == "crash") throw new Exception("Bug");
-                if (mode == "ok") await Context.ReplyAsync(Context.Message.SecsItem);
+                if (mode == "ok") await Context.ReplyAsync(Context.Message.Root);
             }
         }
 
@@ -235,14 +236,14 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Own_Handler_In_The_Background(string mode, int? error)
         {
             _server.Handler.Register<LateHandler>();
-            var message = new SecsMessage(1, 99) { SecsItem = Item.A(mode) };
+            var message = new SecsMessage(1, 99) { Body = A(mode) };
             if (error == null)
             {
                 // The line went on meanwhile
                 var late = _client.Function.Send(message);
                 Assert.That(await _client.Function.S1F1AreYouOnline(), Is.True);
                 Assert.That(late.IsCompleted, Is.False);
-                Assert.That((await late).SecsItem.GetString(), Is.EqualTo("ok"));
+                Assert.That((await late).Root.ToText(), Is.EqualTo("ok"));
                 return;
             }
             var ex = await AssertEx.ThrowAsync<SecsGemTransactionException>(() => _client.Function.Send(message));

@@ -1,8 +1,7 @@
 using SecsGem.NetCore.Helper;
-using Secs4Net;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Handler.Common;
-using static Secs4Net.Item;
+using static SecsGem.NetCore.SecsValue;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -12,13 +11,13 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var id = Context.Message.SecsItem.ToText();
+            var id = Context.Message.Root.ReadText();
             var pp = Context.Kernel.Feature.ProcessPrograms.FirstOrDefault(x => x.Id == id);
 
             // An empty body could be taken for a process program
             await Context.ReplyAsync(pp == null ? L() : L(
                 A(id),
-                B(pp.Body)
+                B([.. pp.Body])
             ));
         }
     }

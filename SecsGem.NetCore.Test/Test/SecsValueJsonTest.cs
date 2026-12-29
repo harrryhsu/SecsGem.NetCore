@@ -1,8 +1,9 @@
+using SecsGem.NetCore.Error;
 using Secs4Net;
 using SecsGem.NetCore.Helper;
 using SecsGem.NetCore.Storage;
 using System.Text.Json;
-using static Secs4Net.Item;
+using static SecsGem.NetCore.SecsValue;
 
 namespace SecsGem.NetCore.Test.Test
 {
@@ -13,10 +14,10 @@ namespace SecsGem.NetCore.Test.Test
     {
         private static readonly JsonSerializerOptions Json = ServerSettings.Json;
 
-        private static readonly Item[] Items =
+        private static readonly SecsValue[] Items =
         {
             L(),
-            L(U4(1), L(A("x"), L()), Item.Boolean(true)),
+            L(U4(1), L(A("x"), L()), Boolean(true)),
             A("text"),
             A(""),
             A("quote \" and \\ and \n"),
@@ -24,9 +25,9 @@ namespace SecsGem.NetCore.Test.Test
             B(Array.Empty<byte>()),
             B(new byte[] { 7 }),
             B(new byte[] { 0, 1, 255 }),
-            Item.Boolean(Array.Empty<bool>()),
-            Item.Boolean(new[] { false }),
-            Item.Boolean(new[] { true, false }),
+            Boolean(Array.Empty<bool>()),
+            Boolean(new[] { false }),
+            Boolean(new[] { true, false }),
             U1(Array.Empty<byte>()),
             U1(new byte[] { 0, 255 }),
             U2(new ushort[] { ushort.MaxValue }),
@@ -56,11 +57,11 @@ namespace SecsGem.NetCore.Test.Test
             var covered = Items.SelectMany(Flatten).Select(x => x.Format).ToHashSet();
             Assert.That(covered, Is.EquivalentTo(System.Enum.GetValues<SecsFormat>()));
 
-            static IEnumerable<Item> Flatten(Item x) => x.Format == SecsFormat.List ? x.Items.SelectMany(Flatten).Prepend(x) : new[] { x };
+            static IEnumerable<SecsValue> Flatten(SecsValue x) => x.Format == SecsFormat.List ? x.Items.SelectMany(Flatten).Prepend(x) : new[] { x };
         }
 
         [TestCaseSource(nameof(Items))]
-        public void Item_Comes_Back_The_Same(Item item)
+        public void Item_Comes_Back_The_Same(SecsValue item)
         {
             var back = RoundTrip((SecsValue)item).Item;
             // The encoded bytes compare format, count and every bit of the values, NaN included
@@ -78,7 +79,7 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(ToJson(B(new byte[] { 0, 1, 2 })), Is.EqualTo("""{"format":"Binary","value":"AAEC"}"""));
             Assert.That(ToJson(F8(1.5)), Is.EqualTo("""{"format":"F8","value":1.5}"""));
             Assert.That(ToJson(F4(float.NaN)), Is.EqualTo("""{"format":"F4","value":"NaN"}"""));
-            Assert.That(ToJson(L(Item.Boolean(true), L())), Is.EqualTo("""{"format":"List","value":[{"format":"Boolean","value":true},{"format":"List","value":[]}]}"""));
+            Assert.That(ToJson(L(Boolean(true), L())), Is.EqualTo("""{"format":"List","value":[{"format":"Boolean","value":true},{"format":"List","value":[]}]}"""));
         }
 
         [Test]
@@ -99,20 +100,20 @@ namespace SecsGem.NetCore.Test.Test
         {
             var item = U4(1);
             for (var i = 0; i < ItemHelper.MaxDepth; i++) item = L(item);
-            var value = item.ToSecsValue();
-            Assert.That(() => L(item).ToSecsValue(), Throws.InstanceOf<FormatException>(), "one more is refused");
+            var value = item;
+            Assert.That(() => L(item), Throws.InstanceOf<SecsValueException>(), "one more is refused");
 
             var back = RoundTrip(new List<StoredConstant> { new(1u, value) });
             Assert.That(back.Single().Value, Is.EqualTo(value));
         }
 
-        private static readonly Item[] Ids =
+        private static readonly SecsValue[] Ids =
         {
             U1(1), U2(300), U4(900001), U8(ulong.MaxValue), I1(1), I2(300), I4(900001), I8(long.MaxValue), A("temp"),
         };
 
         [TestCaseSource(nameof(Ids))]
-        public void Id_Keeps_Its_Format(Item item)
+        public void Id_Keeps_Its_Format(SecsValue item)
         {
             var back = RoundTrip((SecsValue)item.ToId()).ToId();
             Assert.That(back.ToItem().Encode(), Is.EqualTo(item.Encode()));

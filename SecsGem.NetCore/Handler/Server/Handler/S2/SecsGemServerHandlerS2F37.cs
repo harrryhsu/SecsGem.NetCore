@@ -1,7 +1,6 @@
 using SecsGem.NetCore.Helper;
-using Secs4Net;
 using SecsGem.NetCore.Handler.Common;
-using static Secs4Net.Item;
+using static SecsGem.NetCore.SecsValue;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -11,8 +10,8 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var enabled = Context.Message.SecsItem[0].FirstValue<bool>();
-            var ids = Context.Message.SecsItem[1].Items.Select(x => x.ToId()).ToList();
+            var enabled = Context.Message.Root[0].ToBoolean();
+            var ids = Context.Message.Root[1].Items.Select(x => x.ToId()).ToList();
             var valid = Context.Kernel.Feature.Edit(f =>
             {
                 // No id means every event

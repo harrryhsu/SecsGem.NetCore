@@ -1,9 +1,8 @@
 using SecsGem.NetCore.Helper;
-using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Handler.Common;
-using static Secs4Net.Item;
+using static SecsGem.NetCore.SecsValue;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -12,13 +11,13 @@ namespace SecsGem.NetCore.Handler.Server
     [SecsGemLane(SecsGemLane.ProcessPrograms)]
     public class SecsGemServerHandlerS7F3 : SecsGemServerStreamHandler
     {
-        public override Item Busy => B((byte)SECS_RESPONSE.ACKC7.PermissionNotGranted);
+        public override SecsValue? Busy => B((byte)SECS_RESPONSE.ACKC7.PermissionNotGranted);
 
         public override async Task Execute()
         {
             var kernel = Context.Kernel;
-            var id = Context.Message.SecsItem[0].ToText();
-            var body = Context.Message.SecsItem[1].ToBytes();
+            var id = Context.Message.Root[0].ReadText();
+            var body = Context.Message.Root[1].ToBytes();
             bool Exists() => kernel.Feature.ProcessPrograms.Any(x => x.Id == id);
 
             var program = new ProcessProgram { Id = id, Body = body };

@@ -1,18 +1,18 @@
-using Secs4Net;
+using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Helper;
-using static Secs4Net.Item;
+using static SecsGem.NetCore.SecsValue;
 
 namespace SecsGem.NetCore.Test.Test
 {
     public class SecsIdTest
     {
-        private static readonly Item[] _received = { U1(30), U2(300), U4(300), U8(ulong.MaxValue), I1(30), I2(300), I4(300), I8(300), A("LOT"), A("300") };
+        private static readonly SecsValue[] _received = { U1(30), U2(300), U4(300), U8(ulong.MaxValue), I1(30), I2(300), I4(300), I8(300), A("LOT"), A("300") };
 
         [TestCaseSource(nameof(_received))]
-        public void Sent_Back_As_Received(Item item)
+        public void Sent_Back_As_Received(SecsValue item)
         {
-            var sent = item.ToId().ToItem();
+            var sent = item.ToId().ToValue();
             Assert.That(sent.Format, Is.EqualTo(item.Format));
             Assert.That(sent.ToText(), Is.EqualTo(item.ToText()));
         }
@@ -20,8 +20,8 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public void Created_As_Number_Or_Text()
         {
-            Assert.That(((SecsId)300).ToItem().Format, Is.EqualTo(SecsFormat.U4));
-            Assert.That(((SecsId)"300").ToItem().Format, Is.EqualTo(SecsFormat.ASCII));
+            Assert.That(((SecsId)300).ToValue().Format, Is.EqualTo(SecsFormat.U4));
+            Assert.That(((SecsId)"300").ToValue().Format, Is.EqualTo(SecsFormat.ASCII));
         }
 
         [Test]
@@ -37,8 +37,8 @@ namespace SecsGem.NetCore.Test.Test
         {
             Assert.Throws<ArgumentException>(() => _ = (SecsId)"");
             Assert.Throws<ArgumentException>(() => _ = (SecsId)(string)null);
-            Assert.Throws<ArgumentException>(() => A("").ToId());
-            Assert.Throws<InvalidOperationException>(() => default(SecsId).ToItem());
+            Assert.Throws<SecsValueException>(() => A("").ToId());
+            Assert.Throws<InvalidOperationException>(() => default(SecsId).ToValue());
             foreach (var item in new[] { I4(-1), U4(1, 2), U4(), L(U4(1)), F8(1), B(1), Boolean(true) })
             {
                 Assert.That(() => item.ToId(), Throws.Exception, item.ToString());
@@ -49,17 +49,17 @@ namespace SecsGem.NetCore.Test.Test
         public void Many_As_Array_List_Or_Text()
         {
             var ids = new SecsId[] { 1, 300 };
-            foreach (var item in new[] { U2(1, 300), I8(1, 300), L(U1(1), U2(300)), SecsId.ToItem(ids) }) Assert.That(SecsId.FromMany(item), Is.EqualTo(ids));
-            foreach (var item in new[] { U4(), L(), A("") }) Assert.That(SecsId.FromMany(item), Is.Empty);
-            Assert.That(SecsId.FromMany(A("HOT")), Is.EqualTo(new SecsId[] { "HOT" }));
+            foreach (var item in new[] { U2(1, 300), I8(1, 300), L(U1(1), U2(300)), SecsValue.FromIds(ids) }) Assert.That(item.ToIds(), Is.EqualTo(ids));
+            foreach (var item in new[] { U4(), L(), A("") }) Assert.That(item.ToIds(), Is.Empty);
+            Assert.That(A("HOT").ToIds(), Is.EqualTo(new SecsId[] { "HOT" }));
 
-            Assert.That(SecsId.ToItem(ids).Format, Is.EqualTo(SecsFormat.U4));
-            Assert.That(SecsId.ToItem(Array.Empty<SecsId>()).Format, Is.EqualTo(SecsFormat.U4));
-            Assert.That(SecsId.ToItem(new[] { U8(ulong.MaxValue).ToId() }).Format, Is.EqualTo(SecsFormat.U8));
-            Assert.That(SecsId.FromMany(SecsId.ToItem(new SecsId[] { "HOT", 1 })), Is.EqualTo(new SecsId[] { "HOT", 1 }));
+            Assert.That(SecsValue.FromIds(ids).Format, Is.EqualTo(SecsFormat.U4));
+            Assert.That(SecsValue.FromIds(Array.Empty<SecsId>()).Format, Is.EqualTo(SecsFormat.U4));
+            Assert.That(SecsValue.FromIds(new[] { U8(ulong.MaxValue).ToId() }).Format, Is.EqualTo(SecsFormat.U8));
+            Assert.That(SecsValue.FromIds(new SecsId[] { "HOT", 1 }).ToIds(), Is.EqualTo(new SecsId[] { "HOT", 1 }));
 
-            Assert.That(() => SecsId.FromMany(L(L(U4(1)))), Throws.Exception);
-            Assert.That(() => SecsId.FromMany(I4(1, -1)), Throws.Exception);
+            Assert.That(() => L(L(U4(1))).ToIds(), Throws.Exception);
+            Assert.That(() => I4(1, -1).ToIds(), Throws.Exception);
         }
 
         [Test]

@@ -5,6 +5,9 @@ using System.Globalization;
 
 namespace SecsGem.NetCore.Helper
 {
+    // Only SecsValue and SecsId read items, the rest of the library reads SecsValue
+    using SecsFormat = Secs4Net.SecsFormat;
+
     /// <summary>
     /// SEMI E5 lets the sender choose the format of ids and values, Item.FirstValue only reads the exact one
     /// </summary>
@@ -12,31 +15,10 @@ namespace SecsGem.NetCore.Helper
     {
         internal const int MaxDepth = 32;
 
-        /// <summary>
-        /// Id of a variable, collection event, report or alarm
-        /// </summary>
-        public static SecsId ToId(this Item item) => SecsId.From(item);
-
         public static IEnumerable<ulong> ToULongs(this Item item)
         {
             if (item.Format is SecsFormat.Binary or SecsFormat.F4 or SecsFormat.F8) throw new NotSupportedException($"{item.Format} is not an id");
             return item.Numbers().Select(x => Convert.ToUInt64(x));
-        }
-
-        /// <summary>
-        /// Value from the network. Nested lists are limited, code that walks them would overflow the stack, which can not be caught.
-        /// </summary>
-        /// <exception cref="FormatException">Too many nested lists</exception>
-        public static SecsValue ToSecsValue(this Item item)
-        {
-            CheckDepth(item, 0);
-            return new(item);
-        }
-
-        private static void CheckDepth(Item item, int depth)
-        {
-            if (depth > MaxDepth) throw new FormatException("Too many nested lists");
-            if (item.Format == SecsFormat.List) foreach (var x in item.Items) CheckDepth(x, depth + 1);
         }
 
         /// <summary>

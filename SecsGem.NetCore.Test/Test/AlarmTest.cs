@@ -1,3 +1,4 @@
+using static SecsGem.NetCore.SecsValue;
 using SecsGem.NetCore.Test.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Feature.Server;
@@ -78,8 +79,8 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Toggle_Unknown_Alarm_Is_Rejected()
         {
-            var reply = await _client.Function.Send(new SecsMessage(5, 3) { SecsItem = Item.L(Item.B(128), Item.U4(99)) });
-            Assert.That(reply.SecsItem.FirstValue<byte>(), Is.Not.EqualTo(0));
+            var reply = await _client.Function.Send(new SecsMessage(5, 3) { Body = L(B(128), U4(99)) });
+            Assert.That(reply.Root.ToByte(), Is.Not.EqualTo(0));
         }
 
         [TestCase(SecsFormat.U4)]
@@ -87,13 +88,13 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Empty_Alid_Toggles_Every_Alarm(SecsFormat format)
         {
             _server.Feature.Edit(f => f.Alarms.Add(new Alarm { Id = 2, Description = "second", Enabled = true }));
-            var empty = format == SecsFormat.U4 ? Item.U4() : Item.A("");
+            var empty = format == SecsFormat.U4 ? U4() : A("");
 
-            var reply = await _client.Function.Send(new SecsMessage(5, 3) { SecsItem = Item.L(Item.B(0), empty) });
-            Assert.That(reply.SecsItem.FirstValue<byte>(), Is.EqualTo(0));
+            var reply = await _client.Function.Send(new SecsMessage(5, 3) { Body = L(B(0), empty) });
+            Assert.That(reply.Root.ToByte(), Is.EqualTo(0));
             Assert.That(_server.Feature.Current.Alarms.Select(x => x.Enabled), Is.All.False);
 
-            await _client.Function.Send(new SecsMessage(5, 3) { SecsItem = Item.L(Item.B(128), empty) });
+            await _client.Function.Send(new SecsMessage(5, 3) { Body = L(B(128), empty) });
             Assert.That(_server.Feature.Current.Alarms.Select(x => x.Enabled), Is.All.True);
         }
 

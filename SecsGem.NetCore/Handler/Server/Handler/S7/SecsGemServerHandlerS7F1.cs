@@ -1,8 +1,7 @@
 using SecsGem.NetCore.Helper;
-using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Handler.Common;
-using static Secs4Net.Item;
+using static SecsGem.NetCore.SecsValue;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -16,7 +15,7 @@ namespace SecsGem.NetCore.Handler.Server
     {
         public override async Task Execute()
         {
-            var id = Context.Message.SecsItem[0].ToText();
+            var id = Context.Message.Root[0].ReadText();
             var exists = Context.Kernel.Feature.ProcessPrograms.Any(x => x.Id == id);
             await Context.ReplyAsync(B((byte)(exists ? SECS_RESPONSE.PPGNT.AlreadyHave : SECS_RESPONSE.PPGNT.Ok)));
         }

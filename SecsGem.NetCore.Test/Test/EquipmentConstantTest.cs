@@ -1,3 +1,4 @@
+using static SecsGem.NetCore.SecsValue;
 using SecsGem.NetCore.Test.Helper;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Feature.Server;
@@ -152,7 +153,7 @@ namespace SecsGem.NetCore.Test.Test
 
             var rejected = new (SecsId Id, SecsValue Value)[]
             {
-                (2, "many"), (2, 11), (2, default), (2, new[] { 1, 2 }), (2, SecsValue.List(99)),
+                (2, "many"), (2, 11), (2, default), (2, new[] { 1, 2 }), (2, SecsValue.L(99)),
                 (3, new[] { 1, 99 }), (3, 99),
                 (4, "11"), (4, "many"), (4, "NaN"),
             };

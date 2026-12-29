@@ -1,6 +1,5 @@
-using Secs4Net;
 using SecsGem.NetCore.Handler.Common;
-using static Secs4Net.Item;
+using static SecsGem.NetCore.SecsValue;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -11,7 +10,7 @@ namespace SecsGem.NetCore.Handler.Server
         public override async Task Execute()
         {
             await Context.ReplyAsync(L(
-                Context.Kernel.Feature.CollectionReports.Select(x => x.Id.ToItem()).ToArray()
+                Context.Kernel.Feature.CollectionReports.Select(x => x.Id.ToValue()).ToArray()
             ));
         }
     }

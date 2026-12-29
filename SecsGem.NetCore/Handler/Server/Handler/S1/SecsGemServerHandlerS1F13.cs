@@ -1,7 +1,6 @@
-using Secs4Net;
 using SecsGem.NetCore.Handler.Common;
 using SecsGem.NetCore.State;
-using static Secs4Net.Item;
+using static SecsGem.NetCore.SecsValue;
 
 namespace SecsGem.NetCore.Handler.Server
 {

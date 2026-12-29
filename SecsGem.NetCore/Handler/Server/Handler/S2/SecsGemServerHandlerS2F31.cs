@@ -1,7 +1,6 @@
 using SecsGem.NetCore.Helper;
-using Secs4Net;
 using SecsGem.NetCore.Handler.Common;
-using static Secs4Net.Item;
+using static SecsGem.NetCore.SecsValue;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -10,11 +9,11 @@ namespace SecsGem.NetCore.Handler.Server
     [SecsGemLane(SecsGemLane.Clock)]
     public class SecsGemServerHandlerS2F31 : SecsGemServerStreamHandler
     {
-        public override Item Busy => B(1); // Not done;
+        public override SecsValue? Busy => B(1); // Not done;
 
         public override async Task Execute()
         {
-            var time = Context.Message.SecsItem.ToText();
+            var time = Context.Message.Root.ReadText();
             var success = await Context.Kernel.CallAsync(x => x.SetTime(time), false);
             await Context.ReplyAsync(B((byte)(success ? 0 : 1)));
         }

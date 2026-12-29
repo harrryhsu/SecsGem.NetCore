@@ -1,3 +1,4 @@
+using static SecsGem.NetCore.SecsValue;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.State;
@@ -123,7 +124,7 @@ namespace SecsGem.NetCore.Test.Test
             var errors = new List<SecsGemException>();
             Equipment.Target = new FakeEquipment { OnError = x => { lock (errors) errors.Add(x); } };
             await Connect();
-            var send = _server.Function.Send(new Secs4Net.SecsMessage(1, 1));
+            var send = _server.Function.Send(new SecsMessage(1, 1));
             var request = await Read();
             var error = await Read();
             Assert.That(error[2..4], Is.EqualTo(new byte[] { 9, 9 }));
@@ -213,7 +214,7 @@ namespace SecsGem.NetCore.Test.Test
             Equipment.Target = new FakeEquipment { OnError = x => { lock (errors) errors.Add(x); } };
             await Connect();
             // The process of the host dies with a message it did not read yet, the OS resets the connection
-            await _server.Function.Send(new Secs4Net.SecsMessage(10, 1, false));
+            await _server.Function.Send(new SecsMessage(10, 1, false));
             await Task.Delay(100);
             _host.LingerState = new LingerOption(true, 0);
             _host.Dispose();
@@ -246,7 +247,7 @@ namespace SecsGem.NetCore.Test.Test
             _server.Feature.Edit(f => f.Alarms.Add(new Alarm { Id = 1, Enabled = true }));
             var alarm = _server.Function.S5F1AlarmReportSend(1);
             await Read();
-            var send = _server.Function.Send(new Secs4Net.SecsMessage(99, 1));
+            var send = _server.Function.Send(new SecsMessage(99, 1));
             await Read();
             _host.Dispose();
             var ex = await AssertEx.ThrowAsync<SecsGemConnectionException>(() => send);
@@ -301,7 +302,7 @@ namespace SecsGem.NetCore.Test.Test
             public override async Task Execute()
             {
                 Attempts++;
-                await Context.ReplyAsync(Secs4Net.Item.L(Secs4Net.Item.B(1), Secs4Net.Item.L()));
+                await Context.ReplyAsync(SecsValue.L(SecsValue.B(1), SecsValue.L()));
             }
         }
 
@@ -309,7 +310,7 @@ namespace SecsGem.NetCore.Test.Test
         [SecsGem.NetCore.Handler.Common.SecsGemFunctionType(SecsGem.NetCore.Handler.Common.SecsGemFunctionType.Communication)]
         public class HostRefusesCommunication : SecsGem.NetCore.Handler.Client.SecsGemClientStreamHandler
         {
-            public override Task Execute() => Context.ReplyAsync(Secs4Net.Item.L(Secs4Net.Item.B(1), Secs4Net.Item.L()));
+            public override Task Execute() => Context.ReplyAsync(SecsValue.L(SecsValue.B(1), SecsValue.L()));
         }
 
         [Test]

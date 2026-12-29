@@ -1,7 +1,6 @@
-using Secs4Net;
 using SecsGem.NetCore.Handler.Common;
 using SecsGem.NetCore.State;
-using static Secs4Net.Item;
+using static SecsGem.NetCore.SecsValue;
 
 namespace SecsGem.NetCore.Handler.Client
 {
@@ -11,7 +10,7 @@ namespace SecsGem.NetCore.Handler.Client
     {
         public override async Task Execute()
         {
-            Context.Kernel.Device.Set(Context.Message.SecsItem);
+            Context.Kernel.Device.Set(Context.Message.Root);
             // Allowed at any time, already communicating is a success
             await Context.Kernel.State.EstablishAsync();
             var res = (byte)(Context.Kernel.State.Connection == GemConnectionState.Communicating ? 0 : 1);

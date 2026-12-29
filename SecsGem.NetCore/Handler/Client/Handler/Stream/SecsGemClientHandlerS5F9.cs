@@ -1,6 +1,5 @@
 using SecsGem.NetCore.Feature.Client;
 using SecsGem.NetCore.Helper;
-using Secs4Net;
 using SecsGem.NetCore.Handler.Common;
 
 namespace SecsGem.NetCore.Handler.Client
@@ -13,11 +12,11 @@ namespace SecsGem.NetCore.Handler.Client
         {
             var exception = new ExceptionReport
             {
-                Timestamp = Context.Message.SecsItem[0].ToText(),
-                Id = Context.Message.SecsItem[1].ToText(),
-                Type = Context.Message.SecsItem[2].ToText(),
-                Message = Context.Message.SecsItem[3].ToText(),
-                RecoveryMessage = string.Join("", Context.Message.SecsItem[4].Items.Select(x => x.ToText())),
+                Timestamp = Context.Message.Root[0].ReadText(),
+                Id = Context.Message.Root[1].ReadText(),
+                Type = Context.Message.Root[2].ReadText(),
+                Message = Context.Message.Root[3].ReadText(),
+                RecoveryMessage = string.Join("", Context.Message.Root[4].Items.Select(x => x.ReadText())),
             };
             await Context.Kernel.NotifyAsync(x => x.ExceptionReceived(exception));
 

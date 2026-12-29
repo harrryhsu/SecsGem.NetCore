@@ -1,8 +1,7 @@
 using SecsGem.NetCore.Helper;
-using Secs4Net;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Handler.Common;
-using static Secs4Net.Item;
+using static SecsGem.NetCore.SecsValue;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -14,7 +13,7 @@ namespace SecsGem.NetCore.Handler.Server
         public override async Task Execute()
         {
             var feature = Context.Kernel.Feature;
-            var ids = Context.Message.SecsItem.Items.Select(x => x.ToId()).ToList();
+            var ids = Context.Message.Root.Items.Select(x => x.ToId()).ToList();
             var variables = ids.Count == 0
                 ? feature.StatusVariables.ToList<IVariable>()
                 // Unknown ones are sent empty and the equipment is not asked for them

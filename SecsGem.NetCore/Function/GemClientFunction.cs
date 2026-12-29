@@ -1,10 +1,9 @@
 using SecsGem.NetCore.Helper;
-using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Feature.Client;
 using SecsGem.NetCore.Feature.Server;
-using static Secs4Net.Item;
+using static SecsGem.NetCore.SecsValue;
 
 namespace SecsGem.NetCore.Function
 {
@@ -23,17 +22,7 @@ namespace SecsGem.NetCore.Function
         /// <summary>
         /// A reply of the wrong shape is an error of the equipment, the host gets a SecsGemTransactionException, not an index error
         /// </summary>
-        private static async Task<T> Guard<T>(Func<Task<T>> call)
-        {
-            try
-            {
-                return await call();
-            }
-            catch (Exception ex) when (ex is NullReferenceException or IndexOutOfRangeException or (ArgumentException and not ArgumentNullException) or InvalidCastException or NotSupportedException or FormatException or OverflowException or InvalidOperationException)
-            {
-                throw new SecsGemTransactionException(null, "Unexpected reply from the equipment", ex, SecsGemErrorCode.UnexpectedReply);
-            }
-        }
+        private static Task<T> Guard<T>(Func<Task<T>> call) => SecsGemTransactionException.Guard("the equipment", call);
 
         public Task Separate()
         {
@@ -44,7 +33,7 @@ namespace SecsGem.NetCore.Function
         {
             var msg = await _kernel.SendAsync(1, 13, L(), ct);
 
-            var ack = msg.SecsItem[0].FirstValue<byte>();
+            var ack = msg.Root[0].ToByte();
             if (ack == 1)
             {
                 await _kernel.ReportAsync(new SecsGemException("The equipment refused to establish communication"));
@@ -52,7 +41,7 @@ namespace SecsGem.NetCore.Function
             }
             else
             {
-                _kernel.Device.Set(msg.SecsItem[1]);
+                _kernel.Device.Set(msg.Root[1]);
                 await _kernel.State.EstablishAsync();
                 return true;
             }
@@ -87,7 +76,7 @@ namespace SecsGem.NetCore.Function
         public Task<bool> S1F17RequestOnline(CancellationToken ct = default) => Guard<bool>(async () =>
         {
             var msg = await _kernel.SendAsync(1, 17, null, ct);
-            var ack = msg.SecsItem.FirstValue<byte>() != 1;
+            var ack = msg.Root.ToByte() != 1;
 
             await _kernel.State.SetOnlineAsync(ack);
 
@@ -98,16 +87,16 @@ namespace SecsGem.NetCore.Function
         {
             ids ??= Array.Empty<SecsId>();
 
-            var msg = await _kernel.SendAsync(1, 11, L(ids.Select(x => x.ToItem()).ToArray()), ct);
+            var msg = await _kernel.SendAsync(1, 11, L(ids.Select(x => x.ToValue()).ToArray()), ct);
 
             List<StatusVariable> svs = new();
-            for (var i = 0; i < msg.SecsItem.Count; i++)
+            for (var i = 0; i < msg.Root.Count; i++)
             {
                 svs.Add(new StatusVariable
                 {
-                    Id = msg.SecsItem[i][0].ToId(),
-                    Name = msg.SecsItem[i][1].ToText(),
-                    Unit = msg.SecsItem[i][2].ToText(),
+                    Id = msg.Root[i][0].ToId(),
+                    Name = msg.Root[i][1].ReadText(),
+                    Unit = msg.Root[i][2].ReadText(),
                 });
             }
 
@@ -120,12 +109,14 @@ namespace SecsGem.NetCore.Function
             var requested = ids.ToList();
             if (requested.Count == 0) requested = (await S1F11StatusVariableNamelistRequest(null, ct)).Select(x => x.Id).ToList();
 
-            var msg = await _kernel.SendAsync(1, 3, L(requested.Select(x => x.ToItem()).ToArray()), ct);
+            var msg = await _kernel.SendAsync(1, 3, L(requested.Select(x => x.ToValue()).ToArray()), ct);
+            // The reply has no ids either, they are known by their place
+            if (msg.Root.Count != requested.Count) throw new SecsValueException($"{msg.Root.Count} values for {requested.Count} ids");
 
             Dictionary<SecsId, SecsValue> values = new();
-            for (var i = 0; i < msg.SecsItem.Count; i++)
+            for (var i = 0; i < msg.Root.Count; i++)
             {
-                values[requested[i]] = msg.SecsItem[i].ToSecsValue();
+                values[requested[i]] = msg.Root[i];
             }
 
             return values;
@@ -135,16 +126,16 @@ namespace SecsGem.NetCore.Function
         {
             if (ids == null) ids = Array.Empty<SecsId>();
 
-            var msg = await _kernel.SendAsync(1, 21, L(ids.Select(x => x.ToItem()).ToArray()), ct);
+            var msg = await _kernel.SendAsync(1, 21, L(ids.Select(x => x.ToValue()).ToArray()), ct);
 
             List<DataVariable> dvs = new();
-            for (var i = 0; i < msg.SecsItem.Count; i++)
+            for (var i = 0; i < msg.Root.Count; i++)
             {
                 dvs.Add(new DataVariable
                 {
-                    Id = msg.SecsItem[i][0].ToId(),
-                    Name = msg.SecsItem[i][1].ToText(),
-                    Unit = msg.SecsItem[i][2].ToText(),
+                    Id = msg.Root[i][0].ToId(),
+                    Name = msg.Root[i][1].ReadText(),
+                    Unit = msg.Root[i][2].ReadText(),
                 });
             }
 
@@ -157,31 +148,31 @@ namespace SecsGem.NetCore.Function
 
             var msg = await _kernel.SendAsync(2, 15, L(
                 ecs.Select(ec => L(
-                    ec.Id.ToItem(),
-                    ec.Value.Item
+                    ec.Id.ToValue(),
+                    ec.Value
                 )).ToArray()
             ), ct);
 
-            return (SECS_RESPONSE.EAC)msg.SecsItem.FirstValue<byte>();
+            return (SECS_RESPONSE.EAC)msg.Root.ToByte();
         });
 
         public Task<IEnumerable<EquipmentConstant>> S2F29EquipmentConstantNamelistRequest(IEnumerable<SecsId> ids = null, CancellationToken ct = default) => Guard<IEnumerable<EquipmentConstant>>(async () =>
         {
             if (ids == null) ids = Array.Empty<SecsId>();
 
-            var msg = await _kernel.SendAsync(2, 29, L(ids.Select(x => x.ToItem()).ToArray()), ct);
+            var msg = await _kernel.SendAsync(2, 29, L(ids.Select(x => x.ToValue()).ToArray()), ct);
 
             List<EquipmentConstant> svs = new();
-            for (var i = 0; i < msg.SecsItem.Count; i++)
+            for (var i = 0; i < msg.Root.Count; i++)
             {
                 svs.Add(new EquipmentConstant
                 {
-                    Id = msg.SecsItem[i][0].ToId(),
-                    Name = msg.SecsItem[i][1].ToText(),
-                    Min = msg.SecsItem[i][2].ToSecsValue(),
-                    Max = msg.SecsItem[i][3].ToSecsValue(),
-                    Default = msg.SecsItem[i][4].ToSecsValue(),
-                    Unit = msg.SecsItem[i][5].ToText(),
+                    Id = msg.Root[i][0].ToId(),
+                    Name = msg.Root[i][1].ReadText(),
+                    Min = msg.Root[i][2],
+                    Max = msg.Root[i][3],
+                    Default = msg.Root[i][4],
+                    Unit = msg.Root[i][5].ReadText(),
                 });
             }
 
@@ -194,14 +185,16 @@ namespace SecsGem.NetCore.Function
             var requested = ids?.ToList() ?? new();
             if (requested.Count == 0) requested = (await S2F29EquipmentConstantNamelistRequest(null, ct)).Select(x => x.Id).ToList();
 
-            var msg = await _kernel.SendAsync(2, 13, L(requested.Select(x => x.ToItem()).ToArray()), ct);
+            var msg = await _kernel.SendAsync(2, 13, L(requested.Select(x => x.ToValue()).ToArray()), ct);
+            // The reply has no ids either, they are known by their place
+            if (msg.Root.Count != requested.Count) throw new SecsValueException($"{msg.Root.Count} values for {requested.Count} ids");
 
             Dictionary<SecsId, SecsValue> values = new();
-            for (var i = 0; i < msg.SecsItem.Count; i++)
+            for (var i = 0; i < msg.Root.Count; i++)
             {
                 // Unknown ids are returned as an empty list
-                if (msg.SecsItem[i].Format == SecsFormat.List) continue;
-                values[requested[i]] = msg.SecsItem[i].ToSecsValue();
+                if (msg.Root[i].Format == SecsFormat.List) continue;
+                values[requested[i]] = msg.Root[i];
             }
 
             return values;
@@ -211,16 +204,16 @@ namespace SecsGem.NetCore.Function
         {
             if (ids == null) ids = Array.Empty<SecsId>();
 
-            var msg = await _kernel.SendAsync(1, 23, L(ids.Select(x => x.ToItem()).ToArray()), ct);
+            var msg = await _kernel.SendAsync(1, 23, L(ids.Select(x => x.ToValue()).ToArray()), ct);
 
             List<CollectionEvent> dvs = new();
-            for (var i = 0; i < msg.SecsItem.Count; i++)
+            for (var i = 0; i < msg.Root.Count; i++)
             {
                 dvs.Add(new CollectionEvent
                 {
-                    Id = msg.SecsItem[i][0].ToId(),
-                    Name = msg.SecsItem[i][1].ToText(),
-                    DataVariables = msg.SecsItem[i][2].Items.Select(x => x.ToId()).ToList(),
+                    Id = msg.Root[i][0].ToId(),
+                    Name = msg.Root[i][1].ReadText(),
+                    DataVariables = msg.Root[i][2].Items.Select(x => x.ToId()).ToList(),
                 });
             }
 
@@ -239,9 +232,9 @@ namespace SecsGem.NetCore.Function
                     reports
                         .Select(
                             x => L(
-                                x.Id.ToItem(),
+                                x.Id.ToValue(),
                                 L(
-                                    x.Variables.Select(dv => dv.Id.ToItem()).ToArray()
+                                    x.Variables.Select(dv => dv.Id.ToValue()).ToArray()
                                 )
                             )
                         )
@@ -249,7 +242,7 @@ namespace SecsGem.NetCore.Function
                 )
             ), ct);
 
-            var ack = (SECS_RESPONSE.DRACK)msg.SecsItem.FirstValue<byte>();
+            var ack = (SECS_RESPONSE.DRACK)msg.Root.ToByte();
             if (ack == SECS_RESPONSE.DRACK.Ok)
             {
                 // None means that all of them are deleted
@@ -267,9 +260,9 @@ namespace SecsGem.NetCore.Function
                     ces
                         .Select(
                             x => L(
-                                x.Id.ToItem(),
+                                x.Id.ToValue(),
                                 L(
-                                    x.CollectionReports.Select(report => report.ToItem()).ToArray()
+                                    x.CollectionReports.Select(report => report.ToValue()).ToArray()
                                 )
                             )
                         )
@@ -277,7 +270,7 @@ namespace SecsGem.NetCore.Function
                 )
             ), ct);
 
-            var ack = (SECS_RESPONSE.LRACK)msg.SecsItem.FirstValue<byte>();
+            var ack = (SECS_RESPONSE.LRACK)msg.Root.ToByte();
             return ack;
         });
 
@@ -286,13 +279,13 @@ namespace SecsGem.NetCore.Function
             if (ids == null) ids = Array.Empty<SecsId>();
 
             var msg = await _kernel.SendAsync(2, 55, L(
-                ids.Select(x => x.ToItem()).ToArray()
+                ids.Select(x => x.ToValue()).ToArray()
             ), ct);
 
-            var res = msg.SecsItem.Items.Select(x => new CollectionEvent
+            var res = msg.Root.Items.Select(x => new CollectionEvent
             {
                 Id = x[0].ToId(),
-                Name = x[1].ToText(),
+                Name = x[1].ReadText(),
                 CollectionReports = x[2].Items.Select(report => report.ToId()).ToList(),
             }).ToList();
 
@@ -305,12 +298,12 @@ namespace SecsGem.NetCore.Function
                 Boolean(active),
                 L(
                     ids
-                        .Select(id => id.ToItem())
+                        .Select(id => id.ToValue())
                         .ToArray()
                 )
             ), ct);
 
-            var ack = msg.SecsItem.FirstValue<byte>() == 0;
+            var ack = msg.Root.ToByte() == 0;
             return ack;
         });
 
@@ -318,7 +311,7 @@ namespace SecsGem.NetCore.Function
         {
             var msg = await _kernel.SendAsync(2, 57, null, ct);
 
-            var res = msg.SecsItem.Items.Select(x => x.ToId()).ToList();
+            var res = msg.Root.Items.Select(x => x.ToId()).ToList();
             return res;
         });
 
@@ -326,7 +319,7 @@ namespace SecsGem.NetCore.Function
         {
             var msg = await _kernel.SendAsync(2, 51, null, ct);
 
-            var res = msg.SecsItem.Items.Select(x => x.ToId()).ToList();
+            var res = msg.Root.Items.Select(x => x.ToId()).ToList();
             return res;
         });
 
@@ -348,10 +341,10 @@ namespace SecsGem.NetCore.Function
             if (ids == null) ids = Array.Empty<SecsId>();
 
             var msg = await _kernel.SendAsync(2, 53, L(
-                ids.Select(x => x.ToItem()).ToArray()
+                ids.Select(x => x.ToValue()).ToArray()
             ), ct);
 
-            var res = msg.SecsItem.Items.Select(x => new CollectionReport
+            var res = msg.Root.Items.Select(x => new CollectionReport
             {
                 Id = x[0].ToId(),
                 Variables = x[1]
@@ -365,9 +358,9 @@ namespace SecsGem.NetCore.Function
         });
 
         // CPVAL is the one value that can not be a float
-        private static Item ToParameter(SecsValue value)
+        private static SecsValue ToParameter(SecsValue value)
         {
-            return value.Format is SecsFormat.F4 or SecsFormat.F8 ? A(value.ToText()) : value.Item;
+            return value.Format is SecsFormat.F4 or SecsFormat.F8 ? A(value.ToText()) : value;
         }
 
         /// <returns>Code, and the parameters that are wrong if the equipment names them</returns>
@@ -384,10 +377,10 @@ namespace SecsGem.NetCore.Function
             ), ct);
 
             return new CommandResult(
-                (SECS_RESPONSE.HCACK)msg.SecsItem[0].FirstValue<byte>(),
+                (SECS_RESPONSE.HCACK)msg.Root[0].ToByte(),
                 // Some equipment leaves the list out
-                msg.SecsItem.Count < 2 ? Array.Empty<(string, SECS_RESPONSE.CPACK)>() : msg.SecsItem[1].Items
-                    .Select(x => (x[0].ToText(), (SECS_RESPONSE.CPACK)x[1].FirstValue<byte>()))
+                msg.Root.Count < 2 ? Array.Empty<(string, SECS_RESPONSE.CPACK)>() : msg.Root[1].Items
+                    .Select(x => (x[0].ReadText(), (SECS_RESPONSE.CPACK)x[1].ToByte()))
                     .ToArray()
             );
         });
@@ -396,7 +389,7 @@ namespace SecsGem.NetCore.Function
         {
             var msg = await _kernel.SendAsync(2, 17, null, ct);
 
-            return msg.SecsItem.ToText();
+            return msg.Root.ReadText();
         });
 
         public Task<bool> S2F31DateAndTimeSetRequest(DateTime time, CancellationToken ct = default) => Guard<bool>(async () =>
@@ -408,7 +401,7 @@ namespace SecsGem.NetCore.Function
         {
             var msg = await _kernel.SendAsync(2, 31, A(time), ct);
 
-            var ack = msg.SecsItem.FirstValue<byte>() == 0;
+            var ack = msg.Root.ToByte() == 0;
             return ack;
         });
 
@@ -417,10 +410,10 @@ namespace SecsGem.NetCore.Function
         {
             var msg = await _kernel.SendAsync(5, 3, L(
                 B((byte)(active ? 128 : 0)),
-                id.ToItem()
+                id.ToValue()
             ), ct);
 
-            return msg.SecsItem.FirstValue<byte>() == 0;
+            return msg.Root.ToByte() == 0;
         });
 
         /// <summary>
@@ -430,7 +423,7 @@ namespace SecsGem.NetCore.Function
         {
             if (ids == null) ids = Array.Empty<SecsId>();
 
-            var msg = await _kernel.SendAsync(5, 5, SecsId.ToItem(ids), ct);
+            var msg = await _kernel.SendAsync(5, 5, SecsValue.FromIds(ids), ct);
             var enabled = (await S5F7ListEnabledAlarmRequest(ct)).Select(x => x.Id).ToHashSet();
 
             return ToAlarms(msg, x => enabled.Contains(x));
@@ -443,13 +436,13 @@ namespace SecsGem.NetCore.Function
 
         private static List<Alarm> ToAlarms(SecsMessage message, Func<SecsId, bool> isEnabled)
         {
-            return message.SecsItem.Items.Select(x => new Alarm
+            return message.Root.Items.Select(x => new Alarm
             {
                 Id = x[1].ToId(),
                 Enabled = isEnabled(x[1].ToId()),
-                Active = x[0].FirstValue<byte>() >= 128,
-                Code = (byte)(x[0].FirstValue<byte>() & 0x7F),
-                Description = x[2].ToText(),
+                Active = x[0].ToByte() >= 128,
+                Code = (byte)(x[0].ToByte() & 0x7F),
+                Description = x[2].ReadText(),
             }).ToList();
         }
 
@@ -460,7 +453,7 @@ namespace SecsGem.NetCore.Function
                 U4(length)
             ), ct);
 
-            var ack = (SECS_RESPONSE.PPGNT)msg.SecsItem.FirstValue<byte>();
+            var ack = (SECS_RESPONSE.PPGNT)msg.Root.ToByte();
             return ack;
         });
 
@@ -471,7 +464,7 @@ namespace SecsGem.NetCore.Function
                 B(body)
             ), ct);
 
-            var ack = (SECS_RESPONSE.ACKC7)msg.SecsItem.FirstValue<byte>();
+            var ack = (SECS_RESPONSE.ACKC7)msg.Root.ToByte();
             return ack;
         });
 
@@ -479,12 +472,12 @@ namespace SecsGem.NetCore.Function
         public Task<ProcessProgram> S7F5ProcessProgramRequest(string id, CancellationToken ct = default) => Guard<ProcessProgram>(async () =>
         {
             var msg = await _kernel.SendAsync(7, 5, A(id), ct);
-            if (msg.SecsItem.Count == 0) return null;
+            if (msg.Root.Count == 0) return null;
 
             var pp = new ProcessProgram
             {
-                Id = msg.SecsItem[0].ToText(),
-                Body = msg.SecsItem[1].ToBytes(),
+                Id = msg.Root[0].ReadText(),
+                Body = msg.Root[1].ToBytes(),
             };
 
             return pp;
@@ -494,7 +487,7 @@ namespace SecsGem.NetCore.Function
         {
             var msg = await _kernel.SendAsync(7, 19, null, ct);
 
-            var ppids = msg.SecsItem.Items.Select(x => x.ToText()).ToList();
+            var ppids = msg.Root.Items.Select(x => x.ReadText()).ToList();
             return ppids;
         });
 
@@ -504,7 +497,7 @@ namespace SecsGem.NetCore.Function
 
             var msg = await _kernel.SendAsync(7, 17, L(ids.Select(x => A(x)).ToArray()), ct);
 
-            var ack = (SECS_RESPONSE.ACKC7)msg.SecsItem.FirstValue<byte>();
+            var ack = (SECS_RESPONSE.ACKC7)msg.Root.ToByte();
             return ack;
         });
 
@@ -514,13 +507,13 @@ namespace SecsGem.NetCore.Function
         public Task<SECS_RESPONSE.TIAACK> S2F23TraceInitializeSend(SecsId traceId, TimeSpan period, uint samples, uint groupSize, IEnumerable<SecsId> ids, CancellationToken ct = default) => Guard<SECS_RESPONSE.TIAACK>(async () =>
         {
             var reply = await _kernel.SendAsync(2, 23, L(
-                traceId.ToItem(),
+                traceId.ToValue(),
                 A($"{(int)period.TotalHours:00}{period:mmssff}"),
                 U4(samples),
                 U4(groupSize),
-                L(ids.Select(x => x.ToItem()).ToArray())
+                L(ids.Select(x => x.ToValue()).ToArray())
             ), ct);
-            return (SECS_RESPONSE.TIAACK)reply.SecsItem.FirstValue<byte>();
+            return (SECS_RESPONSE.TIAACK)reply.Root.ToByte();
         });
 
         /// <summary>
@@ -531,9 +524,9 @@ namespace SecsGem.NetCore.Function
             var reply = await _kernel.SendAsync(2, 43, L(streams.Select(x => L(U1(x.Key), L(x.Value.Select(y => U1(y)).ToArray()))).ToArray()), ct);
             return new SpoolingResult
             {
-                Accepted = reply.SecsItem[0].FirstValue<byte>() == 0,
-                Rejected = reply.SecsItem[1].Items
-                    .Select(x => ((byte)x[0].ToULongs().Single(), (SECS_RESPONSE.STRACK)x[1].FirstValue<byte>(), x[2].Items.Select(y => (byte)y.ToULongs().Single()).ToArray()))
+                Accepted = reply.Root[0].ToByte() == 0,
+                Rejected = reply.Root[1].Items
+                    .Select(x => ((byte)x[0].ToULong(), (SECS_RESPONSE.STRACK)x[1].ToByte(), x[2].Items.Select(y => (byte)y.ToULong()).ToArray()))
                     .ToList()
             };
         });
@@ -544,7 +537,7 @@ namespace SecsGem.NetCore.Function
         public Task<SECS_RESPONSE.RSDA> S6F23RequestSpooledData(bool purge = false, CancellationToken ct = default) => Guard<SECS_RESPONSE.RSDA>(async () =>
         {
             var reply = await _kernel.SendAsync(6, 23, U1((byte)(purge ? 1 : 0)), ct);
-            return (SECS_RESPONSE.RSDA)reply.SecsItem.FirstValue<byte>();
+            return (SECS_RESPONSE.RSDA)reply.Root.ToByte();
         });
 
         public Task<SECS_RESPONSE.ACKC10> S10F3TerminalDisplaySingle(byte id, string text, CancellationToken ct = default) => Guard<SECS_RESPONSE.ACKC10>(async () =>
@@ -554,7 +547,7 @@ namespace SecsGem.NetCore.Function
                 A(text)
             ), ct);
 
-            var code = reply.SecsItem.FirstValue<byte>();
+            var code = reply.Root.ToByte();
             return (SECS_RESPONSE.ACKC10)code;
         });
 
@@ -565,7 +558,7 @@ namespace SecsGem.NetCore.Function
                 L(texts.Select(text => A(text)))
             ), ct);
 
-            var code = reply.SecsItem.FirstValue<byte>();
+            var code = reply.Root.ToByte();
             return (SECS_RESPONSE.ACKC10)code;
         });
 
@@ -575,7 +568,7 @@ namespace SecsGem.NetCore.Function
                 A(text)
             ), ct);
 
-            var code = reply.SecsItem.FirstValue<byte>();
+            var code = reply.Root.ToByte();
             return (SECS_RESPONSE.ACKC10)code;
         });
 

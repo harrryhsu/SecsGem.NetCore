@@ -1,10 +1,9 @@
 using SecsGem.NetCore.Helper;
-using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.State;
-using static Secs4Net.Item;
+using static SecsGem.NetCore.SecsValue;
 
 namespace SecsGem.NetCore.Function
 {
@@ -30,7 +29,7 @@ namespace SecsGem.NetCore.Function
                 A(_kernel.Feature.Device.Revision)
             ), ct);
 
-            var ack = reply.SecsItem[0].FirstValue<byte>();
+            var ack = await SecsGemTransactionException.Guard("the host", () => Task.FromResult(reply.Root[0].ToByte()));
             if (ack == 0)
             {
                 await _kernel.State.EstablishAsync();
@@ -74,9 +73,9 @@ namespace SecsGem.NetCore.Function
             {
                 sent = await _kernel.Spool.SendAsync(new SecsMessage(5, 1)
                 {
-                    SecsItem = L(
+                    Body = L(
                         B(alarm.Alcd),
-                        alarm.Id.ToItem(),
+                        alarm.Id.ToValue(),
                         A(alarm.Description)
                     )
                 }, ct: ct);
@@ -104,7 +103,7 @@ namespace SecsGem.NetCore.Function
                 A(text)
             ), ct);
 
-            var code = reply.SecsItem.FirstValue<byte>();
+            var code = await SecsGemTransactionException.Guard("the host", () => Task.FromResult(reply.Root.ToByte()));
             return (SECS_RESPONSE.ACKC10)code;
         }
 
@@ -130,9 +129,9 @@ namespace SecsGem.NetCore.Function
 
             return await _kernel.Spool.SendAsync(new SecsMessage(6, 11)
             {
-                SecsItem = L(
+                Body = L(
                     U4(0),
-                    ce.Id.ToItem(),
+                    ce.Id.ToValue(),
                     await GetReports(ce, values)
                 )
             }, force, ct);
@@ -166,7 +165,7 @@ namespace SecsGem.NetCore.Function
         /// Read the variables of the linked reports and build the report list of S6F11 and S6F16
         /// </summary>
         /// <param name="values">Values that belong to this event, by variable id</param>
-        internal async Task<Item> GetReports(ICollectionEvent ce, IReadOnlyDictionary<SecsId, SecsValue> values = null)
+        internal async Task<SecsValue> GetReports(ICollectionEvent ce, IReadOnlyDictionary<SecsId, SecsValue> values = null)
         {
             // The event and its reports from the same edit
             var f = _kernel.Feature.Current;
@@ -180,7 +179,7 @@ namespace SecsGem.NetCore.Function
             {
                 var report = items[next..(next + x.Variables.Count)];
                 next += x.Variables.Count;
-                return L(x.Id.ToItem(), L(report));
+                return L(x.Id.ToValue(), L(report));
             }).ToArray());
         }
 
@@ -249,7 +248,7 @@ namespace SecsGem.NetCore.Function
         {
             if (timestamp == default) timestamp = DateTime.Now;
 
-            return await _kernel.Spool.SendAsync(new SecsMessage(5, 9) { SecsItem = L(
+            return await _kernel.Spool.SendAsync(new SecsMessage(5, 9) { Body = L(
                 A(timestamp.ToSecsTime(_kernel._option.TimeFormat)),
                 A(id),
                 A(type),

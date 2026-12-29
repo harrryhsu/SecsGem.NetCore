@@ -1,8 +1,7 @@
-using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Handler.Common;
 using SecsGem.NetCore.Helper;
-using static Secs4Net.Item;
+using static SecsGem.NetCore.SecsValue;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -11,12 +10,12 @@ namespace SecsGem.NetCore.Handler.Server
     [SecsGemLane(SecsGemLane.Parallel)]
     public class SecsGemServerHandlerS2F49 : SecsGemServerStreamHandler
     {
-        public override Item Busy => L(B((byte)SECS_RESPONSE.HCACK.CannotDoNow), L());
+        public override SecsValue? Busy => L(B((byte)SECS_RESPONSE.HCACK.CannotDoNow), L());
 
         public override async Task Execute()
         {
-            var item = Context.Message.SecsItem;
-            await SecsGemServerHandlerS2F41.Run(Context, item[2].ToText(), item[3], item[1].ToText());
+            var item = Context.Message.Root;
+            await SecsGemServerHandlerS2F41.Run(Context, item[2].ReadText(), item[3], item[1].ReadText());
         }
     }
 }

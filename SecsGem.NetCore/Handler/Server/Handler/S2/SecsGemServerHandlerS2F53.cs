@@ -1,8 +1,7 @@
 using SecsGem.NetCore.Helper;
-using Secs4Net;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Handler.Common;
-using static Secs4Net.Item;
+using static SecsGem.NetCore.SecsValue;
 
 namespace SecsGem.NetCore.Handler.Server
 {
@@ -13,13 +12,13 @@ namespace SecsGem.NetCore.Handler.Server
         public override async Task Execute()
         {
             IEnumerable<ICollectionReport> items;
-            if (Context.Message.SecsItem.Count == 0)
+            if (Context.Message.Root.Count == 0)
             {
                 items = Context.Kernel.Feature.CollectionReports;
             }
             else
             {
-                items = Context.Message.SecsItem.Items.Select(x =>
+                items = Context.Message.Root.Items.Select(x =>
                     Context.Kernel.Feature.CollectionReports.FirstOrDefault(y => y.Id == x.ToId())
                     ?? new CollectionReport { Id = x.ToId() }
                 ).ToList();
@@ -27,9 +26,9 @@ namespace SecsGem.NetCore.Handler.Server
 
             await Context.ReplyAsync(L(
                 items.Select(x => L(
-                    x.Id.ToItem(),
+                    x.Id.ToValue(),
                     L(
-                        x.Variables.Select(x => x.Id.ToItem()).ToArray())
+                        x.Variables.Select(x => x.Id.ToValue()).ToArray())
                     )
                 ).ToArray()
             ));

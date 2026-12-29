@@ -58,7 +58,7 @@ namespace SecsGem.NetCore.Test.Test
         {
             await _client.Function.S1F17RequestOnline();
             var reply = await _client.Function.Send(new SecsMessage(1, 17));
-            Assert.That(reply.SecsItem.FirstValue<byte>(), Is.EqualTo(2));
+            Assert.That(reply.Root.ToByte(), Is.EqualTo(2));
             Assert.That(await _client.Function.S1F17RequestOnline(), Is.True);
         }
 

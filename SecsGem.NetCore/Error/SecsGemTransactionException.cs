@@ -1,4 +1,3 @@
-using Secs4Net;
 
 namespace SecsGem.NetCore.Error
 {
@@ -15,6 +14,21 @@ namespace SecsGem.NetCore.Error
         public SecsGemTransactionException(SecsMessage message, string msg, Exception ex = null, SecsGemErrorCode code = SecsGemErrorCode.General) : base(msg, ex, code)
         {
             SecsMessage = message;
+        }
+
+        /// <summary>
+        /// Blames the other side for a reply that does not read as it should. Only SecsValueException, a bug of the library is not their fault.
+        /// </summary>
+        internal static async Task<T> Guard<T>(string from, Func<Task<T>> call)
+        {
+            try
+            {
+                return await call();
+            }
+            catch (SecsValueException ex)
+            {
+                throw new SecsGemTransactionException(null, $"Unexpected reply from {from}: {ex.Message}", ex, SecsGemErrorCode.UnexpectedReply);
+            }
         }
     }
 }

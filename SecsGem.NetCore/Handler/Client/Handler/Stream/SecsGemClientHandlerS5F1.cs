@@ -1,8 +1,7 @@
 using SecsGem.NetCore.Helper;
-using Secs4Net;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Handler.Common;
-using static Secs4Net.Item;
+using static SecsGem.NetCore.SecsValue;
 
 namespace SecsGem.NetCore.Handler.Client
 {
@@ -12,9 +11,9 @@ namespace SecsGem.NetCore.Handler.Client
     {
         public override async Task Execute()
         {
-            var code = Context.Message.SecsItem[0].FirstValue<byte>();
-            var id = Context.Message.SecsItem[1].ToId();
-            var description = Context.Message.SecsItem[2].ToText();
+            var code = Context.Message.Root[0].ToByte();
+            var id = Context.Message.Root[1].ToId();
+            var description = Context.Message.Root[2].ReadText();
 
             var alarm = new Alarm
             {

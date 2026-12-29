@@ -1,4 +1,3 @@
-using Secs4Net;
 using SecsGem.NetCore.Enum;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Helper;
@@ -19,7 +18,7 @@ namespace SecsGem.NetCore.Function
 
         /// <param name="values">Values that belong to the event being sent, by variable id</param>
         /// <returns>The values in the same order, empty if the equipment failed to read them</returns>
-        public async Task<Item[]> Read(IReadOnlyList<IVariable> variables, IReadOnlyDictionary<SecsId, SecsValue> values = null)
+        public async Task<SecsValue[]> Read(IReadOnlyList<IVariable> variables, IReadOnlyDictionary<SecsId, SecsValue> values = null)
         {
             values ??= new Dictionary<SecsId, SecsValue>();
             // Copies, so messages that are read at the same time do not mix. One call for all of them.
@@ -35,14 +34,14 @@ namespace SecsGem.NetCore.Function
                 return x.Standard is GemVariable standard ? GetStandard(standard) : x.Value;
             }
 
-            return variables.Select(x => GetValue(x).Item).ToArray();
+            return variables.Select(GetValue).ToArray();
         }
 
         private static bool IsOwn(IVariable x) => x.Standard == null && x is IStatusVariable;
 
         private SecsValue GetStandard(GemVariable variable)
         {
-            static Item Ids(IEnumerable<SecsId> ids) => Item.L(ids.Select(x => x.ToItem()).ToArray());
+            static SecsValue Ids(IEnumerable<SecsId> ids) => SecsValue.L(ids.Select(x => x.ToValue()));
 
             var feature = _kernel.Feature;
             var spool = _kernel.Spool;

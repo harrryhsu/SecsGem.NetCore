@@ -1,3 +1,4 @@
+using static SecsGem.NetCore.SecsValue;
 using Secs4Net;
 using SecsGem.NetCore.Test.Helper;
 using SecsGem.NetCore.Enum;
@@ -52,14 +53,14 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Wrong_Parameter_Is_Named(byte function)
         {
             Equipment.Target = new FakeEquipment { OnCommand = _ => new CommandResult(SECS_RESPONSE.HCACK.ParameterError, ("LOT", SECS_RESPONSE.CPACK.InvalidValue)) };
-            var item = function == 41 ? Item.L(Item.A("TEST"), Item.L()) : Item.L(Item.U4(0), Item.A(""), Item.A("TEST"), Item.L());
-            var reply = await _client.Function.Send(new SecsMessage(2, function) { SecsItem = item });
+            var item = function == 41 ? L(A("TEST"), L()) : L(U4(0), A(""), A("TEST"), L());
+            var reply = await _client.Function.Send(new SecsMessage(2, function) { Body = item });
 
-            Assert.That(reply.SecsItem[0].FirstValue<byte>(), Is.EqualTo((byte)SECS_RESPONSE.HCACK.ParameterError));
-            var parameter = reply.SecsItem[1].Items.Single();
-            Assert.That(parameter[0].GetString(), Is.EqualTo("LOT"));
+            Assert.That(reply.Root[0].ToByte(), Is.EqualTo((byte)SECS_RESPONSE.HCACK.ParameterError));
+            var parameter = reply.Root[1].Items.Single();
+            Assert.That(parameter[0].ToText(), Is.EqualTo("LOT"));
             Assert.That(parameter[1].Format, Is.EqualTo(function == 41 ? SecsFormat.Binary : SecsFormat.U1));
-            Assert.That(parameter[1].FirstValue<byte>(), Is.EqualTo((byte)SECS_RESPONSE.CPACK.InvalidValue));
+            Assert.That(parameter[1].ToByte(), Is.EqualTo((byte)SECS_RESPONSE.CPACK.InvalidValue));
         }
     }
 }
