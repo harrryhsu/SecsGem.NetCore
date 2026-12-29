@@ -63,7 +63,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Alarm_Send()
         {
             Alarm alarm = null;
-            _client.Host = new FakeHost { OnAlarm = x => alarm = x };
+            Host.Target = new FakeHost { OnAlarm = x => alarm = x };
 
             await _client.Function.S5F3EnableDisableAlarmSend(1, false);
             await _server.Function.S5F1AlarmReportSend(1);
@@ -101,7 +101,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Alarm_Set_And_Clear()
         {
             var received = new List<(bool Active, byte Code)>();
-            _client.Host = new FakeHost { OnAlarm = x => received.Add((x.Active, x.Code)) };
+            Host.Target = new FakeHost { OnAlarm = x => received.Add((x.Active, x.Code)) };
             _server.Feature.Edit(f => f.Alarms[0].Code = 4);
 
             await _server.Function.S5F1AlarmReportSend(1);
@@ -117,7 +117,7 @@ namespace SecsGem.NetCore.Test.Test
         {
             _server.Feature.Edit(f => f.Alarms.Add(new Alarm { Id = "HOT", Description = "Too hot" }));
             var received = new List<SecsId>();
-            _client.Host = new FakeHost { OnAlarm = x => received.Add(x.Id) };
+            Host.Target = new FakeHost { OnAlarm = x => received.Add(x.Id) };
 
             Assert.That(await _client.Function.S5F3EnableDisableAlarmSend("HOT", true));
             Assert.That(await _client.Function.S5F3EnableDisableAlarmSend("NOPE", true), Is.False);

@@ -18,11 +18,6 @@ namespace SecsGem.NetCore
         private sealed class NoHost : ISecsGemHost
         { }
 
-        /// <summary>
-        /// Your code, called for what the equipment reports
-        /// </summary>
-        public ISecsGemHost Host { get => UserHandler; set => UserHandler = value; }
-
         public GemClientDevice Device { get; } = new();
 
         public GemClientFunction Function { get; }
@@ -36,7 +31,8 @@ namespace SecsGem.NetCore
         /// </summary>
         internal ConcurrentDictionary<SecsId, SecsId[]> Reports { get; } = new();
 
-        public SecsGemClient(SecsGemOption option) : base(option, new NoHost())
+        /// <param name="host">Your code, called for what the equipment reports</param>
+        public SecsGemClient(SecsGemOption option, ISecsGemHost host = null) : base(option, host ?? new NoHost())
         {
             Function = new(this);
             State = new(this);

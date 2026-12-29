@@ -17,6 +17,13 @@ namespace SecsGem.NetCore.Test
         protected SecsGemServer _server;
 
         /// <summary>
+        /// Given to the server and the client, a test sets Target to swap what they call
+        /// </summary>
+        protected Proxy<ISecsGemEquipment> Equipment { get; private set; }
+
+        protected Proxy<ISecsGemHost> Host { get; private set; }
+
+        /// <summary>
         /// Free port picked once per run, a fixed one may be in use on the machine
         /// </summary>
         protected static readonly IPEndPoint Target = GetFreeEndPoint();
@@ -33,19 +40,20 @@ namespace SecsGem.NetCore.Test
         [SetUp]
         public virtual async Task Setup()
         {
+            NewProxies();
             var target = Target;
             _client = new(new SecsGemOption
             {
                 Target = target,
                 Logger = new TestLogger("Client"),
-            });
+            }, Host.Self);
 
             _server = new(new SecsGemOption
             {
                 StandardIdStart = null,
                 Target = target,
                 Logger = new TestLogger("Server")
-            });
+            }, Equipment.Self);
 
             await _server.StartAsync();
             await _client.ConnectAsync();
@@ -57,6 +65,15 @@ namespace SecsGem.NetCore.Test
             });
 
             await AfterSetup();
+        }
+
+        /// <summary>
+        /// Fresh per test, the fixture is shared by all of its tests
+        /// </summary>
+        protected void NewProxies()
+        {
+            Equipment = Proxy<ISecsGemEquipment>.Create(new NoEquipment());
+            Host = Proxy<ISecsGemHost>.Create(new NoHost());
         }
 
         protected virtual async Task AfterSetup()

@@ -26,7 +26,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task State_Change_Is_Reported_After_It_Happened()
         {
             var events = new List<string>();
-            _server.Equipment = new FakeEquipment
+            Equipment.Target = new FakeEquipment
             {
                 OnControl = (from, to) =>
                 {
@@ -70,7 +70,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Unexpected_Selected_Drops_The_Connection()
         {
             var errors = new List<string>();
-            _server.Equipment = new FakeEquipment { OnError = x => { lock (errors) errors.Add(x.Message); } };
+            Equipment.Target = new FakeEquipment { OnError = x => { lock (errors) errors.Add(x.Message); } };
 
             const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
             var link = typeof(SecsGemPeer<ISecsGemEquipment>).GetField("_link", flags).GetValue(_server);

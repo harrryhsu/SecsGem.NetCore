@@ -16,7 +16,7 @@ namespace SecsGem.NetCore.Test.Test
         public override async Task Setup()
         {
             await base.Setup();
-            _server.Equipment = _equipment = new FakeEquipment();
+            Equipment.Target = _equipment = new FakeEquipment();
             _server.Feature.Edit(Fill);
         }
 

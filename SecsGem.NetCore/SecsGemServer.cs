@@ -15,17 +15,12 @@ using SecsGem.NetCore.Storage;
 namespace SecsGem.NetCore
 {
     /// <summary>
-    /// The equipment side, waits for the host to connect. Set Equipment and add what it has with Feature.Edit, then start it.
+    /// The equipment side, waits for the host to connect. Add what it has with Feature.Edit, then start it.
     /// </summary>
     public class SecsGemServer : SecsGemPeer<ISecsGemEquipment>, IHostedService
     {
         private sealed class NoEquipment : ISecsGemEquipment
         { }
-
-        /// <summary>
-        /// Your code, called for everything the library can not do by itself. UseSecsGem sets it with ASP.NET.
-        /// </summary>
-        public ISecsGemEquipment Equipment { get => UserHandler; set => UserHandler = value; }
 
         /// <summary>
         /// Variables, events, alarms and so on of the equipment, add them with Feature.Edit before the server is started
@@ -72,7 +67,8 @@ namespace SecsGem.NetCore
 
         private int _disposed;
 
-        public SecsGemServer(SecsGemOption option) : base(option, new NoEquipment())
+        /// <param name="equipment">Your code, called for everything the library can not do by itself. Null does only that, UseSecsGem gives it with DI.</param>
+        public SecsGemServer(SecsGemOption option, ISecsGemEquipment equipment = null) : base(option, equipment ?? new NoEquipment())
         {
             Stopping = _cts.Token;
             Function = new(this);
@@ -93,6 +89,7 @@ namespace SecsGem.NetCore
             Spool.Open(_storage);
             _settings = new(this, _storage);
             await Restore();
+            await StartSaving();
 
             Listen();
         }
@@ -113,10 +110,38 @@ namespace SecsGem.NetCore
             var constants = await _settings.Restore();
             if (constants.Count == 0) return;
 
-            // Nothing to start with if this throws
-            var result = await CallAsync(x => x.ApplyConstants(constants.Select(y => y.CopyWith(y.Value)).ToList()));
-            if (result == SECS_RESPONSE.EAC.Ok) Feature.Edit(f => f.SetConstants(constants));
-            else await ReportAsync(new SecsGemException($"Stored constants refused by the equipment: {result}, using the defaults"));
+            // Nothing to start with if these throw
+            var result = await CallAsync(x => x.ValidateConstants(constants.Select(y => y.CopyWith(y.Value)).ToList()));
+            if (result != SECS_RESPONSE.EAC.Ok)
+            {
+                await ReportAsync(new SecsGemException($"Stored constants refused by the equipment: {result}, using the defaults"));
+                return;
+            }
+            Feature.Edit(f => f.SetConstants(constants));
+            await CallAsync(async x =>
+            {
+                await x.ApplyConstants(constants.Select(y => y.CopyWith(y.Value)).ToList());
+                return true;
+            });
+        }
+
+        /// <summary>
+        /// Only now, while restoring each part saved would write the defaults of the parts not restored yet over the stored ones
+        /// </summary>
+        private async Task StartSaving()
+        {
+            Feature.Saving = _settings.Save;
+            try
+            {
+                // Refused stored constants are replaced by what the equipment uses
+                var current = Feature.Current;
+                _settings.Save(current, current);
+            }
+            catch (SecsGemException ex)
+            {
+                // Better to run than not at all, the next edit tries again
+                await ReportAsync(ex);
+            }
         }
 
         public Task StopAsync() => StopAsync(CancellationToken.None);
@@ -199,7 +224,8 @@ namespace SecsGem.NetCore
 
         #endregion
 
-        internal void SaveSettings(params string[] keys) => _settings?.Save(keys);
+        /// <inheritdoc cref="ServerSettings.SaveSpool"/>
+        internal void SaveSpool(Dictionary<byte, byte[]> selection) => _settings?.SaveSpool(selection);
 
         internal async Task OnConnectionChanged(GemConnectionState from, GemConnectionState to)
         {

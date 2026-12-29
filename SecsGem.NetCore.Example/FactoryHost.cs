@@ -27,8 +27,7 @@ namespace SecsGem.NetCore.Example
                 Target = target,
                 // Error below shows them, a real host would use its own logger
                 Logger = NullLogger.Instance
-            });
-            Client.Host = this;
+            }, this);
         }
 
         /// <summary>

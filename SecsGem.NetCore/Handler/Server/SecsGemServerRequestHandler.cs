@@ -11,10 +11,5 @@ namespace SecsGem.NetCore.Handler.Server
             SecsGemFunctionType.Operation => kernel.State.CanOperate,
             _ => kernel.State.IsOnline
         };
-
-        private protected override void OnHandled(SecsGemServer kernel, SecsGemFunctionType type)
-        {
-            if (type is SecsGemFunctionType.Configuration or SecsGemFunctionType.Operation) kernel.SaveSettings();
-        }
     }
 }

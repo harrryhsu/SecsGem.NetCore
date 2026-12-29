@@ -191,6 +191,7 @@ namespace SecsGem.NetCore.Function
         /// The operator changed an equipment constant, tells the host and keeps the value
         /// </summary>
         /// <exception cref="ArgumentException">The value does not fit the type or the limits</exception>
+        /// <exception cref="SecsGemException">The value could not be stored, it is not kept and the host is not told</exception>
         public void SetEquipmentConstant(SecsId id, SecsValue value)
         {
             var ec = _kernel.Feature.Edit(f =>
@@ -200,7 +201,6 @@ namespace SecsGem.NetCore.Function
                 x.Value = converted;
                 return x;
             });
-            _kernel.SaveSettings("constants");
             Raise(GemEvent.ConstantChange, new() { [GemVariable.ConstantId] = ec.Id, [GemVariable.ConstantValue] = ec.Value });
         }
 

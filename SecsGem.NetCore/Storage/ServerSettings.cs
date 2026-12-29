@@ -35,7 +35,10 @@ namespace SecsGem.NetCore.Storage
             MaxDepth = 2 * (ItemHelper.MaxDepth + 1) + 8,
         };
 
-        private readonly Dictionary<string, Func<object>> _parts;
+        /// <summary>
+        /// What is kept of Feature, the spool selection is kept by SaveSpool
+        /// </summary>
+        private readonly Dictionary<string, Func<SecsGemServerFeature, object>> _parts;
 
         private readonly Dictionary<string, string> _saved = new();
 
@@ -44,34 +47,76 @@ namespace SecsGem.NetCore.Storage
             _kernel = kernel;
             _storage = storage;
 
-            var f = kernel.Feature;
             _parts = new()
             {
-                ["reports"] = () => f.CollectionReports.Select(x => new StoredReport(x.Id, x.Variables.Select(y => (SecsValue)y.Id).ToList())).ToList(),
-                ["links"] = () => f.CollectionEvents.Select(x => new StoredLink(x.Id, x.CollectionReports.Select(y => (SecsValue)y).ToList())).ToList(),
-                ["events"] = () => f.CollectionEvents.Select(x => new StoredSwitch(x.Id, x.Enabled)).ToList(),
-                ["alarms"] = () => f.Alarms.Select(x => new StoredSwitch(x.Id, x.Enabled)).ToList(),
-                ["constants"] = () => f.EquipmentConstants.Select(x => new StoredConstant(x.Id, x.Value)).ToList(),
-                // List and not byte[], that would be base64
-                ["spool"] = () => kernel.Spool.Selection.ToDictionary(x => x.Key, x => x.Value.ToList()),
+                ["reports"] = f => f.CollectionReports.Select(x => new StoredReport(x.Id, x.Variables.Select(y => (SecsValue)y.Id).ToList())).ToList(),
+                ["links"] = f => f.CollectionEvents.Select(x => new StoredLink(x.Id, x.CollectionReports.Select(y => (SecsValue)y).ToList())).ToList(),
+                ["events"] = f => f.CollectionEvents.Select(x => new StoredSwitch(x.Id, x.Enabled)).ToList(),
+                ["alarms"] = f => f.Alarms.Select(x => new StoredSwitch(x.Id, x.Enabled)).ToList(),
+                ["constants"] = f => f.EquipmentConstants.Select(x => new StoredConstant(x.Id, x.Value)).ToList(),
             };
         }
 
         /// <summary>
-        /// Write the parts that changed since the last call. What the host never touched is not written,
-        /// so a new version of the equipment can still change its own defaults.
+        /// Write the parts of the next state that changed since the last save, called by Edit before the state is used.
+        /// What the host never touched is not written, so a new version of the equipment can still change its own defaults.
         /// </summary>
-        public void Save(params string[] keys)
+        /// <exception cref="SecsGemException">Not stored, the parts already written are put back. Edit throws it, so nothing changed.</exception>
+        public void Save(SecsGemServerFeature before, SecsGemServerFeature next)
         {
             lock (_saved)
             {
-                foreach (var key in keys.Length == 0 ? _parts.Keys.ToArray() : keys)
+                // ponytail: serializes every part on every edit, compare per part first if a profile shows it
+                var changed = _parts
+                    .Select(x => (x.Key, Value: Serialize(x.Value(next))))
+                    .Where(x => !_saved.TryGetValue(x.Key, out var old) || old != x.Value)
+                    .ToList();
+                var written = new List<string>();
+                try
                 {
-                    var value = Serialize(_parts[key]());
-                    if (_saved.TryGetValue(key, out var old) && old == value) continue;
-                    _storage.SetSetting(key, value);
-                    _saved[key] = value;
+                    foreach (var (key, value) in changed)
+                    {
+                        _storage.SetSetting(key, value);
+                        written.Add(key);
+                    }
                 }
+                catch (Exception ex)
+                {
+                    // An edit changes more than one part at times, such as a report with its links
+                    foreach (var key in written)
+                    {
+                        try
+                        {
+                            _storage.SetSetting(key, _saved.GetValueOrDefault(key) ?? Serialize(_parts[key](before)));
+                        }
+                        catch { } // The storage failed already, the error below says so
+                    }
+                    throw new SecsGemException("Host settings not stored", ex);
+                }
+                foreach (var (key, value) in changed) _saved[key] = value;
+            }
+        }
+
+        /// <summary>
+        /// Write the spool selection, before it is used
+        /// </summary>
+        /// <exception cref="SecsGemException">Not stored</exception>
+        public void SaveSpool(Dictionary<byte, byte[]> selection)
+        {
+            // List and not byte[], that would be base64
+            var value = Serialize(selection.ToDictionary(x => x.Key, x => x.Value.ToList()));
+            lock (_saved)
+            {
+                if (_saved.GetValueOrDefault("spool") == value) return;
+                try
+                {
+                    _storage.SetSetting("spool", value);
+                }
+                catch (Exception ex)
+                {
+                    throw new SecsGemException("Spool selection not stored", ex);
+                }
+                _saved["spool"] = value;
             }
         }
 
@@ -139,7 +184,8 @@ namespace SecsGem.NetCore.Storage
             });
             await Restore<Dictionary<byte, List<byte>>>("spool", items => _kernel.Spool.Selection = items.ToDictionary(x => x.Key, x => x.Value.ToArray()));
 
-            foreach (var (key, part) in _parts) _saved[key] = Serialize(part());
+            foreach (var (key, part) in _parts) _saved[key] = Serialize(part(f.Current));
+            _saved["spool"] = Serialize(_kernel.Spool.Selection.ToDictionary(x => x.Key, x => x.Value.ToList()));
             // Not in use yet, the next save has to write what the equipment decided
             if (constants.Count > 0) _saved.Remove("constants");
             return constants;

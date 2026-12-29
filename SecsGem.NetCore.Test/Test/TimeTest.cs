@@ -20,7 +20,7 @@ namespace SecsGem.NetCore.Test.Test
         {
             _server._option.TimeFormat = _client._option.TimeFormat = format;
             string received = null;
-            _server.Equipment = new FakeEquipment { OnTime = x => (received = x) != null };
+            Equipment.Target = new FakeEquipment { OnTime = x => (received = x) != null };
 
             var sent = await _client.Function.S2F17DateAndTimeRequest();
             await _client.Function.S2F31DateAndTimeSetRequest(DateTime.Now);
@@ -34,7 +34,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Set_Time()
         {
             DateTime serverTime = DateTime.MinValue;
-            _server.Equipment = new FakeEquipment { OnTime = x => DateTime.TryParse(x, out serverTime) };
+            Equipment.Target = new FakeEquipment { OnTime = x => DateTime.TryParse(x, out serverTime) };
 
             var success = await _client.Function.S2F31DateAndTimeSetRequest("test");
             Assert.That(success, Is.False);

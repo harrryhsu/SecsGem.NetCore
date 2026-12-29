@@ -49,7 +49,7 @@ app.UseSecsGem<MyEquipment>(feature =>
 app.Run();
 ```
 
-This works with any `IHost`, ASP.NET Core too. Without one, create a `SecsGemServer`, set `Equipment`, fill it with `Feature.Edit` and call `StartAsync`.
+This works with any `IHost`, ASP.NET Core too. Without one, create a `SecsGemServer` with your equipment, fill it with `Feature.Edit` and call `StartAsync`.
 
 `MyEquipment` is where the host reaches your machine:
 
@@ -76,8 +76,11 @@ public class MyEquipment : ISecsGemEquipment
         }
     }
 
-    // New settings, already checked against type, Min and Max
-    public async Task<SECS_RESPONSE.EAC> ApplyConstants(IReadOnlyList<EquipmentConstant> constants) => SECS_RESPONSE.EAC.Ok;
+    // New settings, already checked against type, Min and Max. Say yes or no, change nothing yet.
+    public async Task<SECS_RESPONSE.EAC> ValidateConstants(IReadOnlyList<EquipmentConstant> constants) => SECS_RESPONSE.EAC.Ok;
+
+    // Accepted and stored, use them
+    public async Task ApplyConstants(IReadOnlyList<EquipmentConstant> constants) { }
 
     // Something went wrong, it is also logged
     public async Task Error(SecsGemException error) { }
@@ -90,7 +93,8 @@ Every method is optional:
 | --- | --- | --- | --- |
 | `ExecuteCommand` | S2F41, S2F49 | Refused | Refused |
 | `ReadVariables` | Status variables are sent, one call for all of them in a message | The `Value` in `Feature` is sent | Empty values are sent |
-| `ApplyConstants` | S2F15, and on start with the stored values | Accepted | Refused, the old values stay. On start the start fails |
+| `ValidateConstants` | S2F15, and on start with the stored values. What it returns is the reply | Accepted | Busy, nothing changes. On start the start fails |
+| `ApplyConstants` | After `ValidateConstants` said Ok and the values are stored | | Must not happen. Reported, the values stay. On start the start fails |
 | `ChangeProcessProgram` | S7F3, S7F17 | Accepted | Refused |
 | `DisplayText` | S10F3, S10F5, S10F9 | Refused | Refused |
 | `SetTime` | S2F31 | Refused | Refused |
@@ -98,7 +102,7 @@ Every method is optional:
 | `ConnectionChanged`, `ControlChanged` | It already changed | | |
 | `Error` | Something failed. Not a lost connection, that is `ConnectionChanged` | | |
 
-They can run at the same time, so STOP gets through while START is busy. Several commands and `ReadVariables` run at once. `ApplyConstants`, `ChangeProcessProgram`, `DisplayText` and `SetTime` get one call each at a time. What `ExecuteCommand` returns is the reply, and the host waits for it no longer than its T3. For long work start it, return `AsyncCompletion` and send an event when it is done.
+They can run at the same time, so STOP gets through while START is busy. Several commands and `ReadVariables` run at once. The constants methods, `ChangeProcessProgram`, `DisplayText` and `SetTime` get one call each at a time. What `ExecuteCommand` returns is the reply, and the host waits for it no longer than its T3. For long work start it, return `AsyncCompletion` and send an event when it is done.
 
 ### What you have to check
 
@@ -106,7 +110,7 @@ The library checks what it knows: the message is readable, the id or command exi
 
 - **Command parameters** arrive as the host sent them
 - **Recipes** are just bytes. Refuse a bad one in `ChangeProcessProgram`, not in the middle of a lot. Watch out for `NaN`, `double.Parse` accepts it and every comparison with it is false
-- **Constants** without `Min` and `Max` take every value of the right type
+- **Constants** without `Min` and `Max` take every value of the right type. Check in `ValidateConstants` everything that can make `ApplyConstants` fail, such as limits between constants, a throw there is a bug
 - **Safety** should never depend on what the host sends
 
 ### Telling the host
@@ -187,9 +191,11 @@ If the host turned on spooling with S2F43, events, alarms, exceptions and trace 
 
 Everything the host set up is kept in `Storage`: reports, links, enabled events and alarms, constants, spooling and the spooled messages. Traces are not kept, the host sets them up again. What is stored wins over what you set in `UseSecsGem`.
 
+It is stored by `Feature.Edit`, before anyone sees the change, so the host can rely on it once it has the reply. This also stores what your own code changes of these, such as an alarm you disable. If storing fails, nothing changed: `Edit` and `SetEquipmentConstant` throw a `SecsGemException`, the host gets S9F7, for S2F15 Busy. Edits of anything else, such as status variable values, write nothing.
+
 - `SqliteStorage(path)` keeps it in a file, delete the file to start over.
 - `MemoryStorage` is the default, it is all gone when the process stops.
-- Or implement `ISecsGemStorage` to keep it somewhere else. Calls come from several threads at once. If one throws while a message is handled, the host gets S9F7 and the error is reported.
+- Or implement `ISecsGemStorage` to keep it somewhere else. Calls come from several threads at once. `SetSetting` is called inside of `Feature.Edit`, so keep it quick.
 
 Each part of the settings is JSON that you can read, with values and ids in the SECS format they are sent in. `SecsValue` is written like this by `System.Text.Json` too: `[{"id":{"format":"U4","value":2},"value":{"format":"F8","value":1.5}}]`. Spooled messages are kept as the SECS-II bytes they are sent as.
 
@@ -208,8 +214,7 @@ feature.StatusVariables.Add(new StatusVariable { Id = 5, Name = "ControlState", 
 ## Host
 
 ```csharp
-await using var client = new SecsGemClient(new SecsGemOption { Target = new IPEndPoint(IPAddress.Loopback, 5000) });
-client.Host = new MyHost();
+await using var client = new SecsGemClient(new SecsGemOption { Target = new IPEndPoint(IPAddress.Loopback, 5000) }, new MyHost());
 await client.ConnectAsync();
 await client.Function.S1F17RequestOnline();
 

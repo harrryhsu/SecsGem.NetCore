@@ -53,10 +53,9 @@ namespace SecsGem.NetCore.Test.E2E
         {
             var option = new SecsGemOption { Target = _target, StandardIdStart = null };
             Configure(option);
-            _server = new(option);
             var output = TestContext.Out;
             _equipment = new FakeEquipment { OnError = x => output.WriteLine($"server: {x}") };
-            _server.Equipment = _equipment;
+            _server = new(option, _equipment);
 
             _server.Feature.Edit(f =>
             {

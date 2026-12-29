@@ -23,15 +23,12 @@ namespace SecsGem.NetCore
         /// </summary>
         private readonly AsyncExecutionLock _lock = new();
 
-        private THandler _handler;
+        /// <summary>
+        /// Only read by CallAsync, so every call into the code of the user gets its scope and its error handling
+        /// </summary>
+        private readonly THandler _handler;
 
         private protected HsmsLink _link;
-
-        private protected THandler UserHandler
-        {
-            get => _handler;
-            set => _handler = value ?? throw new ArgumentNullException(nameof(value));
-        }
 
         /// <summary>
         /// Provides the handler of a single call instead of UserHandler, a service with its own scope
@@ -165,7 +162,7 @@ namespace SecsGem.NetCore
         {
             T result = default;
             async Task Run(THandler x) => result = await call(x);
-            await (HandlerScope == null ? Run(UserHandler) : HandlerScope(Run));
+            await (HandlerScope == null ? Run(_handler) : HandlerScope(Run));
             return result;
         }
 

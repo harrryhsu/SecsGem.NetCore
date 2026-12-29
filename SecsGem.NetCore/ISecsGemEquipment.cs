@@ -26,10 +26,17 @@ namespace SecsGem.NetCore
         Task ReadVariables(IReadOnlyList<Variable> variables) => Task.CompletedTask;
 
         /// <summary>
-        /// Use the new values of these constants, after S2F15 and on start with the values kept from the last run.
-        /// They are copies, Feature keeps the old values until this returns Ok. The start fails if this throws.
+        /// Say if these new values can be used, S2F15 and on start with the values kept from the last run. Change nothing yet, ApplyConstants follows.
+        /// What you return is the reply, check everything here that can make ApplyConstants fail. They are copies, Feature still has the old values.
+        /// A throw is Busy, on start the start fails.
         /// </summary>
-        Task<SECS_RESPONSE.EAC> ApplyConstants(IReadOnlyList<EquipmentConstant> constants) => Task.FromResult(SECS_RESPONSE.EAC.Ok);
+        Task<SECS_RESPONSE.EAC> ValidateConstants(IReadOnlyList<EquipmentConstant> constants) => Task.FromResult(SECS_RESPONSE.EAC.Ok);
+
+        /// <summary>
+        /// Use these values, ValidateConstants accepted them. Feature already has them and they are stored.
+        /// Must not fail for values ValidateConstants accepted. If it throws anyway it is reported and the values stay, on start the start fails.
+        /// </summary>
+        Task ApplyConstants(IReadOnlyList<EquipmentConstant> constants) => Task.CompletedTask;
 
         /// <summary>
         /// Set the clock, S2F31

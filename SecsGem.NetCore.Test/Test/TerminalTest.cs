@@ -19,7 +19,7 @@ namespace SecsGem.NetCore.Test.Test
                 Name = "Test",
             }));
 
-            _server.Equipment = new FakeEquipment
+            Equipment.Target = new FakeEquipment
             {
                 OnText = x =>
                 {
@@ -27,7 +27,7 @@ namespace SecsGem.NetCore.Test.Test
                     return Answer(x);
                 }
             };
-            _client.Host = new FakeHost { OnText = x => x.Id == 2 ? SECS_RESPONSE.ACKC10.NotAvailable : Answer(x) };
+            Host.Target = new FakeHost { OnText = x => x.Id == 2 ? SECS_RESPONSE.ACKC10.NotAvailable : Answer(x) };
         }
 
         private static SECS_RESPONSE.ACKC10 Answer(TerminalText text) => text.Lines[0] == "Accepted" ? SECS_RESPONSE.ACKC10.Accepted : SECS_RESPONSE.ACKC10.WillNotBeDisplayed;

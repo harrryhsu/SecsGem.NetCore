@@ -281,9 +281,9 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Collection_Event_Send()
         {
             EventReport ce = null;
-            _client.Host = new FakeHost { OnEvent = x => ce = x };
+            Host.Target = new FakeHost { OnEvent = x => ce = x };
 
-            _server.Equipment = new FakeEquipment
+            Equipment.Target = new FakeEquipment
             {
                 // Data variables are given with the event, the equipment is not asked for them
                 OnRead = variables => Assert.Fail("Asked for " + string.Join(",", variables.Select(x => x.Id)))
@@ -327,7 +327,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Disabled_Collection_Event_Is_Not_Sent()
         {
             var received = 0;
-            _client.Host = new FakeHost { OnEvent = _ => received++ };
+            Host.Target = new FakeHost { OnEvent = _ => received++ };
 
             await _client.Function.S2F37EnableDisableEventReport(false, new SecsId[] { 1 });
             await _server.Function.S6F11EventReportSend(1);
@@ -353,7 +353,7 @@ namespace SecsGem.NetCore.Test.Test
         {
             _server.Feature.Edit(f => f.StatusVariables.Add(new StatusVariable { Id = 10 }));
             _server.Feature.Edit(f => f.EquipmentConstants.Add(new EquipmentConstant { Id = 20, Value = 50 }));
-            _server.Equipment = new FakeEquipment
+            Equipment.Target = new FakeEquipment
             {
                 OnRead = variables =>
                 {
@@ -370,7 +370,7 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(definition.Variables.Select(x => x.Id), Is.EqualTo(new SecsId[] { 20, "Test1", 10 }));
 
             EventReport received = null;
-            _client.Host = new FakeHost { OnEvent = x => received = x };
+            Host.Target = new FakeHost { OnEvent = x => received = x };
             await _server.Function.S6F11EventReportSend(1, new Dictionary<SecsId, SecsValue> { ["Test1"] = "101" });
             var got = received.Reports.Single();
             Assert.That(got.Id, Is.EqualTo((SecsId)"MIX"));
@@ -405,8 +405,8 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Reports_Change_While_Events_Are_Sent()
         {
             var errors = new System.Collections.Concurrent.ConcurrentQueue<string>();
-            _server.Equipment = new FakeEquipment { OnError = x => errors.Enqueue(x.ToString()) };
-            _client.Host = new FakeHost
+            Equipment.Target = new FakeEquipment { OnError = x => errors.Enqueue(x.ToString()) };
+            Host.Target = new FakeHost
             {
                 OnEvent = x =>
                 {

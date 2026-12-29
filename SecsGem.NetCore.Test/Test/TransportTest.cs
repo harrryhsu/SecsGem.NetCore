@@ -16,8 +16,9 @@ namespace SecsGem.NetCore.Test.Test
 
         public override async Task Setup()
         {
-            _client = new(new SecsGemOption { Target = Target, T3 = 1000 });
-            _server = new(new SecsGemOption { Target = Target, StandardIdStart = null, T3 = 1000, T7 = 1000 });
+            NewProxies();
+            _client = new(new SecsGemOption { Target = Target, T3 = 1000 }, Host.Self);
+            _server = new(new SecsGemOption { Target = Target, StandardIdStart = null, T3 = 1000, T7 = 1000 }, Equipment.Self);
             await _server.StartAsync();
         }
 
@@ -210,7 +211,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Host_Gone_Is_Not_An_Error()
         {
             var errors = new List<SecsGemException>();
-            _server.Equipment = new FakeEquipment { OnError = x => { lock (errors) errors.Add(x); } };
+            Equipment.Target = new FakeEquipment { OnError = x => { lock (errors) errors.Add(x); } };
             await Connect();
             // The process of the host dies with a message it did not read yet, the OS resets the connection
             await _server.Function.Send(new Secs4Net.SecsMessage(10, 1, false));
@@ -285,7 +286,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Failing_Host_Still_Disconnects()
         {
             // A failing host can not keep the state from following the connection
-            _client.Host = new FakeHost { OnConnection = (_, _) => throw new Exception("Handler failed") };
+            Host.Target = new FakeHost { OnConnection = (_, _) => throw new Exception("Handler failed") };
             await _client.ConnectAsync();
             await _client.State.WaitForConnection(GemConnectionState.Communicating);
             await _server.DisposeAsync();
@@ -402,7 +403,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Half_Sent_Message_Does_Not_Hold_The_Session()
         {
             await _server.DisposeAsync();
-            _server = new(new SecsGemOption { Target = Target, StandardIdStart = null, T3 = 1000, T6 = 500, T7 = 1000, TLinkTest = 500 });
+            _server = new(new SecsGemOption { Target = Target, StandardIdStart = null, T3 = 1000, T6 = 500, T7 = 1000, TLinkTest = 500 }, Equipment.Self);
             await _server.StartAsync();
             await Connect();
 
@@ -506,7 +507,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Equipment_Sends_Linktest()
         {
             await _server.DisposeAsync();
-            _server = new(new SecsGemOption { Target = Target, StandardIdStart = null, T3 = 1000, T6 = 1000, T7 = 1000, TLinkTest = 1500 });
+            _server = new(new SecsGemOption { Target = Target, StandardIdStart = null, T3 = 1000, T6 = 1000, T7 = 1000, TLinkTest = 1500 }, Equipment.Self);
             await _server.StartAsync();
             await Connect();
 

@@ -34,7 +34,7 @@ namespace SecsGem.NetCore.Test.Test
         [TestCase(true)]
         public async Task What_Is_Not_Implemented_Is_Refused(bool set)
         {
-            if (set) _server.Equipment = new Empty();
+            if (set) Equipment.Target = new Empty();
             Assert.That((await _client.Function.S2F41HostCommandSend("START", new())).Code, Is.EqualTo(SECS_RESPONSE.HCACK.CannotDoNow));
             Assert.That(await _client.Function.S10F3TerminalDisplaySingle(1, "x"), Is.EqualTo(SECS_RESPONSE.ACKC10.WillNotBeDisplayed));
             Assert.That(await _client.Function.S2F31DateAndTimeSetRequest(DateTime.Now), Is.False);
@@ -49,7 +49,7 @@ namespace SecsGem.NetCore.Test.Test
         {
             var fail = true;
             var errors = new List<SecsGemException>();
-            _server.Equipment = new FakeEquipment
+            Equipment.Target = new FakeEquipment
             {
                 OnRead = _ =>
                 {
@@ -74,7 +74,7 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Crash_In_Unknown_Message_Is_Answered()
         {
-            _server.Equipment = new FakeEquipment { OnUnknown = _ => throw new Exception("Bug") };
+            Equipment.Target = new FakeEquipment { OnUnknown = _ => throw new Exception("Bug") };
             var ex = await AssertEx.ThrowAsync<SecsGemTransactionException>(() => _client.Function.Send(new SecsMessage(11, 1)));
             Assert.That((HsmsErrorCode)ex.SecsMessage.F, Is.EqualTo(HsmsErrorCode.UnrecognizedStream));
         }
@@ -85,7 +85,7 @@ namespace SecsGem.NetCore.Test.Test
             var busy = new TcpListener(IPAddress.Loopback, 0) { ExclusiveAddressUse = true };
             busy.Start();
             var errors = 0;
-            _server.Equipment = new FakeEquipment
+            Equipment.Target = new FakeEquipment
             {
                 OnError = _ =>
                 {
@@ -99,7 +99,7 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(errors, Is.GreaterThan(0));
             busy.Stop();
 
-            _client = new(new SecsGemOption { Target = _server._option.Target });
+            _client = new(new SecsGemOption { Target = _server._option.Target }, Host.Self);
             for (var i = 0; ; i++)
             {
                 try
@@ -119,7 +119,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Slow_Command_Does_Not_Block_Other_Messages()
         {
             using var stop = new ManualResetEventSlim();
-            _server.Equipment = new FakeEquipment
+            Equipment.Target = new FakeEquipment
             {
                 OnCommand = x =>
                 {
@@ -140,7 +140,7 @@ namespace SecsGem.NetCore.Test.Test
         {
             var running = 0;
             var order = new List<int>();
-            _server.Equipment = new FakeEquipment
+            Equipment.Target = new FakeEquipment
             {
                 OnConstants = x =>
                 {
@@ -167,7 +167,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Refused_Constant_Keeps_What_The_Operator_Set_Meanwhile()
         {
             SecsValue seen = default;
-            _server.Equipment = new FakeEquipment
+            Equipment.Target = new FakeEquipment
             {
                 OnConstants = x =>
                 {
@@ -189,7 +189,7 @@ namespace SecsGem.NetCore.Test.Test
             using var first = new ManualResetEventSlim();
             using var entered = new ManualResetEventSlim();
             var calls = 0;
-            _server.Equipment = new FakeEquipment
+            Equipment.Target = new FakeEquipment
             {
                 OnConstants = _ =>
                 {
@@ -257,7 +257,7 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Many_Slow_Messages_Are_All_Answered()
         {
-            _server.Equipment = new FakeEquipment { OnUnknown = x => new SecsMessage(11, 2, false) };
+            Equipment.Target = new FakeEquipment { OnUnknown = x => new SecsMessage(11, 2, false) };
             var replies = await Task.WhenAll(Enumerable.Range(0, 300).Select(_ => _client.Function.Send(new SecsMessage(11, 1))));
             Assert.That(replies.Select(x => x.F), Is.All.EqualTo(2));
         }
@@ -275,7 +275,7 @@ namespace SecsGem.NetCore.Test.Test
             ThreadPool.SetMinThreads(150, io);
             try
             {
-                _server.Equipment = new FakeEquipment
+                Equipment.Target = new FakeEquipment
                 {
                     OnUnknown = _ =>
                     {
@@ -315,7 +315,7 @@ namespace SecsGem.NetCore.Test.Test
             using var first = new ManualResetEventSlim();
             using var entered = new ManualResetEventSlim();
             var applied = new List<int>();
-            _server.Equipment = new FakeEquipment
+            Equipment.Target = new FakeEquipment
             {
                 OnConstants = x =>
                 {
@@ -336,7 +336,7 @@ namespace SecsGem.NetCore.Test.Test
             await _server.State.WaitForConnection(GemConnectionState.Disconnected, 3000);
 
             // A new session is online before it is its turn
-            _client = new(new SecsGemOption { Target = Target, T3 = 5000 });
+            _client = new(new SecsGemOption { Target = Target, T3 = 5000 }, Host.Self);
             await _client.ConnectAsync();
             await _client.State.WaitForConnection(GemConnectionState.Communicating, 3000);
             await _client.Function.S1F17RequestOnline();

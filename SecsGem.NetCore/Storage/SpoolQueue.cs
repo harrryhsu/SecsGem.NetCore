@@ -61,7 +61,10 @@ namespace SecsGem.NetCore.Storage
         /// </summary>
         public void Select(Item[] streams)
         {
-            _selected = streams.ToDictionary(x => (byte)x[0].ToULongs().Single(), x => x[1].Items.Select(y => (byte)y.ToULongs().Single()).ToArray());
+            var selected = streams.ToDictionary(x => (byte)x[0].ToULongs().Single(), x => x[1].Items.Select(y => (byte)y.ToULongs().Single()).ToArray());
+            // Stored first, the host relies on it once it has the reply
+            _kernel.SaveSpool(selected);
+            _selected = selected;
         }
 
         /// <returns>STRACK, 0 if the stream can be selected</returns>

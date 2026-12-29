@@ -120,14 +120,15 @@ namespace SecsGem.NetCore.Example
             }
         }
 
-        // Also called on start with what the host set the last time
-        public async Task<SECS_RESPONSE.EAC> ApplyConstants(IReadOnlyList<EquipmentConstant> constants)
+        // Also called on start with what the host set the last time. Min and Max are checked already, this tool has no other rule.
+        public async Task<SECS_RESPONSE.EAC> ValidateConstants(IReadOnlyList<EquipmentConstant> constants) => SECS_RESPONSE.EAC.Ok;
+
+        public async Task ApplyConstants(IReadOnlyList<EquipmentConstant> constants)
         {
             foreach (var x in constants)
             {
                 if (x.Id == Ids.MaxTemperature) _tool.MaxTemperature = x.Value.ToDouble();
             }
-            return SECS_RESPONSE.EAC.Ok;
         }
 
         // The library keeps accepted ones until the process stops, a real tool would also save them to disk here

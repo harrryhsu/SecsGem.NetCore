@@ -66,7 +66,6 @@ namespace SecsGem.NetCore.Handler.Common
                 {
                     var instance = (SecsGemStreamHandler<TKernel>)Activator.CreateInstance(handler.HandlerType);
                     instance.Context = context;
-                    context.BeforeReply = () => OnHandled(context.Kernel, handler.FunctionType);
                     await instance.Execute();
                     if (context.Later == null) Finish(context, handler);
                 }
@@ -141,10 +140,8 @@ namespace SecsGem.NetCore.Handler.Common
             }
         }
 
-        private void Finish(SecsGemRequestContext<TKernel> context, SecsGemStreamHandlerCache handler)
+        private static void Finish(SecsGemRequestContext<TKernel> context, SecsGemStreamHandlerCache handler)
         {
-            // Again, a handler may change something after its reply
-            if (handler != null) OnHandled(context.Kernel, handler.FunctionType);
             if (!context.HasReplied) throw new SecsGemException($"{handler?.HandlerType} does not reply to the message");
         }
 
@@ -156,8 +153,5 @@ namespace SecsGem.NetCore.Handler.Common
         }
 
         private protected virtual bool IsAllowed(TKernel kernel, SecsGemFunctionType type) => true;
-
-        private protected virtual void OnHandled(TKernel kernel, SecsGemFunctionType type)
-        { }
     }
 }

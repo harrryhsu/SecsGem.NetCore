@@ -38,7 +38,7 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Orphan_Message()
         {
-            _server.Equipment = new FakeEquipment
+            Equipment.Target = new FakeEquipment
             {
                 OnUnknown = x => x.S == 11 ? new SecsMessage(11, 2, false) { SecsItem = Item.B((byte)(x.SecsItem.FirstValue<byte>() + 1)) } : null
             };

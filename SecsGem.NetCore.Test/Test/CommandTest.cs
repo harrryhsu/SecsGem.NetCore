@@ -24,7 +24,7 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(ack.Code, Is.EqualTo(SECS_RESPONSE.HCACK.InvalidCommand));
 
             var testVal = "1";
-            _server.Equipment = new FakeEquipment
+            Equipment.Target = new FakeEquipment
             {
                 OnCommand = x =>
                 {
@@ -41,7 +41,7 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Client_Gets_The_Wrong_Parameter()
         {
-            _server.Equipment = new FakeEquipment { OnCommand = _ => new CommandResult(SECS_RESPONSE.HCACK.ParameterError, ("LOT", SECS_RESPONSE.CPACK.InvalidValue)) };
+            Equipment.Target = new FakeEquipment { OnCommand = _ => new CommandResult(SECS_RESPONSE.HCACK.ParameterError, ("LOT", SECS_RESPONSE.CPACK.InvalidValue)) };
             var result = await _client.Function.S2F41HostCommandSend("TEST", new() { ["LOT"] = "" });
             Assert.That(result.Code, Is.EqualTo(SECS_RESPONSE.HCACK.ParameterError));
             Assert.That(result.Parameters, Is.EqualTo(new[] { ("LOT", SECS_RESPONSE.CPACK.InvalidValue) }));
@@ -51,7 +51,7 @@ namespace SecsGem.NetCore.Test.Test
         [TestCase(49)]
         public async Task Wrong_Parameter_Is_Named(byte function)
         {
-            _server.Equipment = new FakeEquipment { OnCommand = _ => new CommandResult(SECS_RESPONSE.HCACK.ParameterError, ("LOT", SECS_RESPONSE.CPACK.InvalidValue)) };
+            Equipment.Target = new FakeEquipment { OnCommand = _ => new CommandResult(SECS_RESPONSE.HCACK.ParameterError, ("LOT", SECS_RESPONSE.CPACK.InvalidValue)) };
             var item = function == 41 ? Item.L(Item.A("TEST"), Item.L()) : Item.L(Item.U4(0), Item.A(""), Item.A("TEST"), Item.L());
             var reply = await _client.Function.Send(new SecsMessage(2, function) { SecsItem = item });
 

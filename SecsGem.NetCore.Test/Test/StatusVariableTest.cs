@@ -45,7 +45,7 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Get_Status_Variable_Event_Callback()
         {
-            _server.Equipment = new FakeEquipment
+            Equipment.Target = new FakeEquipment
             {
                 OnRead = variables =>
                 {

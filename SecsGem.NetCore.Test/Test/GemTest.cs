@@ -28,9 +28,13 @@ namespace SecsGem.NetCore.Test.Test
 
         private SecsGemServer _server;
 
+        private FailingStorage _storage;
+
         private SecsGemClient _client;
 
         private FakeEquipment _equipment;
+
+        private Proxy<ISecsGemHost> _host;
 
         private readonly List<string> _received = new();
 
@@ -63,9 +67,13 @@ namespace SecsGem.NetCore.Test.Test
 
         private async Task StartServer(Action<SecsGemOption> configure = null, Action<SecsGemServerFeature> init = null, Action<SecsGemServer> created = null)
         {
-            var option = new SecsGemOption { Target = _target, Storage = OpenStorage() };
+            var option = new SecsGemOption { Target = _target, Storage = _storage = new FailingStorage(OpenStorage()) };
             configure?.Invoke(option);
-            var server = _server = new SecsGemServer(option);
+            _equipment = new FakeEquipment
+            {
+                OnApply = constants => _applied.AddRange(constants.Select(x => $"{x.Id}={x.Value}"))
+            };
+            var server = _server = new SecsGemServer(option, _equipment);
             server.Feature.Edit(f =>
             {
                 f.StatusVariables.Add(new StatusVariable { Id = 1, Name = "Temp", Value = 20 });
@@ -75,26 +83,19 @@ namespace SecsGem.NetCore.Test.Test
                 f.Alarms.Add(new Alarm { Id = 7, Description = "Hot" });
                 init?.Invoke(f);
             });
-            server.Equipment = _equipment = new FakeEquipment
-            {
-                OnConstants = constants =>
-                {
-                    _applied.AddRange(constants.Select(x => $"{x.Id}={x.Value}"));
-                    return SECS_RESPONSE.EAC.Ok;
-                }
-            };
             created?.Invoke(server);
             await server.StartAsync();
         }
 
         private async Task StartClient(bool online = true)
         {
-            _client = new(new SecsGemOption { Target = _target, T3 = 3000 });
+            _host = Proxy<ISecsGemHost>.Create(null);
+            _client = new(new SecsGemOption { Target = _target, T3 = 3000 }, _host.Self);
             void Add(string text)
             {
                 lock (_received) _received.Add(text.Trim());
             }
-            _client.Host = new FakeHost
+            _host.Target = new FakeHost
             {
                 OnEvent = x => Add($"event {x.Id} {string.Join(",", x.Reports.SelectMany(y => y.Variables).Select(y => y.Value))}"),
                 OnAlarm = x => Add($"alarm {x.Id} {x.Active}"),
@@ -687,6 +688,88 @@ namespace SecsGem.NetCore.Test.Test
             await AssertReceived("event 10");
         }
 
+        /// <summary>
+        /// The host is told it failed, so the equipment must not use it either
+        /// </summary>
+        [Test]
+        public async Task Setting_That_Can_Not_Be_Stored_Changes_Nothing()
+        {
+            _storage.Fail = true;
+            var ex = await AssertEx.ThrowAsync<SecsGemTransactionException>(() => _client.Function.S5F3EnableDisableAlarmSend(7, true));
+            Assert.That((ex.SecsMessage.S, ex.SecsMessage.F), Is.EqualTo((9, (byte)HsmsErrorCode.IllegalData)));
+            Assert.That(_server.Feature.Alarms.Single(x => x.Id == 7).Enabled, Is.False);
+
+            ex = await AssertEx.ThrowAsync<SecsGemTransactionException>(() => _client.Function.S2F43ResetSpooling(new() { [6] = Array.Empty<byte>() }));
+            Assert.That((ex.SecsMessage.S, ex.SecsMessage.F), Is.EqualTo((9, (byte)HsmsErrorCode.IllegalData)));
+            Assert.That(_server.Spool.Selection, Is.Empty);
+
+            // The next one works again
+            _storage.Fail = false;
+            Assert.That(await _client.Function.S5F3EnableDisableAlarmSend(7, true));
+            await Restart();
+            Assert.That(_server.Feature.Alarms.Single(x => x.Id == 7).Enabled, Is.True);
+        }
+
+        [Test]
+        public async Task Constants_That_Can_Not_Be_Stored_Are_Not_Applied()
+        {
+            _storage.Fail = true;
+            Assert.That(await _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = 2, Value = 60 } }), Is.EqualTo(SECS_RESPONSE.EAC.Busy));
+            Assert.That(_applied, Is.Empty);
+            Assert.That(_server.Feature.EquipmentConstants[0].Value.ToInt32(), Is.EqualTo(50));
+        }
+
+        /// <summary>
+        /// The equipment already said yes, so a throw is its bug: only reported, the values are kept
+        /// </summary>
+        [Test]
+        public async Task Constants_The_Equipment_Fails_To_Apply_Are_Reported()
+        {
+            var errors = new List<SecsGemException>();
+            _equipment.OnError = errors.Add;
+            _equipment.OnApply = _ => throw new Exception("PLC not reachable");
+            Assert.That(await _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = 2, Value = 60 } }), Is.EqualTo(SECS_RESPONSE.EAC.Ok));
+            Assert.That(_server.Feature.EquipmentConstants[0].Value.ToInt32(), Is.EqualTo(60));
+            Assert.That(errors, Is.Not.Empty);
+        }
+
+        /// <summary>
+        /// Validated first, kept and stored, then applied: Feature already has them
+        /// </summary>
+        [Test]
+        public async Task Constants_Are_Stored_Before_They_Are_Applied()
+        {
+            var seen = new List<string>();
+            _equipment.OnConstants = _ =>
+            {
+                seen.Add("validate " + _server.Feature.EquipmentConstants[0].Value.ToInt32());
+                return SECS_RESPONSE.EAC.Ok;
+            };
+            _equipment.OnApply = _ => seen.Add("apply " + _server.Feature.EquipmentConstants[0].Value.ToInt32() + " " + _storage.GetSetting("constants")?.Contains("60"));
+            Assert.That(await _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = 2, Value = 60 } }), Is.EqualTo(SECS_RESPONSE.EAC.Ok));
+            Assert.That(seen, Is.EqualTo(new[] { "validate 50", "apply 60 True" }));
+        }
+
+        [Test]
+        public void Operator_Constant_That_Can_Not_Be_Stored_Throws()
+        {
+            _storage.Fail = true;
+            Assert.Throws<SecsGemException>(() => _server.Function.SetEquipmentConstant(2, 70));
+            Assert.That(_server.Feature.EquipmentConstants[0].Value.ToInt32(), Is.EqualTo(50));
+        }
+
+        /// <summary>
+        /// Only what is stored writes, a status variable does not care about the disk
+        /// </summary>
+        [Test]
+        public void Equipment_Edits_Do_Not_Need_The_Storage()
+        {
+            _storage.Fail = true;
+            _server.Feature.Edit(f => f.StatusVariables[0].Value = 25);
+            _server.Function.SetProcessState(3);
+            Assert.That(_server.Feature.StatusVariables[0].Value.ToInt32(), Is.EqualTo(25));
+        }
+
         [Test]
         public async Task Damaged_Settings_Do_Not_Stop_The_Equipment()
         {
@@ -899,7 +982,7 @@ namespace SecsGem.NetCore.Test.Test
 
             var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             using var gate = new ManualResetEventSlim();
-            _client.Host = new FakeHost
+            _host.Target = new FakeHost
             {
                 OnEvent = _ =>
                 {

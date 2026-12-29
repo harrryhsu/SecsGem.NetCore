@@ -12,13 +12,27 @@ namespace SecsGem.NetCore.Test.Helper
     /// <summary>
     /// Equipment of which a test only sets what it needs, a throwing one simply throws
     /// </summary>
+    /// <summary>
+    /// Only what the library does by itself
+    /// </summary>
+    public sealed class NoEquipment : ISecsGemEquipment
+    { }
+
+    public sealed class NoHost : ISecsGemHost
+    { }
+
     public class FakeEquipment : ISecsGemEquipment
     {
         public Func<CommandRequest, CommandResult> OnCommand { get; set; } = _ => SECS_RESPONSE.HCACK.Ok;
 
         public Action<IReadOnlyList<Variable>> OnRead { get; set; } = _ => { };
 
+        /// <summary>
+        /// ValidateConstants
+        /// </summary>
         public Func<IReadOnlyList<EquipmentConstant>, SECS_RESPONSE.EAC> OnConstants { get; set; } = _ => SECS_RESPONSE.EAC.Ok;
+
+        public Action<IReadOnlyList<EquipmentConstant>> OnApply { get; set; } = _ => { };
 
         public Func<TerminalText, SECS_RESPONSE.ACKC10> OnText { get; set; } = _ => SECS_RESPONSE.ACKC10.Accepted;
 
@@ -39,7 +53,9 @@ namespace SecsGem.NetCore.Test.Helper
 
         public async Task ReadVariables(IReadOnlyList<Variable> variables) => await Later(() => { OnRead(variables); return 0; });
 
-        public async Task<SECS_RESPONSE.EAC> ApplyConstants(IReadOnlyList<EquipmentConstant> constants) => await Later(() => OnConstants(constants));
+        public async Task<SECS_RESPONSE.EAC> ValidateConstants(IReadOnlyList<EquipmentConstant> constants) => await Later(() => OnConstants(constants));
+
+        public async Task ApplyConstants(IReadOnlyList<EquipmentConstant> constants) => await Later(() => { OnApply(constants); return 0; });
 
         public async Task<SECS_RESPONSE.ACKC10> DisplayText(TerminalText text) => await Later(() => OnText(text));
 
@@ -126,5 +142,37 @@ namespace SecsGem.NetCore.Test.Helper
         public async Task EquipmentOnlineChanged(bool online) => OnOnline(online);
 
         public async Task Error(SecsGemException error) => OnError(error);
+    }
+
+    /// <summary>
+    /// Storage of which writing the settings fails while Fail is set, like a full disk
+    /// </summary>
+    public sealed class FailingStorage(Storage.ISecsGemStorage inner) : Storage.ISecsGemStorage
+    {
+        public bool Fail { get; set; }
+
+        public string GetSetting(string key) => inner.GetSetting(key);
+
+        public void SetSetting(string key, string json)
+        {
+            if (Fail) throw new IOException("Disk full");
+            inner.SetSetting(key, json);
+        }
+
+        public long CountSpool() => inner.CountSpool();
+
+        public long GetSpoolBytes() => inner.GetSpoolBytes();
+
+        public string GetSpoolStart() => inner.GetSpoolStart();
+
+        public void AddSpool(string time, byte stream, byte function, bool replyExpected, byte[] body) => inner.AddSpool(time, stream, function, replyExpected, body);
+
+        public Storage.SpooledMessage PeekSpool() => inner.PeekSpool();
+
+        public bool RemoveSpool(long id) => inner.RemoveSpool(id);
+
+        public void ClearSpool() => inner.ClearSpool();
+
+        public void Dispose() => inner.Dispose();
     }
 }

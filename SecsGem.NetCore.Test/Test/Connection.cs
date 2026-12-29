@@ -8,6 +8,7 @@ namespace SecsGem.NetCore.Test.Test
     {
         public override async Task Setup()
         {
+            NewProxies();
         }
 
         private async Task Init()
@@ -17,13 +18,13 @@ namespace SecsGem.NetCore.Test.Test
             {
                 Target = target,
                 Logger = new TestLogger("Client"),
-            });
+            }, Host.Self);
 
             _server = new(new SecsGemOption
             {
                 Target = target,
                 Logger = new TestLogger("Server")
-            });
+            }, Equipment.Self);
 
             _server.Feature.Edit(f => f.Device.Model = "M");
             await _server.StartAsync();
@@ -46,8 +47,8 @@ namespace SecsGem.NetCore.Test.Test
         {
             await Init();
             var errors = new System.Collections.Concurrent.ConcurrentQueue<string>();
-            _client.Host = new FakeHost { OnError = x => errors.Enqueue("client " + x.Message) };
-            _server.Equipment = new FakeEquipment { OnError = x => errors.Enqueue("server " + x.Message) };
+            Host.Target = new FakeHost { OnError = x => errors.Enqueue("client " + x.Message) };
+            Equipment.Target = new FakeEquipment { OnError = x => errors.Enqueue("server " + x.Message) };
 
             for (var i = 0; i < 20; i++)
             {
@@ -104,7 +105,7 @@ namespace SecsGem.NetCore.Test.Test
         {
             await Init();
             var events = new List<string>();
-            _client.Host = new FakeHost { OnConnection = (from, to) => events.Add($"{from} > {to}"), OnOnline = x => events.Add($"online {x}") };
+            Host.Target = new FakeHost { OnConnection = (from, to) => events.Add($"{from} > {to}"), OnOnline = x => events.Add($"online {x}") };
             await _client.Function.S1F17RequestOnline();
             await _client.Function.S1F1AreYouOnline();
             await _client.Function.S1F15RequestOffLine();
@@ -130,8 +131,8 @@ namespace SecsGem.NetCore.Test.Test
             await _server.State.WaitForConnection(GemConnectionState.Communicating);
 
             var errors = 0;
-            _client.Host = new FakeHost { OnError = _ => errors++ };
-            _server.Equipment = new FakeEquipment { OnError = _ => errors++ };
+            Host.Target = new FakeHost { OnError = _ => errors++ };
+            Equipment.Target = new FakeEquipment { OnError = _ => errors++ };
             await _client.State.EstablishAsync();
             await _server.State.EstablishAsync();
             Assert.That(errors, Is.Zero);

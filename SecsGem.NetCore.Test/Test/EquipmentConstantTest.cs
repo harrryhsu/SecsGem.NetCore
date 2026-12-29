@@ -72,7 +72,7 @@ namespace SecsGem.NetCore.Test.Test
         {
             _server.Feature.Edit(f => f.EquipmentConstants.Add(new EquipmentConstant { Id = 7, Value = 70 }));
             var before = EC.Value;
-            _server.Equipment = new FakeEquipment
+            Equipment.Target = new FakeEquipment
             {
                 OnConstants = constants =>
                 {

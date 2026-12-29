@@ -1,6 +1,7 @@
 using SecsGem.NetCore.Helper;
 using Secs4Net;
 using SecsGem.NetCore.Enum;
+using SecsGem.NetCore.Error;
 using SecsGem.NetCore.Feature.Server;
 using SecsGem.NetCore.Handler.Common;
 using static Secs4Net.Item;
@@ -30,10 +31,27 @@ namespace SecsGem.NetCore.Handler.Server
                 constants.Add(ec.CopyWith(converted));
             }
 
-            // Nothing to undo if it is refused, Feature still has the old values
-            var result = await Context.Kernel.CallAsync(x => x.ApplyConstants(constants.Select(y => y.CopyWith(y.Value)).ToList()), SECS_RESPONSE.EAC.Busy);
-            if (result == SECS_RESPONSE.EAC.Ok) feature.Edit(f => f.SetConstants(constants));
-            return result;
+            List<EquipmentConstant> Copies() => constants.Select(y => y.CopyWith(y.Value)).ToList();
+            var kernel = Context.Kernel;
+
+            // Nothing to undo if it is refused, nothing changed yet
+            var result = await kernel.CallAsync(x => x.ValidateConstants(Copies()), SECS_RESPONSE.EAC.Busy);
+            if (result != SECS_RESPONSE.EAC.Ok) return result;
+
+            try
+            {
+                feature.Edit(f => f.SetConstants(constants));
+            }
+            catch (SecsGemException ex)
+            {
+                // Not stored, so not used: the machine never saw them
+                await kernel.ReportAsync(ex);
+                return SECS_RESPONSE.EAC.Busy;
+            }
+
+            // Validated, so a throw is a bug of the equipment: only reported, the values stay
+            await kernel.NotifyAsync(x => x.ApplyConstants(Copies()));
+            return SECS_RESPONSE.EAC.Ok;
         }
     }
 }

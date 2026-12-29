@@ -9,7 +9,7 @@ namespace SecsGem.NetCore.Feature.Server
     public sealed class FeatureStore
     {
         /// <summary>
-        /// Always the last lock to take: nothing in the library waits or locks something else inside of Edit
+        /// Always the last lock to take: inside of Edit the library only stores the host settings, nothing else waits or locks
         /// </summary>
         private readonly object _lock = new();
 
@@ -21,6 +21,11 @@ namespace SecsGem.NetCore.Feature.Server
         /// Everything as it was after one edit, the properties below may be from different ones. Only for reading.
         /// </summary>
         internal SecsGemServerFeature Current => _current;
+
+        /// <summary>
+        /// Stores the host settings of the next state before it is used, throws to keep the current one. Set once the server has restored them.
+        /// </summary>
+        internal Action<SecsGemServerFeature, SecsGemServerFeature> Saving { get; set; }
 
         public IReadOnlyList<IAlarm> Alarms => _current.Alarms;
 
@@ -54,9 +59,11 @@ namespace SecsGem.NetCore.Feature.Server
         /// <summary>
         /// Change something: Edit(f => f.StatusVariables[0].Value = 25). Works on a copy that replaces the current one when the callback returns,
         /// so everyone sees all of the changes at once, or none if it throws. The copy is of no use after that.
+        /// What the host set up (reports, links, enabled events and alarms, constants) is stored before the change is used.
         /// Other edits wait meanwhile, so do nothing slow inside. Replace arrays such as ProcessProgram.Body instead of changing their elements.
         /// </summary>
         /// <exception cref="InvalidOperationException">Called inside of another Edit</exception>
+        /// <exception cref="Error.SecsGemException">The host settings could not be stored, nothing changed</exception>
         public void Edit(Action<SecsGemServerFeature> change)
         {
             Edit(f =>
@@ -81,7 +88,10 @@ namespace SecsGem.NetCore.Feature.Server
                     var pending = _current.Copy();
                     var result = change(pending);
                     // Copied again, the callback may have kept or added objects someone else still changes
-                    _current = pending.Copy();
+                    var next = pending.Copy();
+                    // Inside the lock, another edit must not be used before this one is stored
+                    Saving?.Invoke(_current, next);
+                    _current = next;
                     return result;
                 }
                 finally
