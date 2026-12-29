@@ -246,6 +246,26 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That((ex.SecsMessage.S, ex.SecsMessage.F), Is.EqualTo((9, error)));
         }
 
+        [SecsGemStream(64, 1)]
+        [SecsGemFunctionType(SecsGemFunctionType.Configuration)]
+        private sealed class RenameHandler : SecsGemServerStreamHandler
+        {
+            public override async Task Execute()
+            {
+                var name = Context.Message.Root.ToText();
+                Edit(f => f.Commands[0].Description = name);
+                await Context.ReplyAsync();
+            }
+        }
+
+        [Test]
+        public async Task Own_Handler_Edits_The_Feature()
+        {
+            _server.Handler.Register<RenameHandler>();
+            await _client.Function.Send(new SecsMessage(64, 1) { Body = A("Start the lot") });
+            Assert.That(_server.Feature.Commands[0].Description, Is.EqualTo("Start the lot"));
+        }
+
         /// <summary>
         /// More than the limit at once, nothing waits and every message gets an answer
         /// </summary>
