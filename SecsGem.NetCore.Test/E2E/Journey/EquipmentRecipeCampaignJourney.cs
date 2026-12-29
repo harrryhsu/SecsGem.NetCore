@@ -20,7 +20,7 @@ namespace SecsGem.NetCore.Test.E2E
         {
             // Only the tool knows what a good recipe is
             _equipment.OnProgram = (x, change) => change == ProcessProgramChange.Deleted || System.Text.Encoding.ASCII.GetString(x.Body).StartsWith("TEMP=")
-                ? SECS_RESPONSE.ACKC7.Accept : SECS_RESPONSE.ACKC7.UnSupportedMode;
+                ? SecsAck.ACKC7.Accept : SecsAck.ACKC7.UnSupportedMode;
             await GoOnline();
             Assert.That(await _host.Send(7, 19), Is.EqualTo("[\"S7F20\",[\"OLD\"]]"));
 

@@ -14,9 +14,9 @@ namespace SecsGem.NetCore.Test.E2E
         public async Task Run()
         {
             var report = new CollectionReport { Id = 1, Variables = new() { new() { Id = ControlState } } };
-            Assert.That(await _client.Function.S2F33DefineReport(1, new[] { report }), Is.EqualTo(SECS_RESPONSE.DRACK.Ok));
+            Assert.That(await _client.Function.S2F33DefineReport(1, new[] { report }), Is.EqualTo(SecsAck.DRACK.Ok));
             var events = new SecsId[] { Offline, Local, Remote };
-            Assert.That(await _client.Function.S2F35LinkEventReport(1, events.Select(x => new CollectionEvent { Id = x, CollectionReports = new() { 1 } }).ToArray()), Is.EqualTo(SECS_RESPONSE.LRACK.Ok));
+            Assert.That(await _client.Function.S2F35LinkEventReport(1, events.Select(x => new CollectionEvent { Id = x, CollectionReports = new() { 1 } }).ToArray()), Is.EqualTo(SecsAck.LRACK.Ok));
             Assert.That(await _client.Function.S2F37EnableDisableEventReport(true, events), Is.True);
 
             await _equipment.Call("go_local");

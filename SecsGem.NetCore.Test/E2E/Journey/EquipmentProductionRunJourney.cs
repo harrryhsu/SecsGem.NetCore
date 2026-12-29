@@ -15,7 +15,7 @@ namespace SecsGem.NetCore.Test.E2E
             {
                 lot = x.Params["LOT"];
                 feature.Edit(f => f.StatusVariables[0].Value = "RUNNING " + lot);
-                return SECS_RESPONSE.HCACK.Ok;
+                return SecsAck.HCACK.Ok;
             };
 
             // Host takes control, before that the tool refuses to work

@@ -19,13 +19,13 @@ namespace SecsGem.NetCore.Handler
         /// <summary>
         /// Everything is checked before the first change
         /// </summary>
-        private static SECS_RESPONSE.DRACK Define(SecsGemServerFeature f, List<(SecsId Id, List<SecsId> Variables)> reports)
+        private static SecsAck.DRACK Define(SecsGemServerFeature f, List<(SecsId Id, List<SecsId> Variables)> reports)
         {
             if (reports.Count == 0)
             {
                 f.CollectionReports.Clear();
                 foreach (var x in f.CollectionEvents) x.CollectionReports.Clear();
-                return SECS_RESPONSE.DRACK.Ok;
+                return SecsAck.DRACK.Ok;
             }
 
             List<CollectionReport> remove = new();
@@ -35,14 +35,14 @@ namespace SecsGem.NetCore.Handler
                 var existing = f.CollectionReports.FirstOrDefault(x => x.Id == id);
                 if (vids.Count == 0)
                 {
-                    if (existing == null) return SECS_RESPONSE.DRACK.InvalidFormat;
+                    if (existing == null) return SecsAck.DRACK.InvalidFormat;
                     remove.Add(existing);
                     continue;
                 }
 
-                if (existing != null || add.Any(x => x.Id == id)) return SECS_RESPONSE.DRACK.AlreadyDefined;
+                if (existing != null || add.Any(x => x.Id == id)) return SecsAck.DRACK.AlreadyDefined;
                 var variables = vids.Select(f.FindVariable).ToList();
-                if (variables.Contains(null)) return SECS_RESPONSE.DRACK.InvalidVid;
+                if (variables.Contains(null)) return SecsAck.DRACK.InvalidVid;
                 add.Add(new CollectionReport { Id = id, Variables = variables });
             }
 
@@ -52,7 +52,7 @@ namespace SecsGem.NetCore.Handler
                 foreach (var ce in f.CollectionEvents) ce.CollectionReports.Remove(x.Id);
             }
             f.CollectionReports.AddRange(add);
-            return SECS_RESPONSE.DRACK.Ok;
+            return SecsAck.DRACK.Ok;
         }
     }
 }

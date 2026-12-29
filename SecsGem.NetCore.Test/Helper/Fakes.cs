@@ -17,7 +17,7 @@ namespace SecsGem.NetCore.Test.Helper
 
     public class FakeEquipment : ISecsGemEquipment
     {
-        public Func<CommandRequest, CommandResult> OnCommand { get; set; } = _ => SECS_RESPONSE.HCACK.Ok;
+        public Func<CommandRequest, CommandResult> OnCommand { get; set; } = _ => SecsAck.HCACK.Ok;
 
         public Action<IReadOnlyList<Variable>> OnRead { get; set; } = _ => { };
 
@@ -29,15 +29,15 @@ namespace SecsGem.NetCore.Test.Helper
         /// <summary>
         /// ValidateConstants
         /// </summary>
-        public Func<IReadOnlyList<EquipmentConstant>, SECS_RESPONSE.EAC> OnConstants { get; set; } = _ => SECS_RESPONSE.EAC.Ok;
+        public Func<IReadOnlyList<EquipmentConstant>, SecsAck.EAC> OnConstants { get; set; } = _ => SecsAck.EAC.Ok;
 
         public Action<IReadOnlyList<EquipmentConstant>> OnApply { get; set; } = _ => { };
 
-        public Func<TerminalText, SECS_RESPONSE.ACKC10> OnText { get; set; } = _ => SECS_RESPONSE.ACKC10.Accepted;
+        public Func<TerminalText, SecsAck.ACKC10> OnText { get; set; } = _ => SecsAck.ACKC10.Accepted;
 
         public Func<string, bool> OnTime { get; set; } = _ => true;
 
-        public Func<ProcessProgram, ProcessProgramChange, SECS_RESPONSE.ACKC7> OnProgram { get; set; } = (_, _) => SECS_RESPONSE.ACKC7.Accept;
+        public Func<ProcessProgram, ProcessProgramChange, SecsAck.ACKC7> OnProgram { get; set; } = (_, _) => SecsAck.ACKC7.Accept;
 
         public Func<SecsMessage, SecsMessage> OnUnknown { get; set; } = _ => null;
 
@@ -57,15 +57,15 @@ namespace SecsGem.NetCore.Test.Helper
             return 0;
         });
 
-        public async Task<SECS_RESPONSE.EAC> ValidateConstants(IReadOnlyList<EquipmentConstant> constants) => await Later(() => OnConstants(constants));
+        public async Task<SecsAck.EAC> ValidateConstants(IReadOnlyList<EquipmentConstant> constants) => await Later(() => OnConstants(constants));
 
         public async Task ApplyConstants(IReadOnlyList<EquipmentConstant> constants) => await Later(() => { OnApply(constants); return 0; });
 
-        public async Task<SECS_RESPONSE.ACKC10> DisplayText(TerminalText text) => await Later(() => OnText(text));
+        public async Task<SecsAck.ACKC10> DisplayText(TerminalText text) => await Later(() => OnText(text));
 
         public async Task<bool> SetTime(string time) => await Later(() => OnTime(time));
 
-        public async Task<SECS_RESPONSE.ACKC7> ChangeProcessProgram(ProcessProgram program, ProcessProgramChange change) => await Later(() => OnProgram(program, change));
+        public async Task<SecsAck.ACKC7> ChangeProcessProgram(ProcessProgram program, ProcessProgramChange change) => await Later(() => OnProgram(program, change));
 
         public async Task<SecsMessage> UnknownMessage(SecsMessage message) => await Later(() => OnUnknown(message));
 
@@ -125,7 +125,7 @@ namespace SecsGem.NetCore.Test.Helper
 
         public Action<TraceData> OnTrace { get; set; } = _ => { };
 
-        public Func<TerminalText, SECS_RESPONSE.ACKC10> OnText { get; set; } = _ => SECS_RESPONSE.ACKC10.Accepted;
+        public Func<TerminalText, SecsAck.ACKC10> OnText { get; set; } = _ => SecsAck.ACKC10.Accepted;
 
         public Action<GemConnectionState, GemConnectionState> OnConnection { get; set; } = (_, _) => { };
 
@@ -139,7 +139,7 @@ namespace SecsGem.NetCore.Test.Helper
 
         public async Task TraceReceived(TraceData trace) => OnTrace(trace);
 
-        public async Task<SECS_RESPONSE.ACKC10> DisplayText(TerminalText text) => OnText(text);
+        public async Task<SecsAck.ACKC10> DisplayText(TerminalText text) => OnText(text);
 
         public async Task ConnectionChanged(GemConnectionState from, GemConnectionState to) => OnConnection(from, to);
 

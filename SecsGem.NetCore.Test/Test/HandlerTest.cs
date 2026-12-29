@@ -31,13 +31,13 @@ namespace SecsGem.NetCore.Test.Test
         public async Task What_Is_Not_Implemented_Is_Refused(bool set)
         {
             if (set) Equipment.Target = new Empty();
-            Assert.That((await _client.Function.S2F41HostCommandSend("START", new())).Code, Is.EqualTo(SECS_RESPONSE.HCACK.CannotDoNow));
-            Assert.That(await _client.Function.S10F3TerminalDisplaySingle(1, "x"), Is.EqualTo(SECS_RESPONSE.ACKC10.WillNotBeDisplayed));
+            Assert.That((await _client.Function.S2F41HostCommandSend("START", new())).Code, Is.EqualTo(SecsAck.HCACK.CannotDoNow));
+            Assert.That(await _client.Function.S10F3TerminalDisplaySingle(1, "x"), Is.EqualTo(SecsAck.ACKC10.WillNotBeDisplayed));
             Assert.That(await _client.Function.S2F31DateAndTimeSetRequest(DateTime.Now), Is.False);
             // The library can do these by itself
-            Assert.That(await _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = 2, Value = 60 } }), Is.EqualTo(SECS_RESPONSE.EAC.Ok));
+            Assert.That(await _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = 2, Value = 60 } }), Is.EqualTo(SecsAck.EAC.Ok));
             Assert.That((await _client.Function.S1F3SelectedEquipmentStatusRequest(new SecsId[] { 1 }))[1].ToText(), Is.EqualTo("old"));
-            Assert.That(await _server.Function.S10F1TerminalRequest(1, "x"), Is.EqualTo(SECS_RESPONSE.ACKC10.WillNotBeDisplayed));
+            Assert.That(await _server.Function.S10F1TerminalRequest(1, "x"), Is.EqualTo(SecsAck.ACKC10.WillNotBeDisplayed));
         }
 
         [Test]
@@ -121,15 +121,15 @@ namespace SecsGem.NetCore.Test.Test
                 OnCommand = x =>
                 {
                     if (x.Command.Name == "STOP") stop.Set();
-                    return stop.Wait(5000) ? SECS_RESPONSE.HCACK.Ok : SECS_RESPONSE.HCACK.CannotDoNow;
+                    return stop.Wait(5000) ? SecsAck.HCACK.Ok : SecsAck.HCACK.CannotDoNow;
                 }
             };
 
             var start = _client.Function.S2F41HostCommandSend("START", new());
             Assert.That((await _client.Function.S1F3SelectedEquipmentStatusRequest(new SecsId[] { 1 }))[1].ToText(), Is.EqualTo("old"));
             Assert.That(start.IsCompleted, Is.False);
-            Assert.That((await _client.Function.S2F41HostCommandSend("STOP", new())).Code, Is.EqualTo(SECS_RESPONSE.HCACK.Ok));
-            Assert.That((await start).Code, Is.EqualTo(SECS_RESPONSE.HCACK.Ok));
+            Assert.That((await _client.Function.S2F41HostCommandSend("STOP", new())).Code, Is.EqualTo(SecsAck.HCACK.Ok));
+            Assert.That((await start).Code, Is.EqualTo(SecsAck.HCACK.Ok));
         }
 
         [Test]
@@ -145,17 +145,17 @@ namespace SecsGem.NetCore.Test.Test
                     order.Add(x[0].Value.ToInt32());
                     Thread.Sleep(50);
                     Interlocked.Decrement(ref running);
-                    return SECS_RESPONSE.EAC.Ok;
+                    return SecsAck.EAC.Ok;
                 }
             };
             var expected = Enumerable.Range(1, 8).ToList();
-            var replies = new List<Task<SECS_RESPONSE.EAC>>();
+            var replies = new List<Task<SecsAck.EAC>>();
             foreach (var x in expected)
             {
                 replies.Add(_client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = 2, Value = x } }));
                 await Task.Delay(10);
             }
-            Assert.That(await Task.WhenAll(replies), Is.All.EqualTo(SECS_RESPONSE.EAC.Ok));
+            Assert.That(await Task.WhenAll(replies), Is.All.EqualTo(SecsAck.EAC.Ok));
             Assert.That(order, Is.EqualTo(expected));
             Assert.That(_server.Feature.EquipmentConstants[0].Value.ToInt32(), Is.EqualTo(8));
         }
@@ -172,10 +172,10 @@ namespace SecsGem.NetCore.Test.Test
                     // Only a copy
                     x[0].Value = 1;
                     _server.Function.SetEquipmentConstant(2, 90);
-                    return SECS_RESPONSE.EAC.Busy;
+                    return SecsAck.EAC.Busy;
                 }
             };
-            Assert.That(await _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = 2, Value = 60 } }), Is.EqualTo(SECS_RESPONSE.EAC.Busy));
+            Assert.That(await _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = 2, Value = 60 } }), Is.EqualTo(SecsAck.EAC.Busy));
             Assert.That(seen.ToInt32(), Is.EqualTo(50));
             Assert.That(_server.Feature.EquipmentConstants[0].Value.ToInt32(), Is.EqualTo(90));
         }
@@ -193,10 +193,10 @@ namespace SecsGem.NetCore.Test.Test
                     calls++;
                     entered.Set();
                     first.Wait(5000);
-                    return SECS_RESPONSE.EAC.Ok;
+                    return SecsAck.EAC.Ok;
                 }
             };
-            Task<SECS_RESPONSE.EAC> Set(int value) => _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = 2, Value = value } });
+            Task<SecsAck.EAC> Set(int value) => _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = 2, Value = value } });
 
             var accepted = Set(60);
             Assert.That(entered.Wait(3000));
@@ -205,7 +205,7 @@ namespace SecsGem.NetCore.Test.Test
             await _client.Function.S1F3SelectedEquipmentStatusRequest(new SecsId[] { 1 });
             await _server.Function.GoOffline();
             first.Set();
-            Assert.That(await accepted, Is.EqualTo(SECS_RESPONSE.EAC.Ok));
+            Assert.That(await accepted, Is.EqualTo(SecsAck.EAC.Ok));
             var ex = await AssertEx.ThrowAsync<SecsGemTransactionException>(() => waiting);
             Assert.That(ex.SecsMessage.F, Is.EqualTo(0));
             Assert.That(calls, Is.EqualTo(1));
@@ -285,26 +285,26 @@ namespace SecsGem.NetCore.Test.Test
                 {
                     OnCommand = x =>
                     {
-                        if (x.Command.Name != "START") return SECS_RESPONSE.HCACK.Ok;
+                        if (x.Command.Name != "START") return SecsAck.HCACK.Ok;
                         Interlocked.Increment(ref started);
                         release.Wait(10000);
-                        return SECS_RESPONSE.HCACK.Ok;
+                        return SecsAck.HCACK.Ok;
                     }
                 };
                 var running = Enumerable.Range(0, _server._option.MaxRunningHandlers).Select(_ => _client.Function.S2F41HostCommandSend("START", new())).ToList();
                 for (var i = 0; i < 200 && Volatile.Read(ref started) < running.Count; i++) await Task.Delay(20);
                 Assert.That(started, Is.EqualTo(running.Count));
 
-                Assert.That((await _client.Function.S2F41HostCommandSend("STOP", new())).Code, Is.EqualTo(SECS_RESPONSE.HCACK.CannotDoNow));
-                Assert.That(await _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = 2, Value = 60 } }), Is.EqualTo(SECS_RESPONSE.EAC.Busy));
+                Assert.That((await _client.Function.S2F41HostCommandSend("STOP", new())).Code, Is.EqualTo(SecsAck.HCACK.CannotDoNow));
+                Assert.That(await _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = 2, Value = 60 } }), Is.EqualTo(SecsAck.EAC.Busy));
                 var read = await AssertEx.ThrowAsync<SecsGemTransactionException>(() => _client.Function.S1F3SelectedEquipmentStatusRequest(new SecsId[] { 1 }));
                 Assert.That(read.SecsMessage.F, Is.EqualTo(0));
                 // Not counted, the host can still see the equipment is there
                 Assert.That(await _client.Function.S1F1AreYouOnline(), Is.True);
 
                 release.Set();
-                foreach (var x in running) Assert.That((await x).Code, Is.EqualTo(SECS_RESPONSE.HCACK.Ok));
-                Assert.That((await _client.Function.S2F41HostCommandSend("STOP", new())).Code, Is.EqualTo(SECS_RESPONSE.HCACK.Ok));
+                foreach (var x in running) Assert.That((await x).Code, Is.EqualTo(SecsAck.HCACK.Ok));
+                Assert.That((await _client.Function.S2F41HostCommandSend("STOP", new())).Code, Is.EqualTo(SecsAck.HCACK.Ok));
             }
             finally
             {
@@ -331,10 +331,10 @@ namespace SecsGem.NetCore.Test.Test
                 {
                     OnCommand = x =>
                     {
-                        if (x.Command.Name != "START") return SECS_RESPONSE.HCACK.Ok;
+                        if (x.Command.Name != "START") return SecsAck.HCACK.Ok;
                         Interlocked.Increment(ref started);
                         release.Wait(10000);
-                        return SECS_RESPONSE.HCACK.Ok;
+                        return SecsAck.HCACK.Ok;
                     }
                 };
                 var expected = 0;
@@ -360,11 +360,11 @@ namespace SecsGem.NetCore.Test.Test
                 await _client.State.WaitForConnection(GemConnectionState.Communicating, 3000);
                 // Going online is not counted, the work still is
                 Assert.That(await _client.Function.S1F17RequestOnline(), Is.True);
-                Assert.That((await _client.Function.S2F41HostCommandSend("STOP", new())).Code, Is.EqualTo(SECS_RESPONSE.HCACK.CannotDoNow));
+                Assert.That((await _client.Function.S2F41HostCommandSend("STOP", new())).Code, Is.EqualTo(SecsAck.HCACK.CannotDoNow));
 
                 release.Set();
-                for (var i = 0; i < 100 && (await _client.Function.S2F41HostCommandSend("STOP", new())).Code != SECS_RESPONSE.HCACK.Ok; i++) await Task.Delay(20);
-                Assert.That((await _client.Function.S2F41HostCommandSend("STOP", new())).Code, Is.EqualTo(SECS_RESPONSE.HCACK.Ok));
+                for (var i = 0; i < 100 && (await _client.Function.S2F41HostCommandSend("STOP", new())).Code != SecsAck.HCACK.Ok; i++) await Task.Delay(20);
+                Assert.That((await _client.Function.S2F41HostCommandSend("STOP", new())).Code, Is.EqualTo(SecsAck.HCACK.Ok));
             }
             finally
             {
@@ -391,7 +391,7 @@ namespace SecsGem.NetCore.Test.Test
                         entered.Set();
                         release.Wait(5000);
                     }
-                    return SECS_RESPONSE.EAC.Ok;
+                    return SecsAck.EAC.Ok;
                 }
             };
             EquipmentConstant[] Speed(int value) => new[] { new EquipmentConstant { Id = 2, Value = value } };
@@ -403,7 +403,7 @@ namespace SecsGem.NetCore.Test.Test
             Assert.That(second.IsCompleted, Is.False);
             await _server.Function.GoOffline();
             release.Set();
-            Assert.That(await first, Is.EqualTo(SECS_RESPONSE.EAC.Ok));
+            Assert.That(await first, Is.EqualTo(SecsAck.EAC.Ok));
             var ex = await AssertEx.ThrowAsync<SecsGemTransactionException>(() => second);
             Assert.That(ex.SecsMessage.F, Is.EqualTo(0));
             Assert.That(calls, Is.EqualTo(1));
@@ -422,7 +422,7 @@ namespace SecsGem.NetCore.Test.Test
                     applied.Add(x[0].Value.ToInt32());
                     entered.Set();
                     first.Wait(5000);
-                    return SECS_RESPONSE.EAC.Ok;
+                    return SecsAck.EAC.Ok;
                 }
             };
             EquipmentConstant[] Speed(int value) => new[] { new EquipmentConstant { Id = 2, Value = value } };
@@ -442,7 +442,7 @@ namespace SecsGem.NetCore.Test.Test
             await _client.Function.S1F17RequestOnline();
             var next = _client.Function.S2F15NewEquipmentConstantSend(Speed(80));
             first.Set();
-            Assert.That(await next, Is.EqualTo(SECS_RESPONSE.EAC.Ok));
+            Assert.That(await next, Is.EqualTo(SecsAck.EAC.Ok));
             Assert.That(applied, Is.EqualTo(new[] { 60, 80 }));
         }
     }

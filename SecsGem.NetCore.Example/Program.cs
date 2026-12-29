@@ -145,4 +145,4 @@ static CollectionEvent Link(uint id, CollectionReport report) => new() { Id = id
 
 Task<CommandResult> Start(string lot, string recipe) => gem.S2F41HostCommandSend("START", new() { ["LOT"] = lot, ["RECIPE"] = recipe });
 
-Task<SECS_RESPONSE.EAC> SetMaxTemperature(double value) => gem.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = Ids.MaxTemperature, Value = value } });
+Task<SecsAck.EAC> SetMaxTemperature(double value) => gem.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = Ids.MaxTemperature, Value = value } });

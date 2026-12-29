@@ -27,7 +27,7 @@ dotnet test --filter "FullyQualifiedName~Trace" # one area
 | `Feature/` | What the equipment has: variables, events, reports, alarms, commands |
 | `State/` | Connection and control state |
 | `Storage/` | SQLite: host settings (`ServerSettings`) and the spool |
-| `Standard/` | What the SEMI standards define: ack codes (`SECS_RESPONSE.HCACK`, `TIAACK` and so on), item and time formats, the GEM variables and events |
+| `Standard/` | What the SEMI standards define: ack codes (`SecsAck.HCACK`, `TIAACK` and so on), item and time formats, the GEM variables and events |
 | `SecsGem.NetCore.Example/` | An etch tool and a factory host, keep it building and in line with the README |
 
 Folders are for us, namespaces for users: everything is in `SecsGem.NetCore`, so one `using` is enough. Only `Handler/` has its own, `SecsGem.NetCore.Handler`, needed only to write a handler, and `Extension/` is in `Microsoft.Extensions.DependencyInjection` so `AddSecsGem` needs no `using`. A new folder gets no namespace of its own.
@@ -38,7 +38,7 @@ Folders are for us, namespaces for users: everything is in `SecsGem.NetCore`, so
 - A handler that calls user code gets `[SecsGemLane(...)]`: `Parallel`, or the lane of what it changes (`Constants`, `Terminal`, `Clock`, `ProcessPrograms`) to run one at a time. Override `Busy` with the ack that says busy. Without a lane it runs in line, which is only for library state.
 - The function type decides when the message is allowed: `Communication` once connected, `ReadOnly` and `Configuration` online, `Operation` online remote only. Host settings are stored by `Feature.Edit` itself, before the change is used, so a handler only has to edit.
 - If the handler throws, the host gets S9F7 and the error is reported, so a malformed message needs no extra checks. Do check anything the host chooses (counts, sizes, ids) and answer with the ack code for it.
-- Use the enums in `SECS_RESPONSE` for ack codes, not bare numbers. Add a missing one there.
+- Use the enums in `SecsAck` for ack codes, not bare numbers. Add a missing one there.
 
 ## Rules that are easy to break
 

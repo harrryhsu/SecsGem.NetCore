@@ -52,22 +52,22 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Set_Equipment_Constant()
         {
             var ack = await _client.Function.S2F15NewEquipmentConstantSend(new List<EquipmentConstant> { new() { Id = EC.Id, Value = -5 } });
-            Assert.That(ack, Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
+            Assert.That(ack, Is.EqualTo(SecsAck.EAC.OneOrMoreValueOutOfRange));
 
             ack = await _client.Function.S2F15NewEquipmentConstantSend(new List<EquipmentConstant> { new() { Id = EC.Id, Value = 205 } });
-            Assert.That(ack, Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
+            Assert.That(ack, Is.EqualTo(SecsAck.EAC.OneOrMoreValueOutOfRange));
 
             ack = await _client.Function.S2F15NewEquipmentConstantSend(new List<EquipmentConstant> { new() { Id = 2, Value = 10 } });
-            Assert.That(ack, Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreConstantDoNotExist));
+            Assert.That(ack, Is.EqualTo(SecsAck.EAC.OneOrMoreConstantDoNotExist));
 
             ack = await _client.Function.S2F15NewEquipmentConstantSend(new List<EquipmentConstant> { new() { Id = EC.Id, Value = 50 } });
-            Assert.That(ack, Is.EqualTo(SECS_RESPONSE.EAC.Ok));
+            Assert.That(ack, Is.EqualTo(SecsAck.EAC.Ok));
             Assert.That(_server.Feature.EquipmentConstants.First().Value.ToInt32(), Is.EqualTo(50));
         }
 
-        [TestCase(false, SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange)]
-        [TestCase(true, SECS_RESPONSE.EAC.Busy)]
-        public async Task Equipment_Does_Not_Apply_The_Value(bool crash, SECS_RESPONSE.EAC expected)
+        [TestCase(false, SecsAck.EAC.OneOrMoreValueOutOfRange)]
+        [TestCase(true, SecsAck.EAC.Busy)]
+        public async Task Equipment_Does_Not_Apply_The_Value(bool crash, SecsAck.EAC expected)
         {
             _server.Feature.Edit(f => f.EquipmentConstants.Add(new EquipmentConstant { Id = 7, Value = 70 }));
             var before = EC.Value;
@@ -111,7 +111,7 @@ namespace SecsGem.NetCore.Test.Test
                 new() { Id = 99, Value = 1 },
             });
 
-            Assert.That(ack, Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreConstantDoNotExist));
+            Assert.That(ack, Is.EqualTo(SecsAck.EAC.OneOrMoreConstantDoNotExist));
             Assert.That(EC.Value, Is.EqualTo(before));
         }
 
@@ -122,21 +122,21 @@ namespace SecsGem.NetCore.Test.Test
             var recipe = new EquipmentConstant { Id = 3, Name = "Recipe", Value = "A" };
             _server.Feature.Edit(f => f.EquipmentConstants.AddRange(new[] { ratio, recipe }));
 
-            Task<SECS_RESPONSE.EAC> Set(SecsId id, SecsValue value) => _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = id, Value = value } });
+            Task<SecsAck.EAC> Set(SecsId id, SecsValue value) => _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = id, Value = value } });
 
             // The host may send another format, the constant keeps its own
-            Assert.That(await Set(2, "1.25"), Is.EqualTo(SECS_RESPONSE.EAC.Ok));
+            Assert.That(await Set(2, "1.25"), Is.EqualTo(SecsAck.EAC.Ok));
             Assert.That(_server.Feature.EquipmentConstants[1].Value, Is.EqualTo((SecsValue)1.25));
-            Assert.That(await Set(1, 60L), Is.EqualTo(SECS_RESPONSE.EAC.Ok));
+            Assert.That(await Set(1, 60L), Is.EqualTo(SecsAck.EAC.Ok));
             Assert.That(EC.Value, Is.EqualTo((SecsValue)60));
-            Assert.That(await Set(3, "B"), Is.EqualTo(SECS_RESPONSE.EAC.Ok));
+            Assert.That(await Set(3, "B"), Is.EqualTo(SecsAck.EAC.Ok));
 
-            Assert.That(await Set(2, 1.6), Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
-            Assert.That(await Set(2, double.NaN), Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
-            Assert.That(await Set(1, 60.5), Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
-            Assert.That(await Set(1, "many"), Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
-            Assert.That(await Set(1, new[] { 1, 2 }), Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
-            Assert.That(await Set(1, default), Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
+            Assert.That(await Set(2, 1.6), Is.EqualTo(SecsAck.EAC.OneOrMoreValueOutOfRange));
+            Assert.That(await Set(2, double.NaN), Is.EqualTo(SecsAck.EAC.OneOrMoreValueOutOfRange));
+            Assert.That(await Set(1, 60.5), Is.EqualTo(SecsAck.EAC.OneOrMoreValueOutOfRange));
+            Assert.That(await Set(1, "many"), Is.EqualTo(SecsAck.EAC.OneOrMoreValueOutOfRange));
+            Assert.That(await Set(1, new[] { 1, 2 }), Is.EqualTo(SecsAck.EAC.OneOrMoreValueOutOfRange));
+            Assert.That(await Set(1, default), Is.EqualTo(SecsAck.EAC.OneOrMoreValueOutOfRange));
 
             Assert.That(await _client.Function.S2F13EquipmentConstantRequest(), Is.EqualTo(new Dictionary<SecsId, SecsValue> { [1] = 60, [2] = 1.25, [3] = "B" }));
         }
@@ -158,14 +158,14 @@ namespace SecsGem.NetCore.Test.Test
             foreach (var (id, value) in rejected)
             {
                 var ack = await _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = id, Value = value } });
-                Assert.That(ack, Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange), $"{id} {value}");
+                Assert.That(ack, Is.EqualTo(SecsAck.EAC.OneOrMoreValueOutOfRange), $"{id} {value}");
             }
 
             // An array takes one element too, SECS-II sends it like a single value
             foreach (var (id, value) in new (SecsId, SecsValue)[] { (2, 10), (3, new[] { 3, 4 }), (3, 5), (4, "10") })
             {
                 var ack = await _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = id, Value = value } });
-                Assert.That(ack, Is.EqualTo(SECS_RESPONSE.EAC.Ok), $"{id} {value}");
+                Assert.That(ack, Is.EqualTo(SecsAck.EAC.Ok), $"{id} {value}");
             }
         }
     }

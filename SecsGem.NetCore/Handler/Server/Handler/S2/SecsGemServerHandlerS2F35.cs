@@ -19,24 +19,24 @@ namespace SecsGem.NetCore.Handler
         /// <summary>
         /// Everything is checked before the first change
         /// </summary>
-        private static SECS_RESPONSE.LRACK Link(SecsGemServerFeature f, List<(SecsId Id, List<SecsId> Reports)> links)
+        private static SecsAck.LRACK Link(SecsGemServerFeature f, List<(SecsId Id, List<SecsId> Reports)> links)
         {
             if (links.Count == 0)
             {
                 foreach (var x in f.CollectionEvents) x.CollectionReports.Clear();
-                return SECS_RESPONSE.LRACK.Ok;
+                return SecsAck.LRACK.Ok;
             }
 
             List<(CollectionEvent Event, List<SecsId> Reports)> changes = new();
             foreach (var (id, rpids) in links)
             {
                 var ce = f.CollectionEvents.FirstOrDefault(x => x.Id == id);
-                if (ce == null) return SECS_RESPONSE.LRACK.OneOrMoreCeidInvalid;
-                if (rpids.Any(x => f.CollectionReports.All(y => y.Id != x))) return SECS_RESPONSE.LRACK.OneOrMoreRptidInvalid;
+                if (ce == null) return SecsAck.LRACK.OneOrMoreCeidInvalid;
+                if (rpids.Any(x => f.CollectionReports.All(y => y.Id != x))) return SecsAck.LRACK.OneOrMoreRptidInvalid;
                 // Already linked, twice in this link, or in an earlier link of this message
                 if (ce.CollectionReports.Any(rpids.Contains)
                     || rpids.Distinct().Count() != rpids.Count
-                    || changes.Any(x => x.Event == ce && x.Reports.Any(rpids.Contains))) return SECS_RESPONSE.LRACK.OneOrMoreCeidAlreadyDefined;
+                    || changes.Any(x => x.Event == ce && x.Reports.Any(rpids.Contains))) return SecsAck.LRACK.OneOrMoreCeidAlreadyDefined;
                 changes.Add((ce, rpids));
             }
 
@@ -46,7 +46,7 @@ namespace SecsGem.NetCore.Handler
                 if (reports.Count == 0) ce.CollectionReports.Clear();
                 else ce.CollectionReports.AddRange(reports);
             }
-            return SECS_RESPONSE.LRACK.Ok;
+            return SecsAck.LRACK.Ok;
         }
     }
 }

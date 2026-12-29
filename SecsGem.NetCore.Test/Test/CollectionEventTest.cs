@@ -170,7 +170,7 @@ namespace SecsGem.NetCore.Test.Test
                     }
                 }
             });
-            Assert.That(ack, Is.EqualTo(SECS_RESPONSE.DRACK.AlreadyDefined));
+            Assert.That(ack, Is.EqualTo(SecsAck.DRACK.AlreadyDefined));
 
             ack = await _client.Function.S2F33DefineReport(1, new List<CollectionReport>() {
                 new() {
@@ -184,7 +184,7 @@ namespace SecsGem.NetCore.Test.Test
                     }
                 }
             });
-            Assert.That(ack, Is.EqualTo(SECS_RESPONSE.DRACK.InvalidVid));
+            Assert.That(ack, Is.EqualTo(SecsAck.DRACK.InvalidVid));
 
             ack = await _client.Function.S2F33DefineReport(1, new List<CollectionReport>() {
                 new() {
@@ -194,7 +194,7 @@ namespace SecsGem.NetCore.Test.Test
                     }
                 }
             });
-            Assert.That(ack, Is.EqualTo(SECS_RESPONSE.DRACK.InvalidFormat));
+            Assert.That(ack, Is.EqualTo(SecsAck.DRACK.InvalidFormat));
 
             ack = await _client.Function.S2F33DefineReport(1, new List<CollectionReport>() {
                 new() {
@@ -208,7 +208,7 @@ namespace SecsGem.NetCore.Test.Test
                     }
                 }
             });
-            Assert.That(ack, Is.EqualTo(SECS_RESPONSE.DRACK.Ok));
+            Assert.That(ack, Is.EqualTo(SecsAck.DRACK.Ok));
             Assert.That(_server.Feature.CollectionReports.Count, Is.EqualTo(3));
             var nrp = _server.Feature.CollectionReports.FirstOrDefault(x => x.Id == 1);
             Assert.That(nrp, Is.Not.Null);
@@ -239,7 +239,7 @@ namespace SecsGem.NetCore.Test.Test
                     CollectionReports = { 1 }
                 }
             });
-            Assert.That(ack, Is.EqualTo(SECS_RESPONSE.LRACK.OneOrMoreCeidInvalid));
+            Assert.That(ack, Is.EqualTo(SecsAck.LRACK.OneOrMoreCeidInvalid));
 
             ack = await _client.Function.S2F35LinkEventReport(1, new List<CollectionEvent> {
                 new() {
@@ -247,7 +247,7 @@ namespace SecsGem.NetCore.Test.Test
                     CollectionReports = { 10 }
                 }
             });
-            Assert.That(ack, Is.EqualTo(SECS_RESPONSE.LRACK.OneOrMoreRptidInvalid));
+            Assert.That(ack, Is.EqualTo(SecsAck.LRACK.OneOrMoreRptidInvalid));
 
             ack = await _client.Function.S2F35LinkEventReport(1, new List<CollectionEvent> {
                 new() {
@@ -255,7 +255,7 @@ namespace SecsGem.NetCore.Test.Test
                     CollectionReports = { 2 }
                 }
             });
-            Assert.That(ack, Is.EqualTo(SECS_RESPONSE.LRACK.OneOrMoreCeidAlreadyDefined));
+            Assert.That(ack, Is.EqualTo(SecsAck.LRACK.OneOrMoreCeidAlreadyDefined));
 
             ack = await _client.Function.S2F35LinkEventReport(1, new List<CollectionEvent> {
                 new() {
@@ -263,7 +263,7 @@ namespace SecsGem.NetCore.Test.Test
                     CollectionReports = { 1 }
                 }
             });
-            Assert.That(ack, Is.EqualTo(SECS_RESPONSE.LRACK.Ok));
+            Assert.That(ack, Is.EqualTo(SecsAck.LRACK.Ok));
 
             var sce = _server.Feature.CollectionEvents.First();
             Assert.That(sce.CollectionReports, Is.EqualTo(new SecsId[] { 2, 3, 1 }));
@@ -340,7 +340,7 @@ namespace SecsGem.NetCore.Test.Test
         {
             var ack = await _client.Function.S2F33DefineReport(1, new[] { new CollectionReport { Id = 2 } });
 
-            Assert.That(ack, Is.EqualTo(SECS_RESPONSE.DRACK.Ok));
+            Assert.That(ack, Is.EqualTo(SecsAck.DRACK.Ok));
             Assert.That(_server.Feature.CollectionReports.Select(x => x.Id), Is.EqualTo(new SecsId[] { 3 }));
             Assert.That(CE.CollectionReports, Is.EqualTo(new SecsId[] { 3 }));
         }
@@ -359,9 +359,9 @@ namespace SecsGem.NetCore.Test.Test
             };
 
             var report = new CollectionReport { Id = "MIX", Variables = new() { new() { Id = 20 }, new() { Id = "Test1" }, new() { Id = 10 } } };
-            Assert.That(await _client.Function.S2F33DefineReport(1, new[] { report }), Is.EqualTo(SECS_RESPONSE.DRACK.Ok));
+            Assert.That(await _client.Function.S2F33DefineReport(1, new[] { report }), Is.EqualTo(SecsAck.DRACK.Ok));
             await _client.Function.S2F35LinkEventReport(1, Array.Empty<CollectionEvent>());
-            Assert.That(await _client.Function.S2F35LinkEventReport(1, new[] { new CollectionEvent { Id = 1, CollectionReports = new() { report.Id } } }), Is.EqualTo(SECS_RESPONSE.LRACK.Ok));
+            Assert.That(await _client.Function.S2F35LinkEventReport(1, new[] { new CollectionEvent { Id = 1, CollectionReports = new() { report.Id } } }), Is.EqualTo(SecsAck.LRACK.Ok));
 
             var definition = (await _client.Function.S2F53RequestReportDefinitions(new SecsId[] { "MIX" })).Single();
             Assert.That(definition.Variables.Select(x => x.Id), Is.EqualTo(new SecsId[] { 20, "Test1", 10 }));
@@ -391,7 +391,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Same_New_Report_Twice_In_One_Message()
         {
             var report = new CollectionReport { Id = 9, Variables = new() { new() { Id = "Test1" } } };
-            Assert.That(await _client.Function.S2F33DefineReport(1, new[] { report, report }), Is.EqualTo(SECS_RESPONSE.DRACK.AlreadyDefined));
+            Assert.That(await _client.Function.S2F33DefineReport(1, new[] { report, report }), Is.EqualTo(SecsAck.DRACK.AlreadyDefined));
             Assert.That(_server.Feature.CollectionReports.Select(x => x.Id), Is.EqualTo(new SecsId[] { 2, 3 }));
         }
 
@@ -431,8 +431,8 @@ namespace SecsGem.NetCore.Test.Test
             for (var i = 0; i < 200; i++)
             {
                 await _client.Function.S2F33DefineReport(1, Array.Empty<CollectionReport>());
-                Assert.That(await _client.Function.S2F33DefineReport(1, reports), Is.EqualTo(SECS_RESPONSE.DRACK.Ok));
-                Assert.That(await _client.Function.S2F35LinkEventReport(1, new[] { new CollectionEvent { Id = 1, CollectionReports = reports.Select(x => x.Id).ToList() } }), Is.EqualTo(SECS_RESPONSE.LRACK.Ok));
+                Assert.That(await _client.Function.S2F33DefineReport(1, reports), Is.EqualTo(SecsAck.DRACK.Ok));
+                Assert.That(await _client.Function.S2F35LinkEventReport(1, new[] { new CollectionEvent { Id = 1, CollectionReports = reports.Select(x => x.Id).ToList() } }), Is.EqualTo(SecsAck.LRACK.Ok));
             }
             Volatile.Write(ref done, true);
             await Task.WhenAll(senders.Concat(readers));

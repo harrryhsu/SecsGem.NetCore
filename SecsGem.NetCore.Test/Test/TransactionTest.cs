@@ -153,18 +153,18 @@ namespace SecsGem.NetCore.Test.Test
             Message("S2F33 define", 2, 33, L(U4(0), L(Report(12, 1), Report(13, 2, 3))), 0, "+report 12 [1=20]", "+report 13 [2=A,3=50]"),
             Message("S2F33 delete", 2, 33, L(U4(0), L(Report(10))), 0, "-report 10 [1=20]", "-event 20 Started False [10]", "+event 20 Started False []"),
             Message("S2F33 delete all", 2, 33, L(U4(0), L()), 0, "-report 10 [1=20]", "-report 11 [2=A]", "-event 20 Started False [10]", "+event 20 Started False []"),
-            Message("S2F33 delete, then unknown variable", 2, 33, L(U4(0), L(Report(10), Report(12, 99))), (byte)SECS_RESPONSE.DRACK.InvalidVid),
-            Message("S2F33 define, then already defined", 2, 33, L(U4(0), L(Report(12, 1), Report(11, 1))), (byte)SECS_RESPONSE.DRACK.AlreadyDefined),
-            Message("S2F33 delete, then delete unknown", 2, 33, L(U4(0), L(Report(10), Report(99))), (byte)SECS_RESPONSE.DRACK.InvalidFormat),
+            Message("S2F33 delete, then unknown variable", 2, 33, L(U4(0), L(Report(10), Report(12, 99))), (byte)SecsAck.DRACK.InvalidVid),
+            Message("S2F33 define, then already defined", 2, 33, L(U4(0), L(Report(12, 1), Report(11, 1))), (byte)SecsAck.DRACK.AlreadyDefined),
+            Message("S2F33 delete, then delete unknown", 2, 33, L(U4(0), L(Report(10), Report(99))), (byte)SecsAck.DRACK.InvalidFormat),
 
             Message("S2F35 link", 2, 35, L(U4(0), L(Report(20, 11), Report(21, 10, 11))), 0, "-event 20 Started False [10]", "+event 20 Started False [10,11]", "-event 21 Stopped False []", "+event 21 Stopped False [10,11]"),
             Message("S2F35 unlink", 2, 35, L(U4(0), L(Report(20))), 0, "-event 20 Started False [10]", "+event 20 Started False []"),
             Message("S2F35 unlink all", 2, 35, L(U4(0), L()), 0, "-event 20 Started False [10]", "+event 20 Started False []"),
-            Message("S2F35 unlink, then unknown event", 2, 35, L(U4(0), L(Report(20), Report(99, 10))), (byte)SECS_RESPONSE.LRACK.OneOrMoreCeidInvalid),
-            Message("S2F35 link, then unknown report", 2, 35, L(U4(0), L(Report(21, 10), Report(20, 99))), (byte)SECS_RESPONSE.LRACK.OneOrMoreRptidInvalid),
-            Message("S2F35 link, then already linked", 2, 35, L(U4(0), L(Report(21, 10), Report(20, 10))), (byte)SECS_RESPONSE.LRACK.OneOrMoreCeidAlreadyDefined),
-            Message("S2F35 same report twice in one link", 2, 35, L(U4(0), L(Report(21, 10, 10))), (byte)SECS_RESPONSE.LRACK.OneOrMoreCeidAlreadyDefined),
-            Message("S2F35 link, then same link again", 2, 35, L(U4(0), L(Report(21, 10), Report(21, 10))), (byte)SECS_RESPONSE.LRACK.OneOrMoreCeidAlreadyDefined),
+            Message("S2F35 unlink, then unknown event", 2, 35, L(U4(0), L(Report(20), Report(99, 10))), (byte)SecsAck.LRACK.OneOrMoreCeidInvalid),
+            Message("S2F35 link, then unknown report", 2, 35, L(U4(0), L(Report(21, 10), Report(20, 99))), (byte)SecsAck.LRACK.OneOrMoreRptidInvalid),
+            Message("S2F35 link, then already linked", 2, 35, L(U4(0), L(Report(21, 10), Report(20, 10))), (byte)SecsAck.LRACK.OneOrMoreCeidAlreadyDefined),
+            Message("S2F35 same report twice in one link", 2, 35, L(U4(0), L(Report(21, 10, 10))), (byte)SecsAck.LRACK.OneOrMoreCeidAlreadyDefined),
+            Message("S2F35 link, then same link again", 2, 35, L(U4(0), L(Report(21, 10), Report(21, 10))), (byte)SecsAck.LRACK.OneOrMoreCeidAlreadyDefined),
 
             Message("S2F37 enable", 2, 37, L(Boolean(true), L(U4(20))), 0, "-event 20 Started False [10]", "+event 20 Started True [10]"),
             Message("S2F37 enable all", 2, 37, L(Boolean(true), L()), 0, "-event 20 Started False [10]", "+event 20 Started True [10]", "-event 21 Stopped False []", "+event 21 Stopped True []"),
@@ -174,14 +174,14 @@ namespace SecsGem.NetCore.Test.Test
             Message("S5F3 unknown", 5, 3, L(B(128), U4(99)), 1),
 
             Message("S2F15 set", 2, 15, L(Constant(3, 60), Constant(4, 6)), 0, "-variable 3 Speed 50", "+variable 3 Speed 60", "-variable 4 Power 5", "+variable 4 Power 6"),
-            Message("S2F15 set, then unknown constant", 2, 15, L(Constant(3, 60), Constant(99, 1)), (byte)SECS_RESPONSE.EAC.OneOrMoreConstantDoNotExist),
-            Message("S2F15 set, then out of range", 2, 15, L(Constant(4, 6), Constant(3, 101)), (byte)SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange),
+            Message("S2F15 set, then unknown constant", 2, 15, L(Constant(3, 60), Constant(99, 1)), (byte)SecsAck.EAC.OneOrMoreConstantDoNotExist),
+            Message("S2F15 set, then out of range", 2, 15, L(Constant(4, 6), Constant(3, 101)), (byte)SecsAck.EAC.OneOrMoreValueOutOfRange),
 
             Message("S7F3 change", 7, 3, L(A("P1"), B(9)), 0, "-program P1 1", "+program P1 9"),
             Message("S7F3 new", 7, 3, L(A("P9"), B(9)), 0, "+program P9 9"),
             Message("S7F17 delete", 7, 17, L(A("P1")), 0, "-program P1 1"),
             Message("S7F17 delete all", 7, 17, L(), 0, "-program P1 1", "-program P2 2"),
-            Message("S7F17 delete, then unknown", 7, 17, L(A("P1"), A("P9")), (byte)SECS_RESPONSE.ACKC7.PPIDNotFound),
+            Message("S7F17 delete, then unknown", 7, 17, L(A("P1"), A("P9")), (byte)SecsAck.ACKC7.PPIDNotFound),
         };
 
         [TestCaseSource(nameof(_messages))]
@@ -223,13 +223,13 @@ namespace SecsGem.NetCore.Test.Test
             {
                 asked++;
                 foreach (var x in constants) x.Value = 1;
-                return crash ? throw new Exception("PLC") : SECS_RESPONSE.EAC.Busy;
+                return crash ? throw new Exception("PLC") : SecsAck.EAC.Busy;
             };
             _equipment.OnProgram = (program, _) =>
             {
                 asked++;
                 program.Body = Array.Empty<byte>();
-                return crash ? throw new Exception("Disk") : SECS_RESPONSE.ACKC7.PermissionNotGranted;
+                return crash ? throw new Exception("Disk") : SecsAck.ACKC7.PermissionNotGranted;
             };
 
             foreach (var (s, f, item) in new (byte, byte, SecsValue?)[]
@@ -253,9 +253,9 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Delete_Stops_At_The_First_Refusal()
         {
             var before = Dump(_server.Feature);
-            _equipment.OnProgram = (program, _) => program.Id == "P2" ? SECS_RESPONSE.ACKC7.PermissionNotGranted : SECS_RESPONSE.ACKC7.Accept;
+            _equipment.OnProgram = (program, _) => program.Id == "P2" ? SecsAck.ACKC7.PermissionNotGranted : SecsAck.ACKC7.Accept;
             var reply = await _client.Function.Send(new SecsMessage(7, 17) { Body = L() });
-            Assert.That(reply.Root.ToByte(), Is.EqualTo((byte)SECS_RESPONSE.ACKC7.PermissionNotGranted));
+            Assert.That(reply.Root.ToByte(), Is.EqualTo((byte)SecsAck.ACKC7.PermissionNotGranted));
             AssertChanged(before, "-program P1 1");
         }
 

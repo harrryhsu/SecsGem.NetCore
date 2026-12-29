@@ -137,7 +137,7 @@ namespace SecsGem.NetCore
             return dvs;
         });
 
-        public Task<SECS_RESPONSE.EAC> S2F15NewEquipmentConstantSend(IEnumerable<EquipmentConstant> ecs, CancellationToken ct = default) => Guard<SECS_RESPONSE.EAC>(async () =>
+        public Task<SecsAck.EAC> S2F15NewEquipmentConstantSend(IEnumerable<EquipmentConstant> ecs, CancellationToken ct = default) => Guard<SecsAck.EAC>(async () =>
         {
             if (!ecs.Any()) return 0;
 
@@ -148,7 +148,7 @@ namespace SecsGem.NetCore
                 )).ToArray()
             ), ct);
 
-            return (SECS_RESPONSE.EAC)msg.Root.ToByte();
+            return (SecsAck.EAC)msg.Root.ToByte();
         });
 
         public Task<IEnumerable<EquipmentConstant>> S2F29EquipmentConstantNamelistRequest(IEnumerable<SecsId> ids = null, CancellationToken ct = default) => Guard<IEnumerable<EquipmentConstant>>(async () =>
@@ -218,7 +218,7 @@ namespace SecsGem.NetCore
         /// <summary>
         /// S2F33 Define reports. They are remembered, so ISecsGemHost.EventReceived gets the ids of the variables.
         /// </summary>
-        public Task<SECS_RESPONSE.DRACK> S2F33DefineReport(uint dataId, IEnumerable<CollectionReport> report, CancellationToken ct = default) => Guard<SECS_RESPONSE.DRACK>(async () =>
+        public Task<SecsAck.DRACK> S2F33DefineReport(uint dataId, IEnumerable<CollectionReport> report, CancellationToken ct = default) => Guard<SecsAck.DRACK>(async () =>
         {
             var reports = report.ToList();
             var msg = await _kernel.SendAsync(2, 33, L(
@@ -237,8 +237,8 @@ namespace SecsGem.NetCore
                 )
             ), ct);
 
-            var ack = (SECS_RESPONSE.DRACK)msg.Root.ToByte();
-            if (ack == SECS_RESPONSE.DRACK.Ok)
+            var ack = (SecsAck.DRACK)msg.Root.ToByte();
+            if (ack == SecsAck.DRACK.Ok)
             {
                 // None means that all of them are deleted
                 if (reports.Count == 0) _kernel.Reports.Clear();
@@ -247,7 +247,7 @@ namespace SecsGem.NetCore
             return ack;
         });
 
-        public Task<SECS_RESPONSE.LRACK> S2F35LinkEventReport(uint dataId, IEnumerable<CollectionEvent> ces, CancellationToken ct = default) => Guard<SECS_RESPONSE.LRACK>(async () =>
+        public Task<SecsAck.LRACK> S2F35LinkEventReport(uint dataId, IEnumerable<CollectionEvent> ces, CancellationToken ct = default) => Guard<SecsAck.LRACK>(async () =>
         {
             var msg = await _kernel.SendAsync(2, 35, L(
                 U4(dataId),
@@ -265,7 +265,7 @@ namespace SecsGem.NetCore
                 )
             ), ct);
 
-            var ack = (SECS_RESPONSE.LRACK)msg.Root.ToByte();
+            var ack = (SecsAck.LRACK)msg.Root.ToByte();
             return ack;
         });
 
@@ -372,10 +372,10 @@ namespace SecsGem.NetCore
             ), ct);
 
             return new CommandResult(
-                (SECS_RESPONSE.HCACK)msg.Root[0].ToByte(),
+                (SecsAck.HCACK)msg.Root[0].ToByte(),
                 // Some equipment leaves the list out
-                msg.Root.Count < 2 ? Array.Empty<(string, SECS_RESPONSE.CPACK)>() : msg.Root[1].Items
-                    .Select(x => (x[0].ReadText(), (SECS_RESPONSE.CPACK)x[1].ToByte()))
+                msg.Root.Count < 2 ? Array.Empty<(string, SecsAck.CPACK)>() : msg.Root[1].Items
+                    .Select(x => (x[0].ReadText(), (SecsAck.CPACK)x[1].ToByte()))
                     .ToArray()
             );
         });
@@ -441,25 +441,25 @@ namespace SecsGem.NetCore
             }).ToList();
         }
 
-        public Task<SECS_RESPONSE.PPGNT> S7F1ProcessProgramLoadInquire(string id, uint length, CancellationToken ct = default) => Guard<SECS_RESPONSE.PPGNT>(async () =>
+        public Task<SecsAck.PPGNT> S7F1ProcessProgramLoadInquire(string id, uint length, CancellationToken ct = default) => Guard<SecsAck.PPGNT>(async () =>
         {
             var msg = await _kernel.SendAsync(7, 1, L(
                 A(id),
                 U4(length)
             ), ct);
 
-            var ack = (SECS_RESPONSE.PPGNT)msg.Root.ToByte();
+            var ack = (SecsAck.PPGNT)msg.Root.ToByte();
             return ack;
         });
 
-        public Task<SECS_RESPONSE.ACKC7> S7F3ProcessProgramSend(string id, byte[] body, CancellationToken ct = default) => Guard<SECS_RESPONSE.ACKC7>(async () =>
+        public Task<SecsAck.ACKC7> S7F3ProcessProgramSend(string id, byte[] body, CancellationToken ct = default) => Guard<SecsAck.ACKC7>(async () =>
         {
             var msg = await _kernel.SendAsync(7, 3, L(
                 A(id),
                 B(body)
             ), ct);
 
-            var ack = (SECS_RESPONSE.ACKC7)msg.Root.ToByte();
+            var ack = (SecsAck.ACKC7)msg.Root.ToByte();
             return ack;
         });
 
@@ -486,20 +486,20 @@ namespace SecsGem.NetCore
             return ppids;
         });
 
-        public Task<SECS_RESPONSE.ACKC7> S7F17DeleteProcessProgramSend(IEnumerable<string> ids = null, CancellationToken ct = default) => Guard<SECS_RESPONSE.ACKC7>(async () =>
+        public Task<SecsAck.ACKC7> S7F17DeleteProcessProgramSend(IEnumerable<string> ids = null, CancellationToken ct = default) => Guard<SecsAck.ACKC7>(async () =>
         {
             if (ids == null) ids = Array.Empty<string>();
 
             var msg = await _kernel.SendAsync(7, 17, L(ids.Select(x => A(x)).ToArray()), ct);
 
-            var ack = (SECS_RESPONSE.ACKC7)msg.Root.ToByte();
+            var ack = (SecsAck.ACKC7)msg.Root.ToByte();
             return ack;
         });
 
         /// <summary>
         /// S2F23 Sample status variables periodically, they arrive in ISecsGemHost.TraceReceived. samples = 0 stops the trace.
         /// </summary>
-        public Task<SECS_RESPONSE.TIAACK> S2F23TraceInitializeSend(SecsId traceId, TimeSpan period, uint samples, uint groupSize, IEnumerable<SecsId> ids, CancellationToken ct = default) => Guard<SECS_RESPONSE.TIAACK>(async () =>
+        public Task<SecsAck.TIAACK> S2F23TraceInitializeSend(SecsId traceId, TimeSpan period, uint samples, uint groupSize, IEnumerable<SecsId> ids, CancellationToken ct = default) => Guard<SecsAck.TIAACK>(async () =>
         {
             var reply = await _kernel.SendAsync(2, 23, L(
                 traceId.ToValue(),
@@ -508,7 +508,7 @@ namespace SecsGem.NetCore
                 U4(groupSize),
                 L(ids.Select(x => x.ToValue()).ToArray())
             ), ct);
-            return (SECS_RESPONSE.TIAACK)reply.Root.ToByte();
+            return (SecsAck.TIAACK)reply.Root.ToByte();
         });
 
         /// <summary>
@@ -521,7 +521,7 @@ namespace SecsGem.NetCore
             {
                 Accepted = reply.Root[0].ToByte() == 0,
                 Rejected = reply.Root[1].Items
-                    .Select(x => ((byte)x[0].ToULong(), (SECS_RESPONSE.STRACK)x[1].ToByte(), x[2].Items.Select(y => (byte)y.ToULong()).ToArray()))
+                    .Select(x => ((byte)x[0].ToULong(), (SecsAck.STRACK)x[1].ToByte(), x[2].Items.Select(y => (byte)y.ToULong()).ToArray()))
                     .ToList()
             };
         });
@@ -529,13 +529,13 @@ namespace SecsGem.NetCore
         /// <summary>
         /// S6F23 Ask for the messages the equipment kept, or drop them
         /// </summary>
-        public Task<SECS_RESPONSE.RSDA> S6F23RequestSpooledData(bool purge = false, CancellationToken ct = default) => Guard<SECS_RESPONSE.RSDA>(async () =>
+        public Task<SecsAck.RSDA> S6F23RequestSpooledData(bool purge = false, CancellationToken ct = default) => Guard<SecsAck.RSDA>(async () =>
         {
             var reply = await _kernel.SendAsync(6, 23, U1((byte)(purge ? 1 : 0)), ct);
-            return (SECS_RESPONSE.RSDA)reply.Root.ToByte();
+            return (SecsAck.RSDA)reply.Root.ToByte();
         });
 
-        public Task<SECS_RESPONSE.ACKC10> S10F3TerminalDisplaySingle(byte id, string text, CancellationToken ct = default) => Guard<SECS_RESPONSE.ACKC10>(async () =>
+        public Task<SecsAck.ACKC10> S10F3TerminalDisplaySingle(byte id, string text, CancellationToken ct = default) => Guard<SecsAck.ACKC10>(async () =>
         {
             var reply = await _kernel.SendAsync(10, 3, L(
                 B(id),
@@ -543,10 +543,10 @@ namespace SecsGem.NetCore
             ), ct);
 
             var code = reply.Root.ToByte();
-            return (SECS_RESPONSE.ACKC10)code;
+            return (SecsAck.ACKC10)code;
         });
 
-        public Task<SECS_RESPONSE.ACKC10> S10F5TerminalDisplayMultiBlock(byte id, IEnumerable<string> texts, CancellationToken ct = default) => Guard<SECS_RESPONSE.ACKC10>(async () =>
+        public Task<SecsAck.ACKC10> S10F5TerminalDisplayMultiBlock(byte id, IEnumerable<string> texts, CancellationToken ct = default) => Guard<SecsAck.ACKC10>(async () =>
         {
             var reply = await _kernel.SendAsync(10, 5, L(
                 B(id),
@@ -554,17 +554,17 @@ namespace SecsGem.NetCore
             ), ct);
 
             var code = reply.Root.ToByte();
-            return (SECS_RESPONSE.ACKC10)code;
+            return (SecsAck.ACKC10)code;
         });
 
-        public Task<SECS_RESPONSE.ACKC10> S10F9Broadcast(string text, CancellationToken ct = default) => Guard<SECS_RESPONSE.ACKC10>(async () =>
+        public Task<SecsAck.ACKC10> S10F9Broadcast(string text, CancellationToken ct = default) => Guard<SecsAck.ACKC10>(async () =>
         {
             var reply = await _kernel.SendAsync(10, 9, L(
                 A(text)
             ), ct);
 
             var code = reply.Root.ToByte();
-            return (SECS_RESPONSE.ACKC10)code;
+            return (SecsAck.ACKC10)code;
         });
 
         public Task<SecsMessage> Send(SecsMessage message, CancellationToken ct = default)

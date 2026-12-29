@@ -12,7 +12,7 @@ namespace SecsGem.NetCore
         /// The host sent a command, S2F41 and S2F49. What you return is the reply: a HCACK, or a CommandResult to name the parameters that are wrong.
         /// The host waits for it no longer than its T3, so for long work start it, return AsyncCompletion and tell the host the end with an event.
         /// </summary>
-        Task<CommandResult> ExecuteCommand(CommandRequest request) => Task.FromResult<CommandResult>(SECS_RESPONSE.HCACK.CannotDoNow);
+        Task<CommandResult> ExecuteCommand(CommandRequest request) => Task.FromResult<CommandResult>(SecsAck.HCACK.CannotDoNow);
 
         /// <summary>
         /// Set the Value of these status variables, they are about to be sent. One call for all of them in a message.
@@ -27,7 +27,7 @@ namespace SecsGem.NetCore
         /// What you return is the reply, check everything here that can make ApplyConstants fail. They are copies, Feature still has the old values.
         /// A throw is Busy, on start the start fails.
         /// </summary>
-        Task<SECS_RESPONSE.EAC> ValidateConstants(IReadOnlyList<EquipmentConstant> constants) => Task.FromResult(SECS_RESPONSE.EAC.Ok);
+        Task<SecsAck.EAC> ValidateConstants(IReadOnlyList<EquipmentConstant> constants) => Task.FromResult(SecsAck.EAC.Ok);
 
         /// <summary>
         /// Use these values, ValidateConstants accepted them. Feature already has them and they are stored.
@@ -44,7 +44,7 @@ namespace SecsGem.NetCore
         /// <summary>
         /// The host sent or deleted a process program, S7F3 and S7F17. The library changes Feature.ProcessPrograms if this returns Accept.
         /// </summary>
-        Task<SECS_RESPONSE.ACKC7> ChangeProcessProgram(ProcessProgram program, ProcessProgramChange change) => Task.FromResult(SECS_RESPONSE.ACKC7.Accept);
+        Task<SecsAck.ACKC7> ChangeProcessProgram(ProcessProgram program, ProcessProgramChange change) => Task.FromResult(SecsAck.ACKC7.Accept);
 
         /// <summary>
         /// The host connected or disconnected, it already happened. Messages wait until this returns.

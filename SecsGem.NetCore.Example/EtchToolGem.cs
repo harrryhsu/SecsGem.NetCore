@@ -106,17 +106,17 @@ namespace SecsGem.NetCore.Example
                     if (program == null) return Wrong("RECIPE");
 
                     // It only starts here, the events tell the host how it goes on
-                    return _tool.Start(lot, name, Recipe.Parse(program.Body.ToArray())) ? SECS_RESPONSE.HCACK.AsyncCompletion : SECS_RESPONSE.HCACK.CannotDoNow;
+                    return _tool.Start(lot, name, Recipe.Parse(program.Body.ToArray())) ? SecsAck.HCACK.AsyncCompletion : SecsAck.HCACK.CannotDoNow;
 
                 case "STOP":
-                    return _tool.Stop() ? SECS_RESPONSE.HCACK.AsyncCompletion : SECS_RESPONSE.HCACK.CannotDoNow;
+                    return _tool.Stop() ? SecsAck.HCACK.AsyncCompletion : SecsAck.HCACK.CannotDoNow;
 
                 default:
-                    return SECS_RESPONSE.HCACK.InvalidCommand;
+                    return SecsAck.HCACK.InvalidCommand;
             }
         }
 
-        private static CommandResult Wrong(string parameter) => new(SECS_RESPONSE.HCACK.ParameterError, (parameter, SECS_RESPONSE.CPACK.InvalidValue));
+        private static CommandResult Wrong(string parameter) => new(SecsAck.HCACK.ParameterError, (parameter, SecsAck.CPACK.InvalidValue));
 
         public async Task ReadVariables(IReadOnlyList<Variable> variables)
         {
@@ -130,7 +130,7 @@ namespace SecsGem.NetCore.Example
         }
 
         // Also called on start with what the host set the last time. Min and Max are checked already, this tool has no other rule.
-        public async Task<SECS_RESPONSE.EAC> ValidateConstants(IReadOnlyList<EquipmentConstant> constants) => SECS_RESPONSE.EAC.Ok;
+        public async Task<SecsAck.EAC> ValidateConstants(IReadOnlyList<EquipmentConstant> constants) => SecsAck.EAC.Ok;
 
         public async Task ApplyConstants(IReadOnlyList<EquipmentConstant> constants)
         {
@@ -142,17 +142,17 @@ namespace SecsGem.NetCore.Example
 
         // The library keeps accepted ones until the process stops, a real tool would also save them to disk here
         // and add them to ProcessPrograms in Setup
-        public async Task<SECS_RESPONSE.ACKC7> ChangeProcessProgram(ProcessProgram program, ProcessProgramChange change)
+        public async Task<SecsAck.ACKC7> ChangeProcessProgram(ProcessProgram program, ProcessProgramChange change)
         {
-            if (change == ProcessProgramChange.Deleted) return SECS_RESPONSE.ACKC7.Accept;
+            if (change == ProcessProgramChange.Deleted) return SecsAck.ACKC7.Accept;
             // Better refused now than in the middle of a lot
-            return Recipe.Parse(program.Body) == null ? SECS_RESPONSE.ACKC7.UnSupportedMode : SECS_RESPONSE.ACKC7.Accept;
+            return Recipe.Parse(program.Body) == null ? SecsAck.ACKC7.UnSupportedMode : SecsAck.ACKC7.Accept;
         }
 
-        public async Task<SECS_RESPONSE.ACKC10> DisplayText(TerminalText text)
+        public async Task<SecsAck.ACKC10> DisplayText(TerminalText text)
         {
             Console.WriteLine($"  [tool] Operator screen: {string.Join(" / ", text.Lines)}");
-            return SECS_RESPONSE.ACKC10.Accepted;
+            return SecsAck.ACKC10.Accepted;
         }
 
         #endregion

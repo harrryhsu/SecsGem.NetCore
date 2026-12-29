@@ -10,7 +10,7 @@ namespace SecsGem.NetCore
         /// <summary>
         /// Show a text to the operator, S10F3, S10F5 and S10F9 on the equipment, S10F1 on the host
         /// </summary>
-        Task<SECS_RESPONSE.ACKC10> DisplayText(TerminalText text) => Task.FromResult(SECS_RESPONSE.ACKC10.WillNotBeDisplayed);
+        Task<SecsAck.ACKC10> DisplayText(TerminalText text) => Task.FromResult(SecsAck.ACKC10.WillNotBeDisplayed);
 
         /// <summary>
         /// A message the library does not know, in any control state. Return the reply, it is only sent if the other side asked for one,

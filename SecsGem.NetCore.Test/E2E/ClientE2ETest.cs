@@ -45,9 +45,9 @@ namespace SecsGem.NetCore.Test.E2E
         [Test]
         public async Task Set_Equipment_Constant()
         {
-            Task<SECS_RESPONSE.EAC> Set(SecsValue value) => _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = 20, Value = value } });
-            Assert.That(await Set(60u), Is.EqualTo(SECS_RESPONSE.EAC.Ok));
-            Assert.That(await Set(501u), Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
+            Task<SecsAck.EAC> Set(SecsValue value) => _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = 20, Value = value } });
+            Assert.That(await Set(60u), Is.EqualTo(SecsAck.EAC.Ok));
+            Assert.That(await Set(501u), Is.EqualTo(SecsAck.EAC.OneOrMoreValueOutOfRange));
             Assert.That((await _client.Function.S2F13EquipmentConstantRequest(new SecsId[] { 20 }))[20].ToInt32(), Is.EqualTo(60));
         }
 
@@ -69,15 +69,15 @@ namespace SecsGem.NetCore.Test.E2E
         public async Task Rejections()
         {
             Assert.That(await _client.Function.S2F37EnableDisableEventReport(true, new SecsId[] { 9 }), Is.False);
-            Assert.That((await _client.Function.S2F41HostCommandSend("NOPE", new())).Code, Is.EqualTo(SECS_RESPONSE.HCACK.InvalidCommand));
+            Assert.That((await _client.Function.S2F41HostCommandSend("NOPE", new())).Code, Is.EqualTo(SecsAck.HCACK.InvalidCommand));
         }
 
         [Test]
         public async Task Status_Variable_In_Report_Of_Text_Ids()
         {
             var report = new CollectionReport { Id = "RPT", Variables = new() { new() { Id = 300 }, new() { Id = "LOT" } } };
-            Assert.That(await _client.Function.S2F33DefineReport(1, new[] { report }), Is.EqualTo(SECS_RESPONSE.DRACK.Ok));
-            Assert.That(await _client.Function.S2F35LinkEventReport(1, new[] { new CollectionEvent { Id = "DONE", CollectionReports = new() { report.Id } } }), Is.EqualTo(SECS_RESPONSE.LRACK.Ok));
+            Assert.That(await _client.Function.S2F33DefineReport(1, new[] { report }), Is.EqualTo(SecsAck.DRACK.Ok));
+            Assert.That(await _client.Function.S2F35LinkEventReport(1, new[] { new CollectionEvent { Id = "DONE", CollectionReports = new() { report.Id } } }), Is.EqualTo(SecsAck.LRACK.Ok));
             Assert.That(await _client.Function.S2F37EnableDisableEventReport(true, new SecsId[] { "DONE" }), Is.True);
             await _equipment.Call("trigger", "DONE");
             Assert.That(await Received(), Is.EqualTo("event DONE 250,LOT-1"));

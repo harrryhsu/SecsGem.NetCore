@@ -15,7 +15,7 @@ namespace SecsGem.NetCore.Handler
         {
             var id = Context.Message.Root[0].ReadText();
             var exists = Context.Kernel.Feature.ProcessPrograms.Any(x => x.Id == id);
-            await Context.ReplyAsync(B((byte)(exists ? SECS_RESPONSE.PPGNT.AlreadyHave : SECS_RESPONSE.PPGNT.Ok)));
+            await Context.ReplyAsync(B((byte)(exists ? SecsAck.PPGNT.AlreadyHave : SecsAck.PPGNT.Ok)));
         }
     }
 }

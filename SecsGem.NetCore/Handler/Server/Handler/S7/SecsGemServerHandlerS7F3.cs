@@ -8,7 +8,7 @@ namespace SecsGem.NetCore.Handler
     [SecsGemLane(SecsGemLane.ProcessPrograms)]
     public class SecsGemServerHandlerS7F3 : SecsGemServerStreamHandler
     {
-        public override SecsValue? Busy => B((byte)SECS_RESPONSE.ACKC7.PermissionNotGranted);
+        public override SecsValue? Busy => B((byte)SecsAck.ACKC7.PermissionNotGranted);
 
         public override async Task Execute()
         {
@@ -19,8 +19,8 @@ namespace SecsGem.NetCore.Handler
 
             var program = new ProcessProgram { Id = id, Body = body };
             var change = Exists() ? ProcessProgramChange.Edited : ProcessProgramChange.Created;
-            var result = await kernel.CallAsync(x => x.ChangeProcessProgram(program, change), SECS_RESPONSE.ACKC7.PermissionNotGranted);
-            if (result == SECS_RESPONSE.ACKC7.Accept)
+            var result = await kernel.CallAsync(x => x.ChangeProcessProgram(program, change), SecsAck.ACKC7.PermissionNotGranted);
+            if (result == SecsAck.ACKC7.Accept)
             {
                 kernel.Feature.Edit(f =>
                 {

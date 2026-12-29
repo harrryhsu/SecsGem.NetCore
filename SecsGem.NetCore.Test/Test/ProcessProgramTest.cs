@@ -18,16 +18,16 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Load_Process_Program()
         {
             var ack1 = await _client.Function.S7F1ProcessProgramLoadInquire("TEST1", 4);
-            Assert.That(ack1, Is.EqualTo(SECS_RESPONSE.PPGNT.AlreadyHave));
+            Assert.That(ack1, Is.EqualTo(SecsAck.PPGNT.AlreadyHave));
 
             ack1 = await _client.Function.S7F1ProcessProgramLoadInquire("TEST2", 4);
-            Assert.That(ack1, Is.EqualTo(SECS_RESPONSE.PPGNT.Ok));
+            Assert.That(ack1, Is.EqualTo(SecsAck.PPGNT.Ok));
 
             var ack2 = await _client.Function.S7F3ProcessProgramSend("TEST3", new byte[] { 1, 2, 3, 4 });
-            Assert.That(ack2, Is.EqualTo(SECS_RESPONSE.ACKC7.Accept));
+            Assert.That(ack2, Is.EqualTo(SecsAck.ACKC7.Accept));
 
             ack2 = await _client.Function.S7F3ProcessProgramSend("TEST2", new byte[] { 1, 2, 3, 4 });
-            Assert.That(ack2, Is.EqualTo(SECS_RESPONSE.ACKC7.Accept));
+            Assert.That(ack2, Is.EqualTo(SecsAck.ACKC7.Accept));
         }
 
         [Test]
@@ -52,10 +52,10 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Delete_Process_Program()
         {
             var ack = await _client.Function.S7F17DeleteProcessProgramSend(new string[] { "TEST2" });
-            Assert.That(ack, Is.EqualTo(SECS_RESPONSE.ACKC7.PPIDNotFound));
+            Assert.That(ack, Is.EqualTo(SecsAck.ACKC7.PPIDNotFound));
 
             ack = await _client.Function.S7F17DeleteProcessProgramSend(new string[] { "TEST1" });
-            Assert.That(ack, Is.EqualTo(SECS_RESPONSE.ACKC7.Accept));
+            Assert.That(ack, Is.EqualTo(SecsAck.ACKC7.Accept));
             var ids = await _client.Function.S7F19CurrentProcessProgramDirRequest();
             Assert.That(ids.Count(), Is.EqualTo(0));
         }

@@ -8,7 +8,7 @@ namespace SecsGem.NetCore.Handler
     [SecsGemLane(SecsGemLane.Constants)]
     public class SecsGemServerHandlerS2F15 : SecsGemServerStreamHandler
     {
-        public override SecsValue? Busy => B((byte)SECS_RESPONSE.EAC.Busy);
+        public override SecsValue? Busy => B((byte)SecsAck.EAC.Busy);
 
         public override async Task Execute()
         {
@@ -16,7 +16,7 @@ namespace SecsGem.NetCore.Handler
             await Context.ReplyAsync(B((byte)await Apply(values)));
         }
 
-        private async Task<SECS_RESPONSE.EAC> Apply(List<(SecsId Id, SecsValue Value)> values)
+        private async Task<SecsAck.EAC> Apply(List<(SecsId Id, SecsValue Value)> values)
         {
             var feature = Context.Kernel.Feature;
             var current = feature.Current;
@@ -24,8 +24,8 @@ namespace SecsGem.NetCore.Handler
             foreach (var (id, value) in values)
             {
                 var ec = current.EquipmentConstants.FirstOrDefault(x => x.Id == id);
-                if (ec == null) return SECS_RESPONSE.EAC.OneOrMoreConstantDoNotExist;
-                if (!ec.IsValid(value, out var converted)) return SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange;
+                if (ec == null) return SecsAck.EAC.OneOrMoreConstantDoNotExist;
+                if (!ec.IsValid(value, out var converted)) return SecsAck.EAC.OneOrMoreValueOutOfRange;
                 constants.Add(ec.CopyWith(converted));
             }
 
@@ -33,8 +33,8 @@ namespace SecsGem.NetCore.Handler
             var kernel = Context.Kernel;
 
             // Nothing to undo if it is refused, nothing changed yet
-            var result = await kernel.CallAsync(x => x.ValidateConstants(Copies()), SECS_RESPONSE.EAC.Busy);
-            if (result != SECS_RESPONSE.EAC.Ok) return result;
+            var result = await kernel.CallAsync(x => x.ValidateConstants(Copies()), SecsAck.EAC.Busy);
+            if (result != SecsAck.EAC.Ok) return result;
 
             try
             {
@@ -44,12 +44,12 @@ namespace SecsGem.NetCore.Handler
             {
                 // Not stored, so not used: the machine never saw them
                 await kernel.ReportAsync(ex);
-                return SECS_RESPONSE.EAC.Busy;
+                return SecsAck.EAC.Busy;
             }
 
             // Validated, so a throw is a bug of the equipment: only reported, the values stay
             await kernel.NotifyAsync(x => x.ApplyConstants(Copies()));
-            return SECS_RESPONSE.EAC.Ok;
+            return SecsAck.EAC.Ok;
         }
     }
 }

@@ -59,12 +59,12 @@ public class MyEquipment : ISecsGemEquipment
     // The host wants something done
     public async Task<CommandResult> ExecuteCommand(CommandRequest request)
     {
-        if (request.Command.Name != "START") return SECS_RESPONSE.HCACK.InvalidCommand;
+        if (request.Command.Name != "START") return SecsAck.HCACK.InvalidCommand;
         if (request.Params.GetValueOrDefault("LOT").ToText() is not { Length: > 0 } lot)
-            return new CommandResult(SECS_RESPONSE.HCACK.ParameterError, ("LOT", SECS_RESPONSE.CPACK.InvalidValue));
+            return new CommandResult(SecsAck.HCACK.ParameterError, ("LOT", SecsAck.CPACK.InvalidValue));
 
         // Start lot here. AsyncCompletion: started, an event tells when it is done
-        return SECS_RESPONSE.HCACK.AsyncCompletion;
+        return SecsAck.HCACK.AsyncCompletion;
     }
 
     // These are about to be sent, fill in the current values
@@ -77,7 +77,7 @@ public class MyEquipment : ISecsGemEquipment
     }
 
     // New settings, already checked against type, Min and Max. Say yes or no, change nothing yet.
-    public async Task<SECS_RESPONSE.EAC> ValidateConstants(IReadOnlyList<EquipmentConstant> constants) => SECS_RESPONSE.EAC.Ok;
+    public async Task<SecsAck.EAC> ValidateConstants(IReadOnlyList<EquipmentConstant> constants) => SecsAck.EAC.Ok;
 
     // Accepted and stored, use them
     public async Task ApplyConstants(IReadOnlyList<EquipmentConstant> constants) { }

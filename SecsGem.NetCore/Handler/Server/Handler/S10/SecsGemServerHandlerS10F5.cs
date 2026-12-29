@@ -8,7 +8,7 @@ namespace SecsGem.NetCore.Handler
     [SecsGemLane(SecsGemLane.Terminal)]
     public class SecsGemServerHandlerS10F5 : SecsGemServerStreamHandler
     {
-        public override SecsValue? Busy => B((byte)SECS_RESPONSE.ACKC10.WillNotBeDisplayed);
+        public override SecsValue? Busy => B((byte)SecsAck.ACKC10.WillNotBeDisplayed);
 
         public override async Task Execute()
         {
@@ -18,12 +18,12 @@ namespace SecsGem.NetCore.Handler
             var terminal = Context.Kernel.Feature.Terminals.FirstOrDefault(x => x.Id == id);
             if (terminal == null)
             {
-                await Context.ReplyAsync(B((byte)SECS_RESPONSE.ACKC10.NotAvailable));
+                await Context.ReplyAsync(B((byte)SecsAck.ACKC10.NotAvailable));
                 return;
             }
 
             var display = new TerminalText { Id = id, Lines = lines };
-            var result = await Context.Kernel.CallAsync(x => x.DisplayText(display), SECS_RESPONSE.ACKC10.WillNotBeDisplayed);
+            var result = await Context.Kernel.CallAsync(x => x.DisplayText(display), SecsAck.ACKC10.WillNotBeDisplayed);
             await Context.ReplyAsync(B((byte)result));
         }
     }

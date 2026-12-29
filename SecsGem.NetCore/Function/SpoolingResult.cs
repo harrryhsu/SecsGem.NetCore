@@ -11,6 +11,6 @@ namespace SecsGem.NetCore
         /// <summary>
         /// Streams that can not be spooled, may be empty if spooling is not possible at all
         /// </summary>
-        public IReadOnlyList<(byte Stream, SECS_RESPONSE.STRACK Error, byte[] Functions)> Rejected { get; init; }
+        public IReadOnlyList<(byte Stream, SecsAck.STRACK Error, byte[] Functions)> Rejected { get; init; }
     }
 }

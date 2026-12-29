@@ -8,7 +8,7 @@ namespace SecsGem.NetCore.Handler
     [SecsGemLane(SecsGemLane.Parallel)]
     public class SecsGemServerHandlerS2F49 : SecsGemServerStreamHandler
     {
-        public override SecsValue? Busy => L(B((byte)SECS_RESPONSE.HCACK.CannotDoNow), L());
+        public override SecsValue? Busy => L(B((byte)SecsAck.HCACK.CannotDoNow), L());
 
         public override async Task Execute()
         {

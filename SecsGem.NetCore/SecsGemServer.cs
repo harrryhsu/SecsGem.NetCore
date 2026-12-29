@@ -82,7 +82,7 @@ namespace SecsGem.NetCore
             {
                 List<EquipmentConstant> Copies() => constants.Select(x => x.CopyWith(x.Value)).ToList();
                 var result = await CallAsync(x => x.ValidateConstants(Copies()));
-                if (result == SECS_RESPONSE.EAC.Ok)
+                if (result == SecsAck.EAC.Ok)
                 {
                     Feature.Edit(f => f.SetConstants(constants));
                     await CallAsync(async x =>

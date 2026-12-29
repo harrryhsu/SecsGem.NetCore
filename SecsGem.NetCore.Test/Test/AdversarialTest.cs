@@ -89,7 +89,7 @@ namespace SecsGem.NetCore.Test.Test
             _equipment.OnProgram = (_, change) =>
             {
                 if (change == ProcessProgramChange.Deleted) Interlocked.Increment(ref deleted);
-                return SECS_RESPONSE.ACKC7.Accept;
+                return SecsAck.ACKC7.Accept;
             };
 
             await _client.Function.S7F17DeleteProcessProgramSend(new[] { "P1", "P1" });
@@ -104,7 +104,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Constant_That_Does_Not_Fit_Its_Type_Is_Refused()
         {
             var reply = await _client.Function.Send(new SecsMessage(2, 15) { Body = L(L(U4(3), F8(1e300))) });
-            Assert.That((SECS_RESPONSE.EAC)reply.Root.ToByte(), Is.EqualTo(SECS_RESPONSE.EAC.OneOrMoreValueOutOfRange));
+            Assert.That((SecsAck.EAC)reply.Root.ToByte(), Is.EqualTo(SecsAck.EAC.OneOrMoreValueOutOfRange));
             Assert.That(_server.Feature.EquipmentConstants[0].Value, Is.EqualTo((SecsValue)1.5f));
         }
 
@@ -119,7 +119,7 @@ namespace SecsGem.NetCore.Test.Test
                 Body = L(A("START"), L(L(A("LOT"), A("A")), L(A("LOT"), A("B"))))
             });
             Assert.That((reply.S, reply.F), Is.EqualTo((2, 42)));
-            Assert.That((SECS_RESPONSE.HCACK)reply.Root[0].ToByte(), Is.EqualTo(SECS_RESPONSE.HCACK.ParameterError));
+            Assert.That((SecsAck.HCACK)reply.Root[0].ToByte(), Is.EqualTo(SecsAck.HCACK.ParameterError));
         }
 
         /// <summary>

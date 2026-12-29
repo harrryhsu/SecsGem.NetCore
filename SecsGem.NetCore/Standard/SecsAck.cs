@@ -1,6 +1,6 @@
 namespace SecsGem.NetCore
 {
-    public static class SECS_RESPONSE
+    public static class SecsAck
     {
         public enum PPGNT
         {

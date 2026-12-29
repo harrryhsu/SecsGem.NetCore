@@ -37,28 +37,28 @@ namespace SecsGem.NetCore
         internal int Count => _traces.Count;
 
         /// <param name="request">Body of S2F23</param>
-        public SECS_RESPONSE.TIAACK Start(SecsValue request)
+        public SecsAck.TIAACK Start(SecsValue request)
         {
             var id = request[0].ToId();
             var total = Number(request[2]);
             if (total == 0)
             {
                 Stop(id);
-                return SECS_RESPONSE.TIAACK.Ok;
+                return SecsAck.TIAACK.Ok;
             }
 
             var variables = request[4].Items.Select(x => x.ToId()).ToList();
             var size = Number(request[3]);
-            if (variables.Count == 0 || variables.Any(x => _kernel.Feature.FindVariable(x) is not IStatusVariable)) return SECS_RESPONSE.TIAACK.UnknownVariable;
-            if (!TryParsePeriod(request[1].ReadText(), out var period)) return SECS_RESPONSE.TIAACK.InvalidPeriod;
-            if (size == 0 || size > total || size > (ulong)(MaxValuesPerMessage / variables.Count)) return SECS_RESPONSE.TIAACK.InvalidGroupSize;
-            if (_traces.Count >= MaxTraces && !_traces.ContainsKey(id)) return SECS_RESPONSE.TIAACK.TooManyTraces;
+            if (variables.Count == 0 || variables.Any(x => _kernel.Feature.FindVariable(x) is not IStatusVariable)) return SecsAck.TIAACK.UnknownVariable;
+            if (!TryParsePeriod(request[1].ReadText(), out var period)) return SecsAck.TIAACK.InvalidPeriod;
+            if (size == 0 || size > total || size > (ulong)(MaxValuesPerMessage / variables.Count)) return SecsAck.TIAACK.InvalidGroupSize;
+            if (_traces.Count >= MaxTraces && !_traces.ContainsKey(id)) return SecsAck.TIAACK.TooManyTraces;
 
             Stop(id);
             var cts = new CancellationTokenSource();
             _traces[id] = cts;
             _ = Task.Run(() => Run(id, cts, variables, period, total, (int)size));
-            return SECS_RESPONSE.TIAACK.Ok;
+            return SecsAck.TIAACK.Ok;
         }
 
         public void Dispose()

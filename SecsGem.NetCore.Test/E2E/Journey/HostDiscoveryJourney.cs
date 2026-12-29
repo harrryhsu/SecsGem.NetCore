@@ -26,11 +26,11 @@ namespace SecsGem.NetCore.Test.E2E
 
             // Not the constant, secsgem takes only status and data variables in a report
             var report = new CollectionReport { Id = 1, Variables = new() { new() { Id = temperature.Id }, new() { Id = "LOT" } } };
-            Assert.That(await _client.Function.S2F33DefineReport(1, new[] { report }), Is.EqualTo(SECS_RESPONSE.DRACK.Ok));
-            Assert.That(await _client.Function.S2F35LinkEventReport(1, new[] { new CollectionEvent { Id = 100, CollectionReports = new() { report.Id } } }), Is.EqualTo(SECS_RESPONSE.LRACK.Ok));
+            Assert.That(await _client.Function.S2F33DefineReport(1, new[] { report }), Is.EqualTo(SecsAck.DRACK.Ok));
+            Assert.That(await _client.Function.S2F35LinkEventReport(1, new[] { new CollectionEvent { Id = 100, CollectionReports = new() { report.Id } } }), Is.EqualTo(SecsAck.LRACK.Ok));
             Assert.That(await _client.Function.S2F37EnableDisableEventReport(true, new SecsId[] { 100 }), Is.True);
 
-            Assert.That((await _client.Function.S2F41HostCommandSend("START", new() { ["LOT"] = "LOT-5" })).Code, Is.EqualTo(SECS_RESPONSE.HCACK.AsyncCompletion));
+            Assert.That((await _client.Function.S2F41HostCommandSend("START", new() { ["LOT"] = "LOT-5" })).Code, Is.EqualTo(SecsAck.HCACK.AsyncCompletion));
             Assert.That(await Received(), Is.EqualTo("event 100 250,LOT-5"));
         }
     }

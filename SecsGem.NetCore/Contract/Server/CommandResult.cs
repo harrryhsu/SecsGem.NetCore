@@ -7,19 +7,19 @@ namespace SecsGem.NetCore
     /// </summary>
     public sealed class CommandResult
     {
-        public SECS_RESPONSE.HCACK Code { get; }
+        public SecsAck.HCACK Code { get; }
 
         /// <summary>
         /// Parameters that are wrong
         /// </summary>
-        public IReadOnlyList<(string Name, SECS_RESPONSE.CPACK Error)> Parameters { get; }
+        public IReadOnlyList<(string Name, SecsAck.CPACK Error)> Parameters { get; }
 
-        public CommandResult(SECS_RESPONSE.HCACK code, params (string Name, SECS_RESPONSE.CPACK Error)[] parameters)
+        public CommandResult(SecsAck.HCACK code, params (string Name, SecsAck.CPACK Error)[] parameters)
         {
             Code = code;
             Parameters = parameters;
         }
 
-        public static implicit operator CommandResult(SECS_RESPONSE.HCACK code) => new(code);
+        public static implicit operator CommandResult(SecsAck.HCACK code) => new(code);
     }
 }

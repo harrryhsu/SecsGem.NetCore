@@ -89,7 +89,7 @@ namespace SecsGem.NetCore
         /// <exception cref="SecsGemInvalidOperationException"></exception>
         /// <exception cref="SecsGemConnectionException"></exception>
         /// <exception cref="SecsGemTransactionException"></exception>
-        public async Task<SECS_RESPONSE.ACKC10> S10F1TerminalRequest(byte id, string text, CancellationToken ct = default)
+        public async Task<SecsAck.ACKC10> S10F1TerminalRequest(byte id, string text, CancellationToken ct = default)
         {
             if (!_kernel.State.IsOnline) throw new SecsGemInvalidOperationException();
 
@@ -99,7 +99,7 @@ namespace SecsGem.NetCore
             ), ct);
 
             var code = await SecsGemTransactionException.Guard("the host", () => Task.FromResult(reply.Root.ToByte()));
-            return (SECS_RESPONSE.ACKC10)code;
+            return (SecsAck.ACKC10)code;
         }
 
         /// <summary>

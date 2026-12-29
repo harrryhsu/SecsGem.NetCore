@@ -13,7 +13,7 @@ namespace SecsGem.NetCore.Handler
             var text = Context.Message.Root[1].ReadText();
 
             var display = new TerminalText { Id = id, Lines = new[] { text } };
-            var result = await Context.Kernel.CallAsync(x => x.DisplayText(display), SECS_RESPONSE.ACKC10.WillNotBeDisplayed);
+            var result = await Context.Kernel.CallAsync(x => x.DisplayText(display), SecsAck.ACKC10.WillNotBeDisplayed);
             await Context.ReplyAsync(B((byte)result));
         }
     }
