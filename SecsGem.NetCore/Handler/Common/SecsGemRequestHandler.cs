@@ -20,26 +20,42 @@ namespace SecsGem.NetCore.Handler
         /// <summary>
         /// Lanes that run one after the other, created when a message for that lane arrives
         /// </summary>
-        private readonly Dictionary<string, SerialLane> _lanes = new();
+        private readonly Dictionary<string, Lane> _lanes = new();
 
         /// <summary>
         /// Shared channel for handlers without a lane, workers scale up to MaxRunningHandlers
         /// </summary>
-        private readonly Channel<Func<Task>> _parallel = Channel.CreateUnbounded<Func<Task>>();
-
-        private int _parallelWorkers;
+        private readonly Lane _parallel = new();
 
         /// <summary>
-        /// Runs its work one at a time in the order it was queued
+        /// Runs queued work with up to maxWorkers concurrent readers, started lazily
         /// </summary>
-        private sealed class SerialLane
+        private sealed class Lane
         {
             // Unbounded, MaxRunningHandlers already limits what can be in it
-            private readonly Channel<Func<Task>> _queue = Channel.CreateUnbounded<Func<Task>>(new() { SingleReader = true });
+            private readonly Channel<Func<Task>> _queue;
 
-            public SerialLane() => _ = Task.Run(Read);
+            private int _workers;
 
-            public void Enqueue(Func<Task> work) => _queue.Writer.TryWrite(work);
+            public Lane(bool singleReader = false)
+            {
+                _queue = Channel.CreateUnbounded<Func<Task>>(new() { SingleReader = singleReader });
+            }
+
+            public void Enqueue(Func<Task> work, int maxWorkers = 1)
+            {
+                _queue.Writer.TryWrite(work);
+                while (true)
+                {
+                    var current = Volatile.Read(ref _workers);
+                    if (current >= maxWorkers) return;
+                    if (Interlocked.CompareExchange(ref _workers, current + 1, current) == current)
+                    {
+                        _ = Task.Run(Read);
+                        return;
+                    }
+                }
+            }
 
             /// <summary>
             /// The work never throws, RunLater answers and reports for it
@@ -110,50 +126,22 @@ namespace SecsGem.NetCore.Handler
             }
 
             // Queued here to keep the order of the messages, but nobody waits for it here
-            if (!string.IsNullOrEmpty(lane))
-            {
-                GetLane(lane).Enqueue(() => RunLater(context, handler, instance));
-            }
-            else
-            {
-                _parallel.Writer.TryWrite(() => RunLater(context, handler, instance));
-                EnsureParallelWorker(context.Kernel._option.MaxRunningHandlers);
-            }
+            var work = () => RunLater(context, handler, instance);
+            if (!string.IsNullOrEmpty(lane)) GetLane(lane).Enqueue(work);
+            else _parallel.Enqueue(work, context.Kernel._option.MaxRunningHandlers);
         }
 
-        private SerialLane GetLane(string name)
+        private Lane GetLane(string name)
         {
             lock (_lanes)
             {
                 if (!_lanes.TryGetValue(name, out var lane))
                 {
-                    lane = new SerialLane();
+                    lane = new Lane(singleReader: true);
                     _lanes[name] = lane;
                 }
                 return lane;
             }
-        }
-
-        private void EnsureParallelWorker(int max)
-        {
-            while (true)
-            {
-                var current = Volatile.Read(ref _parallelWorkers);
-                if (current >= max) return;
-                if (Interlocked.CompareExchange(ref _parallelWorkers, current + 1, current) == current)
-                {
-                    _ = Task.Run(ReadParallel);
-                    return;
-                }
-            }
-        }
-
-        /// <summary>
-        /// The work never throws, RunLater answers and reports for it
-        /// </summary>
-        private async Task ReadParallel()
-        {
-            await foreach (var work in _parallel.Reader.ReadAllAsync()) await work();
         }
 
         /// <summary>
