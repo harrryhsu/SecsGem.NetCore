@@ -15,6 +15,8 @@ namespace SecsGem.NetCore.Test.Test
         private sealed class Empty : ISecsGemEquipment
         { }
 
+        protected override int MaxRunningHandlers => 12;
+
         public override async Task Setup()
         {
             await base.Setup();
@@ -299,7 +301,6 @@ namespace SecsGem.NetCore.Test.Test
         {
             using var release = new ManualResetEventSlim();
             var started = 0;
-            _server._option.MaxRunningHandlers = 8;
             ThreadPool.GetMinThreads(out var workers, out var io);
             ThreadPool.SetMinThreads(50, io);
             try
@@ -343,7 +344,6 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Reconnecting_Does_Not_Get_Around_The_Limit()
         {
             const int PerSession = 4;
-            _server._option.MaxRunningHandlers = 12;
             using var release = new ManualResetEventSlim();
             var started = 0;
             ThreadPool.GetMinThreads(out var workers, out var io);

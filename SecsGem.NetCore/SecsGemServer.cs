@@ -21,7 +21,7 @@ namespace SecsGem.NetCore
 
         public GemServerState State { get; }
 
-        public SecsGemServerRequestHandler Handler { get; } = new();
+        public SecsGemServerRequestHandler Handler { get; }
 
         /// <summary>
         /// Spooling, read only. Function.ReadStandardVariableValue gives it in the format of the standard variables.
@@ -54,6 +54,7 @@ namespace SecsGem.NetCore
             Stopping = _cts.Token;
             Function = new(this);
             State = new(this);
+            Handler = new(this);
             Spool = new(this);
             Traces = new(this);
         }

@@ -17,7 +17,7 @@ namespace SecsGem.NetCore
 
         public GemClientState State { get; }
 
-        public SecsGemClientRequestHandler Handler { get; } = new();
+        public SecsGemClientRequestHandler Handler { get; }
 
         /// <summary>
         /// Variables of the reports, S6F11 only has their values
@@ -29,6 +29,7 @@ namespace SecsGem.NetCore
         {
             Function = new(this);
             State = new(this);
+            Handler = new(this);
         }
 
         /// <summary>

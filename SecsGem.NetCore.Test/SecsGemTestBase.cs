@@ -27,6 +27,8 @@ namespace SecsGem.NetCore.Test
         /// </summary>
         protected static readonly IPEndPoint Target = GetFreeEndPoint();
 
+        protected virtual int MaxRunningHandlers => 64;
+
         private static IPEndPoint GetFreeEndPoint()
         {
             var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -50,6 +52,7 @@ namespace SecsGem.NetCore.Test
             _server = new(new SecsGemOption
             {
                 Target = target,
+                MaxRunningHandlers = MaxRunningHandlers,
                 Logger = new TestLogger("Server")
             }, Equipment.Self);
 

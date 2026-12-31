@@ -14,6 +14,8 @@ namespace SecsGem.NetCore.Test.Test
 
         private TaskCompletionSource _release;
 
+        protected override int MaxRunningHandlers => 8;
+
         public override async Task Setup()
         {
             await base.Setup();
@@ -141,7 +143,6 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Hung_Equipment_Does_Not_Hide_A_Lost_Connection()
         {
-            _server._option.MaxRunningHandlers = 8;
             ThreadPool.GetMinThreads(out var workers, out var io);
             ThreadPool.SetMinThreads(Math.Max(workers, 16), io);
             try

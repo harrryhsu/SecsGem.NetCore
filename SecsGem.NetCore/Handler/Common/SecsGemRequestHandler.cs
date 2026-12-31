@@ -25,7 +25,7 @@ namespace SecsGem.NetCore.Handler
         /// <summary>
         /// Shared channel for handlers without a lane, workers scale up to MaxRunningHandlers
         /// </summary>
-        private readonly Lane _parallel = new();
+        private readonly Lane _parallel;
 
         /// <summary>
         /// Runs queued work with up to maxWorkers concurrent readers, started lazily
@@ -35,20 +35,23 @@ namespace SecsGem.NetCore.Handler
             // Unbounded, MaxRunningHandlers already limits what can be in it
             private readonly Channel<Func<Task>> _queue;
 
+            private readonly int _maxWorkers;
+
             private int _workers;
 
-            public Lane(bool singleReader = false)
+            public Lane(int maxWorkers = 1)
             {
-                _queue = Channel.CreateUnbounded<Func<Task>>(new() { SingleReader = singleReader });
+                _maxWorkers = maxWorkers;
+                _queue = Channel.CreateUnbounded<Func<Task>>(new() { SingleReader = maxWorkers == 1 });
             }
 
-            public void Enqueue(Func<Task> work, int maxWorkers = 1)
+            public void Enqueue(Func<Task> work)
             {
                 _queue.Writer.TryWrite(work);
                 while (true)
                 {
                     var current = Volatile.Read(ref _workers);
-                    if (current >= maxWorkers) return;
+                    if (current >= _maxWorkers) return;
                     if (Interlocked.CompareExchange(ref _workers, current + 1, current) == current)
                     {
                         _ = Task.Run(Read);
@@ -66,8 +69,9 @@ namespace SecsGem.NetCore.Handler
             }
         }
 
-        private protected SecsGemRequestHandler()
+        private protected SecsGemRequestHandler(TKernel kernel)
         {
+            _parallel = new Lane(kernel._option.MaxRunningHandlers);
             foreach (var x in Assembly.GetExecutingAssembly().GetTypes())
             {
                 if (x.IsAssignableTo(typeof(SecsGemStreamHandler<TKernel>)) && !x.IsAbstract) Register(x);
@@ -126,9 +130,8 @@ namespace SecsGem.NetCore.Handler
             }
 
             // Queued here to keep the order of the messages, but nobody waits for it here
-            var work = () => RunLater(context, handler, instance);
-            if (!string.IsNullOrEmpty(lane)) GetLane(lane).Enqueue(work);
-            else _parallel.Enqueue(work, context.Kernel._option.MaxRunningHandlers);
+            var target = string.IsNullOrEmpty(lane) ? _parallel : GetLane(lane);
+            target.Enqueue(() => RunLater(context, handler, instance));
         }
 
         private Lane GetLane(string name)
@@ -137,7 +140,7 @@ namespace SecsGem.NetCore.Handler
             {
                 if (!_lanes.TryGetValue(name, out var lane))
                 {
-                    lane = new Lane(singleReader: true);
+                    lane = new Lane(1);
                     _lanes[name] = lane;
                 }
                 return lane;
