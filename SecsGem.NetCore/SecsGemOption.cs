@@ -12,7 +12,7 @@ namespace SecsGem.NetCore
         public IPEndPoint Target { get; set; } = new(IPAddress.Any, 5000);
 
         /// <summary>
-        /// Device id, messages with a different device id are rejected with S9F1
+        /// Device id, messages with a different device id are rejected with S9F1 (except function 1, which secs4net does not check)
         /// </summary>
         public ushort DeviceId { get; set; } = 0;
 
@@ -60,7 +60,7 @@ namespace SecsGem.NetCore
 
         /// <summary>
         /// Handlers of messages running or waiting for their lane at once. Past it the other side gets the busy reply right away,
-        /// so it can not pile up work. What a closed connection left running still counts. Communication messages (S1F1, S1F13, S1F15, S1F17) do not.
+        /// so it can not pile up work. What a closed connection left running still counts.
         /// </summary>
         public int MaxRunningHandlers { get; set; } = 64;
 
