@@ -1,0 +1,6 @@
+root = true
+
+[*.cs]
+# Folders are for us, namespaces for users (see AGENTS.md)
+resharper_check_namespace_highlighting = none
+dotnet_diagnostic.IDE0130.severity = none
