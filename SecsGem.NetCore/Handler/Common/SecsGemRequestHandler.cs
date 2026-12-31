@@ -18,16 +18,16 @@ namespace SecsGem.NetCore.Handler
         private int _running;
 
         /// <summary>
-        /// Lanes that run one after the other, Line and Parallel have none.
-        /// Line only queues work here and never waits for a lane, so a lane may wait for Line (S7F3) and then FeatureStore.
+        /// Lanes that run one after the other, created when a message for that lane arrives
         /// </summary>
-        private readonly Dictionary<SecsGemLane, SerialLane> _lanes = new()
-        {
-            [SecsGemLane.Constants] = new(),
-            [SecsGemLane.Terminal] = new(),
-            [SecsGemLane.Clock] = new(),
-            [SecsGemLane.ProcessPrograms] = new(),
-        };
+        private readonly Dictionary<string, SerialLane> _lanes = new();
+
+        /// <summary>
+        /// Shared channel for handlers without a lane, workers scale up to MaxRunningHandlers
+        /// </summary>
+        private readonly Channel<Func<Task>> _parallel = Channel.CreateUnbounded<Func<Task>>();
+
+        private int _parallelWorkers;
 
         /// <summary>
         /// Runs its work one at a time in the order it was queued
@@ -75,7 +75,7 @@ namespace SecsGem.NetCore.Handler
             {
                 HandlerType = type,
                 FunctionType = functionAttr.Type,
-                Lane = type.GetCustomAttribute<SecsGemLaneAttribute>()?.Lane ?? SecsGemLane.Line,
+                Lane = type.GetCustomAttribute<SecsGemLaneAttribute>()?.Lane,
                 Stream = streamAttr.Stream,
                 Function = streamAttr.Function,
             });
@@ -99,15 +99,7 @@ namespace SecsGem.NetCore.Handler
             var instance = handler == null ? null : (SecsGemStreamHandler<TKernel>)Activator.CreateInstance(handler.HandlerType);
             if (instance != null) instance.Context = context;
 
-            // A message without a handler asks the code of the user, so it is not in line
-            var lane = handler?.Lane ?? SecsGemLane.Parallel;
-
-            // In line it can not pile up, so the host can still check the equipment and go online when the rest is full
-            if (lane == SecsGemLane.Line && handler.FunctionType == SecsGemFunctionType.Communication)
-            {
-                await Run(context, handler, instance);
-                return;
-            }
+            var lane = handler?.Lane;
 
             // Never waits here: the next message and the end of the connection come after this one
             if (Interlocked.Increment(ref _running) > context.Kernel._option.MaxRunningHandlers)
@@ -117,28 +109,57 @@ namespace SecsGem.NetCore.Handler
                 return;
             }
 
-            if (lane == SecsGemLane.Line)
-            {
-                try
-                {
-                    await Run(context, handler, instance);
-                }
-                finally
-                {
-                    Interlocked.Decrement(ref _running);
-                }
-                return;
-            }
-
             // Queued here to keep the order of the messages, but nobody waits for it here
-            if (_lanes.TryGetValue(lane, out var serial)) serial.Enqueue(() => RunLater(context, handler, instance));
-            else _ = RunLater(context, handler, instance);
+            if (!string.IsNullOrEmpty(lane))
+            {
+                GetLane(lane).Enqueue(() => RunLater(context, handler, instance));
+            }
+            else
+            {
+                _parallel.Writer.TryWrite(() => RunLater(context, handler, instance));
+                EnsureParallelWorker(context.Kernel._option.MaxRunningHandlers);
+            }
+        }
+
+        private SerialLane GetLane(string name)
+        {
+            lock (_lanes)
+            {
+                if (!_lanes.TryGetValue(name, out var lane))
+                {
+                    lane = new SerialLane();
+                    _lanes[name] = lane;
+                }
+                return lane;
+            }
+        }
+
+        private void EnsureParallelWorker(int max)
+        {
+            while (true)
+            {
+                var current = Volatile.Read(ref _parallelWorkers);
+                if (current >= max) return;
+                if (Interlocked.CompareExchange(ref _parallelWorkers, current + 1, current) == current)
+                {
+                    _ = Task.Run(ReadParallel);
+                    return;
+                }
+            }
         }
 
         /// <summary>
-        /// Never throws and never runs on the thread of the caller, the code of the user may block it
+        /// The work never throws, RunLater answers and reports for it
         /// </summary>
-        private Task RunLater(SecsGemRequestContext<TKernel> context, SecsGemStreamHandlerCache handler, SecsGemStreamHandler<TKernel> instance) => Task.Run(async () =>
+        private async Task ReadParallel()
+        {
+            await foreach (var work in _parallel.Reader.ReadAllAsync()) await work();
+        }
+
+        /// <summary>
+        /// Never throws, runs on the lane or shared parallel channel worker
+        /// </summary>
+        private async Task RunLater(SecsGemRequestContext<TKernel> context, SecsGemStreamHandlerCache handler, SecsGemStreamHandler<TKernel> instance)
         {
             try
             {
@@ -157,7 +178,7 @@ namespace SecsGem.NetCore.Handler
             {
                 Interlocked.Decrement(ref _running);
             }
-        });
+        }
 
         private Task Run(SecsGemRequestContext<TKernel> context, SecsGemStreamHandlerCache handler, SecsGemStreamHandler<TKernel> instance) => Answer(context, async () =>
         {

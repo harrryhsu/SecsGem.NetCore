@@ -9,7 +9,9 @@ namespace SecsGem.NetCore.Handler
 
         public SecsGemFunctionType FunctionType { get; set; }
 
-        public SecsGemLane Lane { get; set; }
+        public string Lane { get; set; }
+
+        public int LaneMaxParallelism { get; set; } = 1;
 
         public int Stream { get; set; }
 

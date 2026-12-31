@@ -328,7 +328,7 @@ public class S64F1 : SecsGemServerStreamHandler
 gem.Handler.Register<S64F1>();
 ```
 
-A handler runs in line with the messages, the next one waits for it. For something slow, like calling your equipment, put it in the background with `[SecsGemLane(SecsGemLane.Parallel)]`, or one of the other lanes to get one at a time in order. Override `Busy` with the reply that says busy, for when too many messages are handled already, otherwise the host gets SxF0. If reading the message throws, because it is not of the shape you expect, the other side gets S9F7 and `Error` is called, so there is no need to check the shape first. A handler changes the features with `EditFeature(f => ...)`, everything else changes them through `Function`, which also tells the host.
+By default a handler runs on the shared parallel channel, bounded by `SecsGemOption.MaxRunningHandlers`. To run related messages one at a time in arrival order, add `[SecsGemLane("YourLane")]` (or use a built-in name from `SecsGemLane`: `Constants`, `Terminal`, `Clock`, `ProcessPrograms`, `Trace`). Override `Busy` with the reply that says busy, for when too many messages are handled already, otherwise the host gets SxF0. If reading the message throws, because it is not of the shape you expect, the other side gets S9F7 and `Error` is called, so there is no need to check the shape first. A handler changes the features with `EditFeature(f => ...)`, everything else changes them through `Function`, which also tells the host.
 
 ## Tests
 

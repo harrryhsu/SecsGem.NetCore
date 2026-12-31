@@ -1,43 +1,37 @@
 namespace SecsGem.NetCore.Handler
 {
     /// <summary>
-    /// Where the handler of a message runs
+    /// Built-in lane names for handlers that run one after the other in message order
     /// </summary>
-    public enum SecsGemLane
+    public static class SecsGemLane
     {
-        /// <summary>
-        /// In line with the messages, the next one waits for it. Only for what is quick, it must not call the code of the user.
-        /// </summary>
-        Line,
+        public const string Constants = "Constants";
 
-        /// <summary>
-        /// In the background, at the same time as others
-        /// </summary>
-        Parallel,
+        public const string Terminal = "Terminal";
 
-        /// <summary>
-        /// In the background, one after the other in the order of the messages, for each of these
-        /// </summary>
-        Constants,
+        public const string Clock = "Clock";
 
-        Terminal,
+        public const string ProcessPrograms = "ProcessPrograms";
 
-        Clock,
-
-        ProcessPrograms
+        public const string Trace = "Trace";
     }
 
     /// <summary>
-    /// Without it the handler runs in Line
+    /// Runs the handler on a named lane, with up to maxParallelism messages at a time (default 1, in order).
+    /// Without it the handler runs on the shared parallel channel.
     /// </summary>
     [AttributeUsage(AttributeTargets.Class)]
     public class SecsGemLaneAttribute : Attribute
     {
-        public SecsGemLane Lane { get; }
+        public string Lane { get; }
 
-        public SecsGemLaneAttribute(SecsGemLane lane)
+        public int MaxParallelism { get; }
+
+        public SecsGemLaneAttribute(string lane, int maxParallelism = 1)
         {
+            if (maxParallelism < 1) throw new ArgumentOutOfRangeException(nameof(maxParallelism), "Must be at least 1");
             Lane = lane;
+            MaxParallelism = maxParallelism;
         }
     }
 }

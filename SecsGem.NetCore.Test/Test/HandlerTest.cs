@@ -214,7 +214,6 @@ namespace SecsGem.NetCore.Test.Test
 
         [SecsGemStream(1, 99)]
         [SecsGemFunctionType(SecsGemFunctionType.ReadOnly)]
-        [SecsGemLane(SecsGemLane.Parallel)]
         private sealed class LateHandler : SecsGemServerStreamHandler
         {
             public static TaskCompletionSource Gate;
@@ -323,8 +322,8 @@ namespace SecsGem.NetCore.Test.Test
                 Assert.That(await _client.Function.S2F15NewEquipmentConstantSend(new[] { new EquipmentConstant { Id = 2, Value = 60 } }), Is.EqualTo(SecsAck.EAC.Busy));
                 var read = await AssertEx.ThrowAsync<SecsGemTransactionException>(() => _client.Function.S1F3SelectedEquipmentStatusRequest(new SecsId[] { 1 }));
                 Assert.That(read.SecsMessage.F, Is.EqualTo(0));
-                // Not counted, the host can still see the equipment is there
-                Assert.That(await _client.Function.S1F1AreYouOnline(), Is.True);
+                // Every handler counts toward the limit, including S1F1
+                Assert.That(await _client.Function.S1F1AreYouOnline(), Is.False);
 
                 release.Set();
                 foreach (var x in running) Assert.That((await x).Code, Is.EqualTo(SecsAck.HCACK.Ok));
@@ -382,12 +381,19 @@ namespace SecsGem.NetCore.Test.Test
                 _client = new(new SecsGemOption { Target = Target, T3 = 5000 }, Host.Self);
                 await _client.ConnectAsync();
                 await _client.State.WaitForConnection(GemConnectionState.Communicating, 3000);
-                // Going online is not counted, the work still is
-                Assert.That(await _client.Function.S1F17RequestOnline(), Is.True);
+                // Going online is counted toward the limit too
+                var online = await AssertEx.ThrowAsync<SecsGemTransactionException>(() => _client.Function.S1F17RequestOnline());
+                Assert.That(online.SecsMessage.F, Is.EqualTo(0));
                 Assert.That((await _client.Function.S2F41HostCommandSend("STOP", new())).Code, Is.EqualTo(SecsAck.HCACK.CannotDoNow));
 
                 release.Set();
-                for (var i = 0; i < 100 && (await _client.Function.S2F41HostCommandSend("STOP", new())).Code != SecsAck.HCACK.Ok; i++) await Task.Delay(20);
+                var wentOnline = false;
+                for (var i = 0; i < 100 && !wentOnline; i++)
+                {
+                    try { wentOnline = await _client.Function.S1F17RequestOnline(); }
+                    catch (SecsGemTransactionException) { await Task.Delay(20); }
+                }
+                Assert.That(wentOnline, Is.True);
                 Assert.That((await _client.Function.S2F41HostCommandSend("STOP", new())).Code, Is.EqualTo(SecsAck.HCACK.Ok));
             }
             finally
@@ -432,6 +438,49 @@ namespace SecsGem.NetCore.Test.Test
             first.Set();
             Assert.That(await next, Is.EqualTo(SecsAck.EAC.Ok));
             Assert.That(applied, Is.EqualTo(new[] { 60, 80 }));
+        }
+
+        [SecsGemStream(1, 97)]
+        [SecsGemFunctionType(SecsGemFunctionType.ReadOnly)]
+        [SecsGemLane("Custom")]
+        private sealed class CustomLaneHandler : SecsGemServerStreamHandler
+        {
+            public static ManualResetEventSlim Release;
+            public static ManualResetEventSlim FirstEntered;
+            public static readonly List<string> Events = new();
+
+            public override async Task Execute()
+            {
+                var id = Context.Message.Root.ToText();
+                lock (Events) Events.Add($"start:{id}");
+                if (id == "1")
+                {
+                    FirstEntered.Set();
+                    Release.Wait(5000);
+                }
+                lock (Events) Events.Add($"end:{id}");
+                await Context.ReplyAsync(Context.Message.Root);
+            }
+        }
+
+        [Test]
+        public async Task Custom_Lane_Runs_In_Order()
+        {
+            CustomLaneHandler.Release = new ManualResetEventSlim();
+            CustomLaneHandler.FirstEntered = new ManualResetEventSlim();
+            CustomLaneHandler.Events.Clear();
+            _server.Handler.Register<CustomLaneHandler>();
+
+            var first = _client.Function.Send(new SecsMessage(1, 97) { Body = A("1") });
+            Assert.That(CustomLaneHandler.FirstEntered.Wait(3000));
+            var second = _client.Function.Send(new SecsMessage(1, 97) { Body = A("2") });
+            // Wait long enough that a parallel handler would already have started
+            await Task.Delay(50);
+            lock (CustomLaneHandler.Events) Assert.That(CustomLaneHandler.Events, Is.EqualTo(new[] { "start:1" }));
+
+            CustomLaneHandler.Release.Set();
+            await Task.WhenAll(first, second);
+            Assert.That(CustomLaneHandler.Events, Is.EqualTo(new[] { "start:1", "end:1", "start:2", "end:2" }));
         }
     }
 }

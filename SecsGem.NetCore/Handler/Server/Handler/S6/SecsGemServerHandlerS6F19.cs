@@ -5,7 +5,6 @@ namespace SecsGem.NetCore.Handler
 {
     [SecsGemStream(6, 19)]
     [SecsGemFunctionType(SecsGemFunctionType.ReadOnly)]
-    [SecsGemLane(SecsGemLane.Parallel)]
     public class SecsGemServerHandlerS6F19 : SecsGemServerStreamHandler
     {
         public override async Task Execute()

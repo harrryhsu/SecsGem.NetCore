@@ -5,6 +5,7 @@ namespace SecsGem.NetCore.Handler
 {
     [SecsGemStream(2, 23)]
     [SecsGemFunctionType(SecsGemFunctionType.Configuration)]
+    [SecsGemLane(SecsGemLane.Trace)]
     public class SecsGemServerHandlerS2F23 : SecsGemServerStreamHandler
     {
         public override async Task Execute()
