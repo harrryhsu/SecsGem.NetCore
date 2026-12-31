@@ -141,16 +141,27 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Hung_Equipment_Does_Not_Hide_A_Lost_Connection()
         {
-            _release = new();
-            var release = _release.Task;
-            _equipment.OnRead = _ => release.Wait();
+            _server._option.MaxRunningHandlers = 8;
+            ThreadPool.GetMinThreads(out var workers, out var io);
+            ThreadPool.SetMinThreads(Math.Max(workers, 16), io);
+            try
+            {
+                _release = new();
+                var release = _release.Task;
+                _equipment.OnRead = _ => release.Wait();
 
-            // More than can wait for their reply
-            for (var i = 0; i < 110; i++) _ = _client.Function.Send(new SecsMessage(1, 3) { Body = L(U4(1)) }).ContinueWith(x => x.Exception);
-            await Task.Delay(500);
+                // More than can wait for their reply
+                for (var i = 0; i < 20; i++) _ = _client.Function.Send(new SecsMessage(1, 3) { Body = L(U4(1)) }).ContinueWith(x => x.Exception);
+                await Task.Delay(500);
 
-            await _client.DisposeAsync();
-            await _server.State.WaitForConnection(GemConnectionState.Disconnected, 5000);
+                await _client.DisposeAsync();
+                await _server.State.WaitForConnection(GemConnectionState.Disconnected, 5000);
+            }
+            finally
+            {
+                _release?.TrySetResult();
+                ThreadPool.SetMinThreads(workers, io);
+            }
         }
 
         #endregion
@@ -186,14 +197,8 @@ namespace SecsGem.NetCore.Test.Test
                 () => _client.Function.S2F13EquipmentConstantRequest(new SecsId[] { 3 }),
             })
             {
-                try
-                {
-                    await call();
-                }
-                catch (Exception ex)
-                {
-                    AssertUnexpectedReply(ex, "more values");
-                }
+                var ex = await AssertEx.ThrowAsync<Exception>(call);
+                AssertUnexpectedReply(ex, "more values");
             }
         }
 
@@ -238,24 +243,23 @@ namespace SecsGem.NetCore.Test.Test
             BadReply.Body = body;
             foreach (var type in new[] { typeof(BadS1F11), typeof(BadS1F17), typeof(BadS2F41), typeof(BadS2F43), typeof(BadS5F7), typeof(BadS7F5) }) _server.Handler.Register(type);
 
-            foreach (var call in new Func<Task>[]
+            foreach (var (valid, call) in new (Func<SecsValue?, bool>, Func<Task>)[]
             {
-                () => _client.Function.S1F11StatusVariableNamelistRequest(),
-                () => _client.Function.S1F17RequestOnline(),
-                () => _client.Function.S2F41HostCommandSend("START", new()),
-                () => _client.Function.S2F43ResetSpooling(new()),
-                () => _client.Function.S5F7ListEnabledAlarmRequest(),
-                () => _client.Function.S7F5ProcessProgramRequest("P1"),
+                (b => b is { IsEmpty: true }, () => _client.Function.S1F11StatusVariableNamelistRequest()),
+                (b => b is { Format: ItemFormat.U4 }, () => _client.Function.S1F17RequestOnline()),
+                (_ => false, () => _client.Function.S2F41HostCommandSend("START", new())),
+                (_ => false, () => _client.Function.S2F43ResetSpooling(new())),
+                (b => b is { IsEmpty: true }, () => _client.Function.S5F7ListEnabledAlarmRequest()),
+                (b => b is { IsEmpty: true } || name == "list of text", () => _client.Function.S7F5ProcessProgramRequest("P1")),
             })
             {
-                try
+                if (valid(body))
                 {
                     await call();
+                    continue;
                 }
-                catch (Exception ex)
-                {
-                    AssertUnexpectedReply(ex, name);
-                }
+                var ex = await AssertEx.ThrowAsync<Exception>(call);
+                AssertUnexpectedReply(ex, name);
             }
         }
 
@@ -282,20 +286,19 @@ namespace SecsGem.NetCore.Test.Test
             _client.Handler.Register<BadHostS1F13>();
             _client.Handler.Register<BadHostS10F1>();
 
-            foreach (var call in new Func<Task>[]
+            foreach (var (valid, call) in new (Func<SecsValue?, bool>, Func<Task>)[]
             {
-                () => _server.Function.S1F13EstablishCommunicationRequest(),
-                () => _server.Function.S10F1TerminalRequest(1, "Hello"),
+                (_ => false, () => _server.Function.S1F13EstablishCommunicationRequest()),
+                (b => b is { Format: ItemFormat.U4 }, () => _server.Function.S10F1TerminalRequest(1, "Hello")),
             })
             {
-                try
+                if (valid(body))
                 {
                     await call();
+                    continue;
                 }
-                catch (Exception ex)
-                {
-                    AssertUnexpectedReply(ex, name);
-                }
+                var ex = await AssertEx.ThrowAsync<Exception>(call);
+                AssertUnexpectedReply(ex, name);
             }
         }
 
@@ -305,7 +308,18 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public void Library_Bug_Is_Not_Unexpected_Reply()
         {
-            Assert.ThrowsAsync<IndexOutOfRangeException>(() => SecsGemTransactionException.Guard<int>("the host", () => throw new IndexOutOfRangeException()));
+            Assert.ThrowsAsync<IndexOutOfRangeException>(() => SecsGemTransactionException.Guard<int>("the host", () => Task.FromException<int>(new IndexOutOfRangeException())));
+        }
+
+        [Test]
+        public async Task Empty_List_Text_And_Report_Limit_Are_Rejected()
+        {
+            var ex = await AssertEx.ThrowAsync<SecsGemTransactionException>(() => _client.Function.Send(new SecsMessage(7, 3) { Body = L(L(), B(1)) }));
+            Assert.That(ex.SecsMessage.F, Is.EqualTo(7));
+
+            var tooMany = Enumerable.Repeat(U4(1), SecsGemServerHandlerS2F33.MaxVariablesPerReport + 1).ToArray();
+            var reply = await _client.Function.Send(new SecsMessage(2, 33) { Body = L(U4(0), L(L(U4(1), L(tooMany)))) });
+            Assert.That((SecsAck.DRACK)reply.Root.ToByte(), Is.EqualTo(SecsAck.DRACK.OutOfSpace));
         }
 
         private static void AssertUnexpectedReply(Exception ex, string name)

@@ -17,9 +17,29 @@ namespace Microsoft.Extensions.DependencyInjection
             collection.AddSingleton<SecsGemServer>(p =>
             {
                 option.Logger ??= p.GetService<ILogger<SecsGemServer>>();
-                return new SecsGemServer(option, p.GetRequiredService<TEquipment>(), setup);
+                // Resolved lazily so TEquipment can inject SecsGemServer without a DI cycle
+                return new SecsGemServer(option, new LazyEquipment<TEquipment>(p), setup);
             });
             collection.AddHostedService(p => p.GetRequiredService<SecsGemServer>());
+        }
+
+        private sealed class LazyEquipment<TEquipment>(IServiceProvider services) : ISecsGemEquipment where TEquipment : ISecsGemEquipment
+        {
+            private readonly Lazy<TEquipment> _inner = new(() => services.GetRequiredService<TEquipment>());
+
+            private ISecsGemEquipment Inner => _inner.Value;
+
+            public Task<CommandResult> ExecuteCommand(CommandRequest request) => Inner.ExecuteCommand(request);
+            public Task ReadVariables(IReadOnlyList<Variable> variables) => Inner.ReadVariables(variables);
+            public Task<SecsAck.EAC> ValidateConstants(IReadOnlyList<EquipmentConstant> constants) => Inner.ValidateConstants(constants);
+            public Task ApplyConstants(IReadOnlyList<EquipmentConstant> constants) => Inner.ApplyConstants(constants);
+            public Task<bool> SetTime(string time) => Inner.SetTime(time);
+            public Task<SecsAck.ACKC7> ChangeProcessProgram(ProcessProgram program, ProcessProgramChange change) => Inner.ChangeProcessProgram(program, change);
+            public Task ConnectionChanged(GemConnectionState from, GemConnectionState to) => Inner.ConnectionChanged(from, to);
+            public Task ControlChanged(GemControlState from, GemControlState to) => Inner.ControlChanged(from, to);
+            public Task<SecsAck.ACKC10> DisplayText(TerminalText text) => Inner.DisplayText(text);
+            public Task<SecsMessage> UnknownMessage(SecsMessage message) => Inner.UnknownMessage(message);
+            public Task Error(SecsGemException error) => Inner.Error(error);
         }
     }
 }

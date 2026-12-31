@@ -17,6 +17,8 @@ namespace SecsGem.NetCore
         /// <summary>
         /// A reply of the wrong shape is an error of the equipment, the host gets a SecsGemTransactionException, not an index error
         /// </summary>
+        private static T Guard<T>(Func<T> call) => SecsGemTransactionException.Guard("the equipment", call);
+
         private static Task<T> Guard<T>(Func<Task<T>> call) => SecsGemTransactionException.Guard("the equipment", call);
 
         public Task Separate()
@@ -29,7 +31,7 @@ namespace SecsGem.NetCore
             var msg = await _kernel.SendAsync(1, 13, L(), ct);
 
             var ack = msg.Root[0].ToByte();
-            if (ack == 1)
+            if (ack != 0)
             {
                 await _kernel.ReportAsync(new SecsGemException("The equipment refused to establish communication"));
                 return false;
@@ -45,7 +47,7 @@ namespace SecsGem.NetCore
         /// <summary>
         /// S1F1 Ask if the equipment is online, also corrects State.EquipmentOnline if it is not up to date
         /// </summary>
-        public Task<bool> S1F1AreYouOnline(CancellationToken ct = default) => Guard<bool>(async () =>
+        public async Task<bool> S1F1AreYouOnline(CancellationToken ct = default)
         {
             try
             {
@@ -59,7 +61,7 @@ namespace SecsGem.NetCore
 
             await _kernel.State.SetOnlineAsync(true);
             return true;
-        });
+        }
 
         public async Task S1F15RequestOffLine(CancellationToken ct = default)
         {
@@ -68,15 +70,15 @@ namespace SecsGem.NetCore
             await _kernel.State.SetOnlineAsync(false);
         }
 
-        public Task<bool> S1F17RequestOnline(CancellationToken ct = default) => Guard<bool>(async () =>
+        public async Task<bool> S1F17RequestOnline(CancellationToken ct = default)
         {
             var msg = await _kernel.SendAsync(1, 17, null, ct);
-            var ack = msg.Root.ToByte() != 1;
+            var ack = Guard(() => msg.Root.ToByte() is 0 or 2);
 
             await _kernel.State.SetOnlineAsync(ack);
 
             return ack;
-        });
+        }
 
         public Task<IEnumerable<StatusVariable>> S1F11StatusVariableNamelistRequest(IEnumerable<SecsId> ids = null, CancellationToken ct = default) => Guard<IEnumerable<StatusVariable>>(async () =>
         {
@@ -137,7 +139,7 @@ namespace SecsGem.NetCore
             return dvs;
         });
 
-        public Task<SecsAck.EAC> S2F15NewEquipmentConstantSend(IEnumerable<EquipmentConstant> ecs, CancellationToken ct = default) => Guard<SecsAck.EAC>(async () =>
+        public async Task<SecsAck.EAC> S2F15NewEquipmentConstantSend(IEnumerable<EquipmentConstant> ecs, CancellationToken ct = default)
         {
             if (!ecs.Any()) return 0;
 
@@ -148,8 +150,8 @@ namespace SecsGem.NetCore
                 )).ToArray()
             ), ct);
 
-            return (SecsAck.EAC)msg.Root.ToByte();
-        });
+            return Guard(() => (SecsAck.EAC)msg.Root.ToByte());
+        }
 
         public Task<IEnumerable<EquipmentConstant>> S2F29EquipmentConstantNamelistRequest(IEnumerable<SecsId> ids = null, CancellationToken ct = default) => Guard<IEnumerable<EquipmentConstant>>(async () =>
         {
@@ -188,7 +190,7 @@ namespace SecsGem.NetCore
             for (var i = 0; i < msg.Root.Count; i++)
             {
                 // Unknown ids are returned as an empty list
-                if (msg.Root[i].Format == ItemFormat.List) continue;
+                if (msg.Root[i].IsEmpty) continue;
                 values[requested[i]] = msg.Root[i];
             }
 
@@ -359,7 +361,7 @@ namespace SecsGem.NetCore
         }
 
         /// <returns>Code, and the parameters that are wrong if the equipment names them</returns>
-        public Task<CommandResult> S2F41HostCommandSend(string name, Dictionary<string, SecsValue> param, CancellationToken ct = default) => Guard<CommandResult>(async () =>
+        public async Task<CommandResult> S2F41HostCommandSend(string name, Dictionary<string, SecsValue> param, CancellationToken ct = default)
         {
             var msg = await _kernel.SendAsync(2, 41, L(
                 A(name),
@@ -371,34 +373,33 @@ namespace SecsGem.NetCore
                 )
             ), ct);
 
-            return new CommandResult(
+            return Guard(() => new CommandResult(
                 (SecsAck.HCACK)msg.Root[0].ToByte(),
                 // Some equipment leaves the list out
                 msg.Root.Count < 2 ? Array.Empty<(string, SecsAck.CPACK)>() : msg.Root[1].Items
                     .Select(x => (x[0].ReadText(), (SecsAck.CPACK)x[1].ToByte()))
                     .ToArray()
-            );
-        });
+            ));
+        }
 
-        public Task<string> S2F17DateAndTimeRequest(CancellationToken ct = default) => Guard<string>(async () =>
+        public async Task<string> S2F17DateAndTimeRequest(CancellationToken ct = default)
         {
             var msg = await _kernel.SendAsync(2, 17, null, ct);
 
-            return msg.Root.ReadText();
-        });
+            return Guard(() => msg.Root.ReadText());
+        }
 
-        public Task<bool> S2F31DateAndTimeSetRequest(DateTime time, CancellationToken ct = default) => Guard<bool>(async () =>
+        public Task<bool> S2F31DateAndTimeSetRequest(DateTime time, CancellationToken ct = default)
         {
-            return await S2F31DateAndTimeSetRequest(time.ToSecsTime(_kernel._option.TimeFormat), ct);
-        });
+            return S2F31DateAndTimeSetRequest(time.ToSecsTime(_kernel._option.TimeFormat), ct);
+        }
 
-        public Task<bool> S2F31DateAndTimeSetRequest(string time, CancellationToken ct = default) => Guard<bool>(async () =>
+        public async Task<bool> S2F31DateAndTimeSetRequest(string time, CancellationToken ct = default)
         {
             var msg = await _kernel.SendAsync(2, 31, A(time), ct);
 
-            var ack = msg.Root.ToByte() == 0;
-            return ack;
-        });
+            return Guard(() => msg.Root.ToByte() == 0);
+        }
 
         /// <returns>If accepted</returns>
         public Task<bool> S5F3EnableDisableAlarmSend(SecsId id, bool active, CancellationToken ct = default) => Guard<bool>(async () =>
@@ -521,7 +522,7 @@ namespace SecsGem.NetCore
             {
                 Accepted = reply.Root[0].ToByte() == 0,
                 Rejected = reply.Root[1].Items
-                    .Select(x => ((byte)x[0].ToULong(), (SecsAck.STRACK)x[1].ToByte(), x[2].Items.Select(y => (byte)y.ToULong()).ToArray()))
+                    .Select(x => (x[0].ToByte(), (SecsAck.STRACK)x[1].ToByte(), x[2].Items.Select(y => y.ToByte()).ToArray()))
                     .ToList()
             };
         });
@@ -557,15 +558,12 @@ namespace SecsGem.NetCore
             return (SecsAck.ACKC10)code;
         });
 
-        public Task<SecsAck.ACKC10> S10F9Broadcast(string text, CancellationToken ct = default) => Guard<SecsAck.ACKC10>(async () =>
+        public async Task<SecsAck.ACKC10> S10F9Broadcast(string text, CancellationToken ct = default)
         {
-            var reply = await _kernel.SendAsync(10, 9, L(
-                A(text)
-            ), ct);
+            var reply = await _kernel.SendAsync(10, 9, A(text), ct);
 
-            var code = reply.Root.ToByte();
-            return (SecsAck.ACKC10)code;
-        });
+            return Guard(() => (SecsAck.ACKC10)reply.Root.ToByte());
+        }
 
         public Task<SecsMessage> Send(SecsMessage message, CancellationToken ct = default)
         {

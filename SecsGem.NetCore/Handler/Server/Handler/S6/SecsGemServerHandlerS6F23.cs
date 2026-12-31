@@ -7,6 +7,8 @@ namespace SecsGem.NetCore.Handler
     [SecsGemFunctionType(SecsGemFunctionType.ReadOnly)]
     public class SecsGemServerHandlerS6F23 : SecsGemServerStreamHandler
     {
+        public override SecsValue? Busy => B((byte)SecsAck.RSDA.Busy);
+
         public override async Task Execute()
         {
             var code = Context.Message.Root.ToULong();

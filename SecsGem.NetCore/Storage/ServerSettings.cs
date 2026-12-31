@@ -137,7 +137,9 @@ namespace SecsGem.NetCore
             var links = f.CollectionEvents.ToDictionary(x => x.Id, x => x.CollectionReports.ToList());
             await Restore<List<StoredLink>>("links", items =>
             {
-                foreach (var x in items) links[x.Id.ToId()] = x.Reports.Select(y => y.ToId()).ToList();
+                var loaded = new Dictionary<SecsId, List<SecsId>>(links);
+                foreach (var x in items) loaded[x.Id.ToId()] = x.Reports.Select(y => y.ToId()).ToList();
+                links = loaded;
             });
             if (_storage.GetSetting("reports") != null || _storage.GetSetting("links") != null)
             {
@@ -168,6 +170,7 @@ namespace SecsGem.NetCore
             }));
             await Restore<List<StoredConstant>>("constants", items =>
             {
+                var loaded = new List<EquipmentConstant>();
                 foreach (var x in items)
                 {
                     var ec = f.EquipmentConstants.FirstOrDefault(y => y.Id == x.Id.ToId());
@@ -176,8 +179,9 @@ namespace SecsGem.NetCore
 
                     // The type or the limits may be different in a new version of the equipment
                     if (!ec.IsValid(value, out value)) continue;
-                    constants.Add(((EquipmentConstant)ec).CopyWith(value));
+                    loaded.Add(((EquipmentConstant)ec).CopyWith(value));
                 }
+                constants.AddRange(loaded);
             });
             await Restore<Dictionary<byte, List<byte>>>("spool", items => _kernel.Spool.Selection = items.ToDictionary(x => x.Key, x => x.Value.ToArray()));
 

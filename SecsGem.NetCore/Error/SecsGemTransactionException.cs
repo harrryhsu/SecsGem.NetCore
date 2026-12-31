@@ -19,6 +19,21 @@ namespace SecsGem.NetCore
         /// <summary>
         /// Blames the other side for a reply that does not read as it should. Only SecsValueException, a bug of the library is not their fault.
         /// </summary>
+        internal static T Guard<T>(string from, Func<T> call)
+        {
+            try
+            {
+                return call();
+            }
+            catch (SecsValueException ex)
+            {
+                throw new SecsGemTransactionException(null, $"Unexpected reply from {from}: {ex.Message}", ex, SecsGemErrorCode.UnexpectedReply);
+            }
+        }
+
+        /// <summary>
+        /// Blames the other side for a reply that does not read as it should. Only SecsValueException, a bug of the library is not their fault.
+        /// </summary>
         internal static async Task<T> Guard<T>(string from, Func<Task<T>> call)
         {
             try

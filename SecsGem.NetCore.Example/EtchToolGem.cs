@@ -103,10 +103,10 @@ namespace SecsGem.NetCore.Example
                     if (request.Params.GetValueOrDefault("LOT").ToText() is not { Length: > 0 } lot) return Wrong("LOT");
                     var name = request.Params.GetValueOrDefault("RECIPE").ToText();
                     var program = _gem.Feature.ProcessPrograms.FirstOrDefault(x => x.Id == name);
-                    if (program == null) return Wrong("RECIPE");
+                    if (program == null || Recipe.Parse(program.Body.ToArray()) is not Recipe recipe) return Wrong("RECIPE");
 
                     // It only starts here, the events tell the host how it goes on
-                    return _tool.Start(lot, name, Recipe.Parse(program.Body.ToArray())) ? SecsAck.HCACK.AsyncCompletion : SecsAck.HCACK.CannotDoNow;
+                    return _tool.Start(lot, name, recipe) ? SecsAck.HCACK.AsyncCompletion : SecsAck.HCACK.CannotDoNow;
 
                 case "STOP":
                     return _tool.Stop() ? SecsAck.HCACK.AsyncCompletion : SecsAck.HCACK.CannotDoNow;

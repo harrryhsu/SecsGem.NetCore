@@ -46,8 +46,32 @@ namespace SecsGem.NetCore.Test.Test
             Assert.ThrowsAsync<ArgumentException>(() => app.StartAsync());
         }
 
+        [Test]
+        public async Task Equipment_Can_Inject_Server()
+        {
+            var builder = WebApplication.CreateBuilder();
+            builder.Services.AddSingleton<EquipmentWithServer>();
+            builder.Services.AddSecsGem<EquipmentWithServer>();
+            await using var app = builder.Build();
+            var server = app.Services.GetRequiredService<SecsGemServer>();
+            var equipment = app.Services.GetRequiredService<EquipmentWithServer>();
+            Assert.That(equipment.Server, Is.SameAs(server));
+
+            await server.ReportAsync(new SecsGemException("hello"));
+            Assert.That(equipment.Errors, Is.EqualTo(new[] { "hello" }));
+        }
+
         public sealed class HostedEquipment : ISecsGemEquipment
         {
+            public List<string> Errors { get; } = new();
+
+            public async Task Error(SecsGemException error) => Errors.Add(error.Message);
+        }
+
+        public sealed class EquipmentWithServer(SecsGemServer server) : ISecsGemEquipment
+        {
+            public SecsGemServer Server => server;
+
             public List<string> Errors { get; } = new();
 
             public async Task Error(SecsGemException error) => Errors.Add(error.Message);

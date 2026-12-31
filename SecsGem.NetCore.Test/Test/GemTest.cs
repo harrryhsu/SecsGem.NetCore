@@ -667,7 +667,7 @@ namespace SecsGem.NetCore.Test.Test
             {
                 new SecsMessage(10, 3) { Body = L(B(1), A("x")) },
                 new SecsMessage(10, 5) { Body = L(B(1), L(A("x"))) },
-                new SecsMessage(10, 9) { Body = L(A("x")) },
+                new SecsMessage(10, 9) { Body = A("x") },
                 new SecsMessage(2, 31) { Body = A("2026-01-01T00:00:00") },
             })
             {

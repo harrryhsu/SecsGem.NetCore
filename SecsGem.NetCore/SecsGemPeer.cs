@@ -24,7 +24,7 @@ namespace SecsGem.NetCore
         /// </summary>
         private readonly THandler _handler;
 
-        private protected HsmsLink _link;
+        private protected volatile HsmsLink _link;
 
         internal SecsGemPeer(SecsGemOption option, THandler handler)
         {
@@ -53,6 +53,7 @@ namespace SecsGem.NetCore
         {
             _ = InOrderAsync(async () =>
             {
+                if (!ReferenceEquals(link, _link)) return;
                 try
                 {
                     await HandleLinkState(link, state);
@@ -68,6 +69,7 @@ namespace SecsGem.NetCore
         {
             return InOrderAsync(async () =>
             {
+                if (!ReferenceEquals(link, _link)) return;
                 try
                 {
                     MessageReceived?.Invoke(message.Message);

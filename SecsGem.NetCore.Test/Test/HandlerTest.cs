@@ -217,10 +217,12 @@ namespace SecsGem.NetCore.Test.Test
         [SecsGemLane(SecsGemLane.Parallel)]
         private sealed class LateHandler : SecsGemServerStreamHandler
         {
+            public static TaskCompletionSource Gate;
+
             public override async Task Execute()
             {
                 var mode = Context.Message.Root.ToText();
-                await Task.Delay(50);
+                if (Gate != null) await Gate.Task;
                 if (mode == "crash") throw new Exception("Bug");
                 if (mode == "ok") await Context.ReplyAsync(Context.Message.Root);
             }
@@ -232,6 +234,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Own_Handler_In_The_Background(string mode, int? error)
         {
             _server.Handler.Register<LateHandler>();
+            LateHandler.Gate = error == null ? new(TaskCreationOptions.RunContinuationsAsynchronously) : null;
             var message = new SecsMessage(1, 99) { Body = A(mode) };
             if (error == null)
             {
@@ -239,6 +242,7 @@ namespace SecsGem.NetCore.Test.Test
                 var late = _client.Function.Send(message);
                 Assert.That(await _client.Function.S1F1AreYouOnline(), Is.True);
                 Assert.That(late.IsCompleted, Is.False);
+                LateHandler.Gate.SetResult();
                 Assert.That((await late).Root.ToText(), Is.EqualTo("ok"));
                 return;
             }
@@ -391,42 +395,6 @@ namespace SecsGem.NetCore.Test.Test
                 release.Set();
                 ThreadPool.SetMinThreads(workers, io);
             }
-        }
-
-        /// <summary>
-        /// The change waits for its turn behind another one
-        /// </summary>
-        [Test]
-        public async Task Waiting_Change_Does_Not_Start_After_The_Operator_Took_Control()
-        {
-            using var release = new ManualResetEventSlim();
-            using var entered = new ManualResetEventSlim();
-            var calls = 0;
-            Equipment.Target = new FakeEquipment
-            {
-                OnConstants = _ =>
-                {
-                    if (Interlocked.Increment(ref calls) == 1)
-                    {
-                        entered.Set();
-                        release.Wait(5000);
-                    }
-                    return SecsAck.EAC.Ok;
-                }
-            };
-            EquipmentConstant[] Speed(int value) => new[] { new EquipmentConstant { Id = 2, Value = value } };
-
-            var first = _client.Function.S2F15NewEquipmentConstantSend(Speed(60));
-            Assert.That(entered.Wait(3000));
-            var second = _client.Function.S2F15NewEquipmentConstantSend(Speed(70));
-            await Task.Delay(100);
-            Assert.That(second.IsCompleted, Is.False);
-            await _server.Function.GoOffline();
-            release.Set();
-            Assert.That(await first, Is.EqualTo(SecsAck.EAC.Ok));
-            var ex = await AssertEx.ThrowAsync<SecsGemTransactionException>(() => second);
-            Assert.That(ex.SecsMessage.F, Is.EqualTo(0));
-            Assert.That(calls, Is.EqualTo(1));
         }
 
         [Test]

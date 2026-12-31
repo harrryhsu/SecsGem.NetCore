@@ -80,13 +80,20 @@ namespace SecsGem.NetCore.Test.E2E
             await _server.DisposeAsync();
             _host.Dispose();
             _host = await Peer.Start("host", _target.Port);
-            await using var server = new SecsGemServer(new SecsGemOption { Target = _target, TextEncoding = System.Text.Encoding.Latin1 });
-            server.Feature.Edit(f => f.StatusVariables.Add(new StatusVariable { Id = 1, Name = "Temp", Unit = "\u00B0C" }));
-            await server.StartAsync();
-            await _host.Call("connect");
-            await _host.Call("wait_communicating");
-            await GoOnline();
-            Assert.That(await _host.Send(1, 11, "[1]"), Does.Contain("\"UNITS\":\"\u00B0C\""));
+            try
+            {
+                await using var server = new SecsGemServer(new SecsGemOption { Target = _target, TextEncoding = System.Text.Encoding.Latin1 });
+                server.Feature.Edit(f => f.StatusVariables.Add(new StatusVariable { Id = 1, Name = "Temp", Unit = "\u00B0C" }));
+                await server.StartAsync();
+                await _host.Call("connect");
+                await _host.Call("wait_communicating");
+                await GoOnline();
+                Assert.That(await _host.Send(1, 11, "[1]"), Does.Contain("\"UNITS\":\"\u00B0C\""));
+            }
+            finally
+            {
+                SecsValue.TextEncoding = System.Text.Encoding.UTF8;
+            }
         }
 
         [Test]

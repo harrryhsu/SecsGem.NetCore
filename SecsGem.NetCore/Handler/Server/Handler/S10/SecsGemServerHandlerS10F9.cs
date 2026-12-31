@@ -12,7 +12,7 @@ namespace SecsGem.NetCore.Handler
 
         public override async Task Execute()
         {
-            var text = Context.Message.Root[0].ReadText();
+            var text = Context.Message.Root.ReadRequiredText();
 
             var display = new TerminalText { IsBroadcast = true, Lines = new[] { text } };
             var result = await Context.Kernel.CallAsync(x => x.DisplayText(display), SecsAck.ACKC10.WillNotBeDisplayed);

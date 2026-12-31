@@ -224,6 +224,11 @@ namespace SecsGem.NetCore
         internal ulong ToULong() => Read(x => x.ToULongs().Single());
 
         /// <summary>
+        /// Value as text, throws SecsValueException if it is a list (including empty)
+        /// </summary>
+        internal string ReadRequiredText() => ReadText() ?? throw new SecsValueException($"{Format} is not text");
+
+        /// <summary>
         /// Process program body, can be text or binary
         /// </summary>
         internal byte[] ToBytes() => Read(ItemHelper.ToBytes);
@@ -392,11 +397,21 @@ namespace SecsGem.NetCore
 
             try
             {
+                if (type == typeof(bool) && value is not string)
+                {
+                    if (value is float f && (float.IsNaN(f) || float.IsInfinity(f))) return false;
+                    if (value is double d && (double.IsNaN(d) || double.IsInfinity(d))) return false;
+                    var n = Convert.ToDecimal(value, CultureInfo.InvariantCulture);
+                    if (n is not (0m or 1m)) return false;
+                    result = n == 1m;
+                    return true;
+                }
+                if (value is bool && type != typeof(string)) return false;
                 result = Convert.ChangeType(value, type, CultureInfo.InvariantCulture);
                 // Too large for a float, it would become infinity
                 if (result is float x && float.IsInfinity(x) && !double.IsInfinity(Convert.ToDouble(value, CultureInfo.InvariantCulture))) return false;
                 // 1.5 to int would be rounded
-                return value is string || type == typeof(string) || type == typeof(bool) || type == typeof(float) || type == typeof(double)
+                return value is string || type == typeof(string) || type == typeof(float) || type == typeof(double)
                     || Convert.ToDecimal(result) == Convert.ToDecimal(value);
             }
             catch (Exception ex) when (ex is FormatException or OverflowException or InvalidCastException)

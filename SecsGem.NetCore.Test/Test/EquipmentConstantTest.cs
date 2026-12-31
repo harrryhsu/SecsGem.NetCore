@@ -168,5 +168,23 @@ namespace SecsGem.NetCore.Test.Test
                 Assert.That(ack, Is.EqualTo(SecsAck.EAC.Ok), $"{id} {value}");
             }
         }
+
+        [Test]
+        public async Task List_Constant_Is_Returned_And_Duplicate_Ecid_Rejected()
+        {
+            var list = new EquipmentConstant { Id = 2, Name = "Pair", Value = SecsValue.L(1, "A") };
+            _server.Feature.Edit(f => f.EquipmentConstants.Add(list));
+
+            var values = await _client.Function.S2F13EquipmentConstantRequest(new SecsId[] { 2 });
+            Assert.That(values, Contains.Key((SecsId)2));
+            Assert.That(values[2], Is.EqualTo(SecsValue.L(1, "A")));
+
+            var ack = await _client.Function.S2F15NewEquipmentConstantSend(new[]
+            {
+                new EquipmentConstant { Id = 1, Value = 60 },
+                new EquipmentConstant { Id = 1, Value = 70 },
+            });
+            Assert.That(ack, Is.EqualTo(SecsAck.EAC.OneOrMoreValueOutOfRange));
+        }
     }
 }

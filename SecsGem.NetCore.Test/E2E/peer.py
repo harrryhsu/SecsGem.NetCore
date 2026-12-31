@@ -7,6 +7,7 @@ Response: {"ok": <result>} or {"error": "<message>"}
 import json
 import os
 import sys
+import threading
 
 import secsgem.common
 import secsgem.gem
@@ -30,10 +31,12 @@ class Peer:
 
     def __init__(self, handler):
         self.handler = handler
+        self._lock = threading.Lock()
         self.received = []
 
     def record(self, name, *values):
-        self.received.append([name, *values])
+        with self._lock:
+            self.received.append([name, *values])
 
     def connect(self):
         self.handler.enable()
@@ -57,8 +60,9 @@ class Peer:
 
     def events(self):
         """Everything received since the last call."""
-        res, self.received = self.received, []
-        return res
+        with self._lock:
+            res, self.received = self.received, []
+            return res
 
 
 class HostHandler(secsgem.gem.GemHostHandler):

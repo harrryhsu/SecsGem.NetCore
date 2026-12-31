@@ -22,15 +22,25 @@ namespace SecsGem.NetCore
 
         private long _bytes;
 
-        public bool Active { get; private set; }
+        private bool _active;
 
-        public uint Count { get; private set; }
+        private uint _count;
 
-        public uint Total { get; private set; }
+        private uint _total;
 
-        public string StartTime { get; private set; } = "";
+        private string _startTime = "";
 
-        public string FullTime { get; private set; } = "";
+        private string _fullTime = "";
+
+        public bool Active { get { lock (_lock) return _active; } }
+
+        public uint Count { get { lock (_lock) return _count; } }
+
+        public uint Total { get { lock (_lock) return _total; } }
+
+        public string StartTime { get { lock (_lock) return _startTime; } }
+
+        public string FullTime { get { lock (_lock) return _fullTime; } }
 
         public SpoolQueue(SecsGemServer kernel)
         {
@@ -39,27 +49,34 @@ namespace SecsGem.NetCore
 
         public void Open(ISecsGemStorage storage)
         {
-            _storage = storage;
-            Count = Total = (uint)storage.CountSpool();
-            _bytes = storage.GetSpoolBytes();
-            Active = Count > 0;
-            StartTime = storage.GetSpoolStart() ?? "";
+            lock (_lock)
+            {
+                _storage = storage;
+                _count = _total = (uint)storage.CountSpool();
+                _bytes = storage.GetSpoolBytes();
+                _active = _count > 0;
+                _startTime = storage.GetSpoolStart() ?? "";
+            }
         }
 
         /// <summary>
         /// Functions the host selected per stream, none for all of them
         /// </summary>
-        public Dictionary<byte, byte[]> Selection { get => _selected; set => _selected = value; }
+        public Dictionary<byte, byte[]> Selection
+        {
+            get { lock (_lock) return _selected; }
+            set { lock (_lock) _selected = value; }
+        }
 
         /// <summary>
         /// Body of S2F43, replaces the selection
         /// </summary>
         public void Select(IReadOnlyList<SecsValue> streams)
         {
-            var selected = streams.ToDictionary(x => (byte)x[0].ToULong(), x => x[1].Items.Select(y => (byte)y.ToULong()).ToArray());
+            var selected = streams.ToDictionary(x => (byte)x[0].ToULong(), x => x[1].Items.Select(y => (byte)y.ToULong()).Distinct().ToArray());
             // Stored first, the host relies on it once it has the reply
             _kernel.SaveSpool(selected);
-            _selected = selected;
+            lock (_lock) _selected = selected;
         }
 
         /// <returns>STRACK, 0 if the stream can be selected</returns>
@@ -78,12 +95,12 @@ namespace SecsGem.NetCore
         {
             lock (_lock)
             {
-                if (Active || _storage == null || _selected.Count == 0 || _kernel._option.SpoolMax <= 0) return;
-                Active = true;
-                Count = Total = 0;
+                if (_active || _storage == null || _selected.Count == 0 || _kernel._option.SpoolMax <= 0) return;
+                _active = true;
+                _count = _total = 0;
                 _bytes = 0;
-                StartTime = DateTime.Now.ToSecsTime(_kernel._option.TimeFormat);
-                FullTime = "";
+                _startTime = DateTime.Now.ToSecsTime(_kernel._option.TimeFormat);
+                _fullTime = "";
             }
             _kernel.Function.Raise(GemEvent.SpoolingActivated);
         }
@@ -95,7 +112,7 @@ namespace SecsGem.NetCore
         public bool IsReady(bool force = false)
         {
             var state = _kernel.State;
-            if (state.TookOffline && !force) return false;
+            if (state.Control < GemControlState.OnlineLocal && !force) return false;
 
             var communicating = state.Connection == GemConnectionState.Communicating;
             // Nothing may get lost between the change of the state and OnConnectionChanged
@@ -135,20 +152,20 @@ namespace SecsGem.NetCore
         {
             lock (_lock)
             {
-                if (!Active || !_selected.TryGetValue(message.S, out var functions) || (functions.Length > 0 && !functions.Contains(message.F))) return null;
+                if (!_active || !_selected.TryGetValue(message.S, out var functions) || (functions.Length > 0 && !functions.Contains(message.F))) return null;
 
-                Total++;
+                _total++;
                 var body = message.Body?.Encode();
                 var size = body?.Length ?? 0;
-                while (Count >= _kernel._option.SpoolMax || _bytes + size > _kernel._option.SpoolMaxBytes)
+                while (_count >= _kernel._option.SpoolMax || _bytes + size > _kernel._option.SpoolMaxBytes)
                 {
-                    if (FullTime == "") FullTime = DateTime.Now.ToSecsTime(_kernel._option.TimeFormat);
+                    if (_fullTime == "") _fullTime = DateTime.Now.ToSecsTime(_kernel._option.TimeFormat);
                     if (!_kernel._option.SpoolOverwrite || size > _kernel._option.SpoolMaxBytes) return false;
                     if (_storage.PeekSpool() is not SpooledMessage oldest) return false;
                     Remove(oldest);
                 }
                 _storage.AddSpool(DateTime.Now.ToSecsTime(_kernel._option.TimeFormat), message.S, message.F, message.ReplyExpected, body);
-                Count++;
+                _count++;
                 _bytes += size;
                 return true;
             }
@@ -160,7 +177,7 @@ namespace SecsGem.NetCore
             lock (_lock)
             {
                 if (_transmitting) return 1;
-                if (!Active) return 2;
+                if (!_active) return 2;
 
                 if (purge)
                 {
@@ -193,11 +210,26 @@ namespace SecsGem.NetCore
                         }
                     }
 
+                    SecsValue? body = null;
+                    if (message.Body != null)
+                    {
+                        try
+                        {
+                            body = SecsValue.Decode(message.Body);
+                        }
+                        catch (Exception ex) when (ex is SecsValueException or ArgumentException or IndexOutOfRangeException)
+                        {
+                            await _kernel.ReportAsync(new SecsGemException("Corrupt spooled message", ex));
+                            lock (_lock) Remove(message);
+                            continue;
+                        }
+                    }
+
                     try
                     {
                         await _kernel.SendAsync(new SecsMessage(message.Stream, message.Function, message.ReplyExpected)
                         {
-                            Body = message.Body == null ? (SecsValue?)null : SecsValue.Decode(message.Body)
+                            Body = body
                         });
                     }
                     catch (SecsGemTransactionException ex) when (ex.Code != SecsGemErrorCode.ReplyTimeout)
@@ -224,14 +256,14 @@ namespace SecsGem.NetCore
         {
             // May already be overwritten
             if (!_storage.RemoveSpool(message.Id)) return;
-            Count--;
+            _count--;
             _bytes -= message.Body?.Length ?? 0;
         }
 
         private void Deactivate()
         {
-            Active = false;
-            Count = 0;
+            _active = false;
+            _count = 0;
             _bytes = 0;
             _kernel.Function.Raise(GemEvent.SpoolingDeactivated);
         }

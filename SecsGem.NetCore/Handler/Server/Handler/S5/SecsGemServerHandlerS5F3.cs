@@ -9,7 +9,7 @@ namespace SecsGem.NetCore.Handler
     {
         public override async Task Execute()
         {
-            var enabled = Context.Message.Root[0].ToByte() == 128;
+            var enabled = (Context.Message.Root[0].ToByte() & 0x80) != 0;
             var item = Context.Message.Root[1];
             // A zero-length ALID is every alarm
             var all = item.Count == 0;

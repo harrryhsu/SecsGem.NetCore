@@ -11,9 +11,12 @@ namespace SecsGem.NetCore.Handler
     [SecsGemFunctionType(SecsGemFunctionType.Operation)]
     public class SecsGemServerHandlerS7F1 : SecsGemServerStreamHandler
     {
+        public override SecsValue? Busy => B((byte)SecsAck.PPGNT.Busy);
+
         public override async Task Execute()
         {
-            var id = Context.Message.Root[0].ReadText();
+            var id = Context.Message.Root[0].ReadRequiredText();
+            Context.Message.Root[1].ToULong();
             var exists = Context.Kernel.Feature.ProcessPrograms.Any(x => x.Id == id);
             await Context.ReplyAsync(B((byte)(exists ? SecsAck.PPGNT.AlreadyHave : SecsAck.PPGNT.Ok)));
         }

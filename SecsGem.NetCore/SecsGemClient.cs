@@ -42,7 +42,7 @@ namespace SecsGem.NetCore
             if (_link != null)
             {
                 await _link.DisposeAsync();
-                await State.WaitForConnection(GemConnectionState.Disconnected, ct: ct);
+                await State.WaitForConnection(GemConnectionState.Disconnected, int.MaxValue, ct);
             }
 
             var link = Open(true);
@@ -86,7 +86,12 @@ namespace SecsGem.NetCore
                 // The operator may have taken the equipment offline, that is not reported. Stream 1 is only aborted while offline,
                 // other messages also in local control, so ask.
                 if (message.S == 1) await State.SetOnlineAsync(false);
-                else await Function.S1F1AreYouOnline(ct);
+                else
+                {
+                    try { await Function.S1F1AreYouOnline(ct); }
+                    catch (SecsGemException) { }
+                    catch (OperationCanceledException) { }
+                }
                 throw;
             }
         }

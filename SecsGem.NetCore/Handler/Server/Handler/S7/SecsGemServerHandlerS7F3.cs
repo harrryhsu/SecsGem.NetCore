@@ -8,17 +8,29 @@ namespace SecsGem.NetCore.Handler
     [SecsGemLane(SecsGemLane.ProcessPrograms)]
     public class SecsGemServerHandlerS7F3 : SecsGemServerStreamHandler
     {
+        internal const int MaxPrograms = 1000;
+
+        internal const long MaxTotalBytes = 64 * 1024 * 1024;
+
         public override SecsValue? Busy => B((byte)SecsAck.ACKC7.PermissionNotGranted);
 
         public override async Task Execute()
         {
             var kernel = Context.Kernel;
-            var id = Context.Message.Root[0].ReadText();
+            var id = Context.Message.Root[0].ReadRequiredText();
             var body = Context.Message.Root[1].ToBytes();
-            bool Exists() => kernel.Feature.ProcessPrograms.Any(x => x.Id == id);
+
+            var programs = kernel.Feature.ProcessPrograms;
+            var current = programs.FirstOrDefault(x => x.Id == id);
+            var totalBytes = programs.Sum(x => (long)(x.Body?.Count ?? 0)) - (current?.Body?.Count ?? 0) + body.Length;
+            if ((current == null && programs.Count >= MaxPrograms) || totalBytes > MaxTotalBytes)
+            {
+                await Context.ReplyAsync(B((byte)SecsAck.ACKC7.StorageLimitError));
+                return;
+            }
 
             var program = new ProcessProgram { Id = id, Body = body };
-            var change = Exists() ? ProcessProgramChange.Edited : ProcessProgramChange.Created;
+            var change = current != null ? ProcessProgramChange.Edited : ProcessProgramChange.Created;
             var result = await kernel.CallAsync(x => x.ChangeProcessProgram(program, change), SecsAck.ACKC7.PermissionNotGranted);
             if (result == SecsAck.ACKC7.Accept)
             {

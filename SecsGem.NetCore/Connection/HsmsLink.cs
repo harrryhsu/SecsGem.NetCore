@@ -49,14 +49,14 @@ namespace SecsGem.NetCore
 
         private readonly bool _active;
 
-        private int _disposed;
+        private Task _disposing;
 
         /// <summary>
         /// Completes when TCP is connected, fails if the first attempt failed
         /// </summary>
         public Task Connected => _connected.Task;
 
-        public bool IsClosed => _disposed != 0;
+        public bool IsClosed => Volatile.Read(ref _disposing) != null;
 
         /// <summary>
         /// Cancelled when the link is closed
@@ -269,25 +269,41 @@ namespace SecsGem.NetCore
         /// <summary>
         /// Close the link, Separate.req is sent first if selected
         /// </summary>
-        public async ValueTask DisposeAsync()
+        public ValueTask DisposeAsync()
         {
-            if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+            var task = Volatile.Read(ref _disposing);
+            if (task != null) return new ValueTask(task);
 
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var existing = Interlocked.CompareExchange(ref _disposing, done.Task, null);
+            if (existing != null) return new ValueTask(existing);
+            return new ValueTask(DisposeCoreAsync(done));
+        }
+
+        private async Task DisposeCoreAsync(TaskCompletionSource done)
+        {
             try
             {
-                // Has to stay the first call, see OnConnectionChanged
-                await _connection.DisposeAsync();
-            }
-            catch (Exception ex)
-            {
-                _option.Log(LogLevel.Warning, "Error while closing connection", ex);
-            }
+                try
+                {
+                    // Has to stay the first call, see OnConnectionChanged
+                    await _connection.DisposeAsync();
+                }
+                catch (Exception ex)
+                {
+                    _option.Log(LogLevel.Warning, "Error while closing connection", ex);
+                }
 
-            _connected.TrySetException(new SecsGemConnectionException("Connection closed", code: SecsGemErrorCode.Closed));
-            _ = _connected.Task.Exception; // Observed, nobody may be waiting for it
-            _cts.Cancel();
-            _session.Dispose();
-            _onState(this, HsmsLinkState.Closed);
+                _connected.TrySetException(new SecsGemConnectionException("Connection closed", code: SecsGemErrorCode.Closed));
+                _ = _connected.Task.Exception; // Observed, nobody may be waiting for it
+                _cts.Cancel();
+                _session.Dispose();
+                _onState(this, HsmsLinkState.Closed);
+            }
+            finally
+            {
+                done.TrySetResult();
+            }
         }
 
         void ISecsGemLogger.MessageIn(RawMessage msg, int id)
@@ -309,7 +325,7 @@ namespace SecsGem.NetCore
 
         void ISecsGemLogger.Error(string msg, RawMessage message, Exception ex)
         {
-            if (_disposed != 0) return;
+            if (IsClosed) return;
 
             // A timeout of a message sent, its sender gets the exception. secs4net only passes the text, it names the id.
             if (_pending.Values.Any(id => msg.StartsWith($"T3 Timeout[id=0x{id:X8}]", StringComparison.OrdinalIgnoreCase)))

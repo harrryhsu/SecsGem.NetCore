@@ -13,7 +13,7 @@ namespace SecsGem.NetCore.Handler
         public override async Task Execute()
         {
             var id = Context.Message.Root[0].ToByte();
-            var text = Context.Message.Root[1].ReadText();
+            var text = Context.Message.Root[1].ReadRequiredText();
 
             var terminal = Context.Kernel.Feature.Terminals.FirstOrDefault(x => x.Id == id);
             if (terminal == null)

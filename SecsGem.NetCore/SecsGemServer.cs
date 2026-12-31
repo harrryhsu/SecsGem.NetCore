@@ -124,6 +124,7 @@ namespace SecsGem.NetCore
 
             _cts.Cancel();
             Traces.Dispose();
+            await _listening;
             await base.DisposeAsync();
             _storage?.Dispose();
         }
@@ -132,13 +133,16 @@ namespace SecsGem.NetCore
 
         #region Connection
 
+        private volatile Task _listening = Task.CompletedTask;
+
         private void Listen()
         {
+            if (Stopping.IsCancellationRequested) return;
             var link = Open(false);
             _option.Log(LogLevel.Information, $"SecsGem Listening At {_option.Target}");
 
             // DisposeAsync may have run before the link was there
-            if (Stopping.IsCancellationRequested) _ = link.DisposeAsync();
+            if (Stopping.IsCancellationRequested) link.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
 
         private async Task ListenAgain()
@@ -153,7 +157,8 @@ namespace SecsGem.NetCore
                 catch (Exception ex)
                 {
                     await ReportAsync(new SecsGemConnectionException("Listen failed", ex));
-                    await Task.Delay(1000);
+                    try { await Task.Delay(1000, Stopping); }
+                    catch (OperationCanceledException) { return; }
                 }
             }
         }
@@ -180,8 +185,8 @@ namespace SecsGem.NetCore
                     break;
 
                 case HsmsLinkState.Closed:
-                    _ = Task.Run(ListenAgain);
                     await State.MoveToAsync(GemConnectionState.Disconnected);
+                    if (!Stopping.IsCancellationRequested) _listening = Task.Run(ListenAgain);
                     break;
             }
         }

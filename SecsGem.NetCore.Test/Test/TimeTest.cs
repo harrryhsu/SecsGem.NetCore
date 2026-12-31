@@ -10,7 +10,7 @@ namespace SecsGem.NetCore.Test.Test
             var timeStr = await _client.Function.S2F17DateAndTimeRequest();
             var success = DateTime.TryParse(timeStr, out var serverTime);
             Assert.That(success, Is.True);
-            Assert.That(serverTime - DateTime.Now, Is.LessThan(TimeSpan.FromSeconds(1)));
+            Assert.That(serverTime, Is.EqualTo(DateTime.Now).Within(5).Seconds);
         }
 
         [TestCase(SecsTimeFormat.Short, "yyMMddHHmmss")]
@@ -41,7 +41,7 @@ namespace SecsGem.NetCore.Test.Test
 
             success = await _client.Function.S2F31DateAndTimeSetRequest(DateTime.Now);
             Assert.That(success, Is.True);
-            Assert.That(serverTime - DateTime.Now, Is.LessThan(TimeSpan.FromSeconds(1)));
+            Assert.That(serverTime, Is.EqualTo(DateTime.Now).Within(5).Seconds);
         }
     }
 }

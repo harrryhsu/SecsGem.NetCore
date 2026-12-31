@@ -12,7 +12,7 @@ namespace SecsGem.NetCore.Handler
 
         public override async Task Execute()
         {
-            var time = Context.Message.Root.ReadText();
+            var time = Context.Message.Root.ReadRequiredText();
             var success = await Context.Kernel.CallAsync(x => x.SetTime(time), false);
             await Context.ReplyAsync(B((byte)(success ? 0 : 1)));
         }

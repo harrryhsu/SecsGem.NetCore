@@ -7,6 +7,10 @@ namespace SecsGem.NetCore.Handler
     [SecsGemFunctionType(SecsGemFunctionType.Configuration)]
     public class SecsGemServerHandlerS2F33 : SecsGemServerStreamHandler
     {
+        internal const int MaxReports = 1000;
+
+        internal const int MaxVariablesPerReport = 1000;
+
         public override async Task Execute()
         {
             var reports = Context.Message.Root[1].Items
@@ -41,10 +45,13 @@ namespace SecsGem.NetCore.Handler
                 }
 
                 if (existing != null || add.Any(x => x.Id == id)) return SecsAck.DRACK.AlreadyDefined;
+                if (vids.Count > MaxVariablesPerReport) return SecsAck.DRACK.OutOfSpace;
                 var variables = vids.Select(f.FindVariable).ToList();
                 if (variables.Contains(null)) return SecsAck.DRACK.InvalidVid;
                 add.Add(new CollectionReport { Id = id, Variables = variables });
             }
+
+            if (f.CollectionReports.Count - remove.Count + add.Count > MaxReports) return SecsAck.DRACK.OutOfSpace;
 
             foreach (var x in remove)
             {

@@ -25,6 +25,7 @@ namespace SecsGem.NetCore.Handler
             {
                 var ec = current.EquipmentConstants.FirstOrDefault(x => x.Id == id);
                 if (ec == null) return SecsAck.EAC.OneOrMoreConstantDoNotExist;
+                if (constants.Any(x => x.Id == id)) return SecsAck.EAC.OneOrMoreValueOutOfRange;
                 if (!ec.IsValid(value, out var converted)) return SecsAck.EAC.OneOrMoreValueOutOfRange;
                 constants.Add(ec.CopyWith(converted));
             }

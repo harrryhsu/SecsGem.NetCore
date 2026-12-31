@@ -122,6 +122,9 @@ namespace SecsGem.NetCore.Test.Test
             new object[] { SecsValue.L(1), (SecsValue)1, null },
             new object[] { (SecsValue)1, SecsValue.L(1), null },
             new object[] { (SecsValue)1e300, (SecsValue)1.5f, null },
+            new object[] { (SecsValue)42, (SecsValue)true, null },
+            new object[] { (SecsValue)double.NaN, (SecsValue)true, null },
+            new object[] { (SecsValue)true, (SecsValue)1, null },
         };
 
         [TestCaseSource(nameof(Conversions))]

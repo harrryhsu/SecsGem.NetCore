@@ -50,12 +50,14 @@ namespace SecsGem.NetCore
             var variables = request[4].Items.Select(x => x.ToId()).ToList();
             var size = Number(request[3]);
             if (variables.Count == 0 || variables.Any(x => _kernel.Feature.FindVariable(x) is not IStatusVariable)) return SecsAck.TIAACK.UnknownVariable;
+            if (variables.Count > MaxValuesPerMessage) return SecsAck.TIAACK.TooManyVariables;
             if (!TryParsePeriod(request[1].ReadText(), out var period)) return SecsAck.TIAACK.InvalidPeriod;
             if (size == 0 || size > total || size > (ulong)(MaxValuesPerMessage / variables.Count)) return SecsAck.TIAACK.InvalidGroupSize;
             if (_traces.Count >= MaxTraces && !_traces.ContainsKey(id)) return SecsAck.TIAACK.TooManyTraces;
 
             Stop(id);
-            var cts = new CancellationTokenSource();
+            if (_kernel.Stopping.IsCancellationRequested) return SecsAck.TIAACK.Ok;
+            var cts = CancellationTokenSource.CreateLinkedTokenSource(_kernel.Stopping);
             _traces[id] = cts;
             _ = Task.Run(() => Run(id, cts, variables, period, total, (int)size));
             return SecsAck.TIAACK.Ok;
@@ -103,7 +105,7 @@ namespace SecsGem.NetCore
                     values.Clear();
                     try
                     {
-                        await _kernel.Spool.SendAsync(message);
+                        await _kernel.Spool.SendAsync(message, ct: cts.Token);
                     }
                     catch (SecsGemException ex)
                     {
@@ -126,10 +128,10 @@ namespace SecsGem.NetCore
             finally
             {
                 Interlocked.Add(ref _buffered, -buffered);
+                // Done or failed, a cancelled one is already gone
+                _traces.TryRemove(new(id, cts));
+                cts.Dispose();
             }
-
-            // Done or failed, a cancelled one is already gone
-            _traces.TryRemove(new(id, cts));
         }
 
         private static int CountItems(SecsValue item) => item.Format == ItemFormat.List ? 1 + item.Items.Sum(CountItems) : 1;

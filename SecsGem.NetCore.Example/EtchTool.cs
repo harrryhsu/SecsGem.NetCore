@@ -65,12 +65,13 @@ namespace SecsGem.NetCore.Example
         /// <returns>False if another lot is running</returns>
         public bool Start(string lot, string recipeName, Recipe recipe)
         {
+            CancellationTokenSource stop;
             lock (_lock)
             {
                 if (_stop != null) return false;
-                _stop = new();
+                stop = _stop = new();
             }
-            _ = Run(lot, recipeName, recipe, _stop.Token);
+            _ = Run(lot, recipeName, recipe, stop);
             return true;
         }
 
@@ -89,37 +90,40 @@ namespace SecsGem.NetCore.Example
         /// </summary>
         public void BreakChiller() => _chillerBroken = true;
 
-        private async Task Run(string lot, string recipeName, Recipe recipe, CancellationToken stop)
+        private async Task Run(string lot, string recipeName, Recipe recipe, CancellationTokenSource stop)
         {
             // Return to the caller first
             await Task.Yield();
-            SetState(ToolState.Executing);
-            LotStarted?.Invoke(lot, recipeName);
-            Pressure = recipe.Pressure;
             var completed = false;
             try
             {
+                SetState(ToolState.Executing);
+                LotStarted?.Invoke(lot, recipeName);
+                Pressure = recipe.Pressure;
                 for (var wafer = 1; wafer <= WafersPerLot; wafer++)
                 {
                     for (var step = 0; step < 5; step++)
                     {
-                        await Task.Delay(100, stop);
+                        await Task.Delay(100, stop.Token);
                         Temperature = Math.Round(recipe.Temperature + Random.Shared.NextDouble(), 1);
                         if (_chillerBroken) Temperature = MaxTemperature + 5;
                         // Pauses for everything that is not known to be fine
-                        if (!(Temperature <= MaxTemperature)) await CoolDown(recipe, stop);
+                        if (!(Temperature <= MaxTemperature)) await CoolDown(recipe, stop.Token);
                     }
                     WaferDone?.Invoke(lot, wafer, Temperature);
                 }
                 completed = true;
             }
             catch (OperationCanceledException) { }
-
-            Temperature = 22;
-            Pressure = 1000;
-            lock (_lock) _stop = null;
-            SetState(ToolState.Idle);
-            LotFinished?.Invoke(lot, completed);
+            finally
+            {
+                Temperature = 22;
+                Pressure = 1000;
+                lock (_lock) _stop = null;
+                stop.Dispose();
+                SetState(ToolState.Idle);
+                LotFinished?.Invoke(lot, completed);
+            }
         }
 
         private async Task CoolDown(Recipe recipe, CancellationToken stop)
