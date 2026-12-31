@@ -8,10 +8,6 @@ namespace SecsGem.NetCore.Handler
     [SecsGemLane(SecsGemLane.ProcessPrograms)]
     public class SecsGemServerHandlerS7F3 : SecsGemServerStreamHandler
     {
-        internal const int MaxPrograms = 1000;
-
-        internal const long MaxTotalBytes = 64 * 1024 * 1024;
-
         public override SecsValue? Busy => B((byte)SecsAck.ACKC7.PermissionNotGranted);
 
         public override async Task Execute()
@@ -23,7 +19,7 @@ namespace SecsGem.NetCore.Handler
             var programs = kernel.Feature.ProcessPrograms;
             var current = programs.FirstOrDefault(x => x.Id == id);
             var totalBytes = programs.Sum(x => (long)(x.Body?.Count ?? 0)) - (current?.Body?.Count ?? 0) + body.Length;
-            if ((current == null && programs.Count >= MaxPrograms) || totalBytes > MaxTotalBytes)
+            if ((current == null && programs.Count >= kernel._option.MaxProcessPrograms) || totalBytes > kernel._option.MaxProcessProgramBytes)
             {
                 await Context.ReplyAsync(B((byte)SecsAck.ACKC7.StorageLimitError));
                 return;

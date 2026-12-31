@@ -9,18 +9,8 @@ namespace SecsGem.NetCore
     /// </summary>
     internal sealed class TraceRunner : IDisposable
     {
-        // Both come from the network
-        private const int MaxTraces = 100;
-
-        private const int MaxValuesPerMessage = 100_000;
-
         // Rough size of an item object, small values are mostly that
         private const int ItemOverhead = 128;
-
-        /// <summary>
-        /// Samples waiting for their group to be complete, all traces together. The host chooses how many, but not how large a value is.
-        /// </summary>
-        internal long MaxBufferedBytes { get; set; } = 64 * 1024 * 1024;
 
         private long _buffered;
 
@@ -50,10 +40,11 @@ namespace SecsGem.NetCore
             var variables = request[4].Items.Select(x => x.ToId()).ToList();
             var size = Number(request[3]);
             if (variables.Count == 0 || variables.Any(x => _kernel.Feature.FindVariable(x) is not IStatusVariable)) return SecsAck.TIAACK.UnknownVariable;
-            if (variables.Count > MaxValuesPerMessage) return SecsAck.TIAACK.TooManyVariables;
+            var option = _kernel._option;
+            if (variables.Count > option.MaxTraceValuesPerMessage) return SecsAck.TIAACK.TooManyVariables;
             if (!TryParsePeriod(request[1].ReadText(), out var period)) return SecsAck.TIAACK.InvalidPeriod;
-            if (size == 0 || size > total || size > (ulong)(MaxValuesPerMessage / variables.Count)) return SecsAck.TIAACK.InvalidGroupSize;
-            if (_traces.Count >= MaxTraces && !_traces.ContainsKey(id)) return SecsAck.TIAACK.TooManyTraces;
+            if (size == 0 || size > total || size > (ulong)(option.MaxTraceValuesPerMessage / variables.Count)) return SecsAck.TIAACK.InvalidGroupSize;
+            if (_traces.Count >= option.MaxTraces && !_traces.ContainsKey(id)) return SecsAck.TIAACK.TooManyTraces;
 
             Stop(id);
             if (_kernel.Stopping.IsCancellationRequested) return SecsAck.TIAACK.Ok;
@@ -92,7 +83,7 @@ namespace SecsGem.NetCore
                     {
                         var size = value.Encode().Length + (CountItems(value) * ItemOverhead);
                         buffered += size;
-                        if (Interlocked.Add(ref _buffered, size) > MaxBufferedBytes) throw new InvalidOperationException("Too much data to keep, use a smaller group size");
+                        if (Interlocked.Add(ref _buffered, size) > _kernel._option.MaxTraceBufferedBytes) throw new InvalidOperationException("Too much data to keep, use a smaller group size");
                         values.Add(value);
                     }
                     sample++;

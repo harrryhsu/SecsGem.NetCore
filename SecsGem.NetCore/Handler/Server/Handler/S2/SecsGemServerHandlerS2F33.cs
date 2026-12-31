@@ -7,23 +7,20 @@ namespace SecsGem.NetCore.Handler
     [SecsGemFunctionType(SecsGemFunctionType.Configuration)]
     public class SecsGemServerHandlerS2F33 : SecsGemServerStreamHandler
     {
-        internal const int MaxReports = 1000;
-
-        internal const int MaxVariablesPerReport = 1000;
-
         public override async Task Execute()
         {
             var reports = Context.Message.Root[1].Items
                 .Select(x => (Id: x[0].ToId(), Variables: x[1].Items.Select(y => y.ToId()).ToList()))
                 .ToList();
 
-            await Context.ReplyAsync(B((byte)Context.Kernel.Feature.Edit(f => Define(f, reports))));
+            var option = Context.Kernel._option;
+            await Context.ReplyAsync(B((byte)Context.Kernel.Feature.Edit(f => Define(f, reports, option))));
         }
 
         /// <summary>
         /// Everything is checked before the first change
         /// </summary>
-        private static SecsAck.DRACK Define(SecsGemServerFeature f, List<(SecsId Id, List<SecsId> Variables)> reports)
+        private static SecsAck.DRACK Define(SecsGemServerFeature f, List<(SecsId Id, List<SecsId> Variables)> reports, SecsGemOption option)
         {
             if (reports.Count == 0)
             {
@@ -45,13 +42,13 @@ namespace SecsGem.NetCore.Handler
                 }
 
                 if (existing != null || add.Any(x => x.Id == id)) return SecsAck.DRACK.AlreadyDefined;
-                if (vids.Count > MaxVariablesPerReport) return SecsAck.DRACK.OutOfSpace;
+                if (vids.Count > option.MaxVariablesPerReport) return SecsAck.DRACK.OutOfSpace;
                 var variables = vids.Select(f.FindVariable).ToList();
                 if (variables.Contains(null)) return SecsAck.DRACK.InvalidVid;
                 add.Add(new CollectionReport { Id = id, Variables = variables });
             }
 
-            if (f.CollectionReports.Count - remove.Count + add.Count > MaxReports) return SecsAck.DRACK.OutOfSpace;
+            if (f.CollectionReports.Count - remove.Count + add.Count > option.MaxReports) return SecsAck.DRACK.OutOfSpace;
 
             foreach (var x in remove)
             {

@@ -318,7 +318,7 @@ namespace SecsGem.NetCore.Test.Test
             var ex = await AssertEx.ThrowAsync<SecsGemTransactionException>(() => _client.Function.Send(new SecsMessage(7, 3) { Body = L(L(), B(1)) }));
             Assert.That(ex.SecsMessage.F, Is.EqualTo(7));
 
-            var tooMany = Enumerable.Repeat(U4(1), SecsGemServerHandlerS2F33.MaxVariablesPerReport + 1).ToArray();
+            var tooMany = Enumerable.Repeat(U4(1), _server._option.MaxVariablesPerReport + 1).ToArray();
             var reply = await _client.Function.Send(new SecsMessage(2, 33) { Body = L(U4(0), L(L(U4(1), L(tooMany)))) });
             Assert.That((SecsAck.DRACK)reply.Root.ToByte(), Is.EqualTo(SecsAck.DRACK.OutOfSpace));
         }

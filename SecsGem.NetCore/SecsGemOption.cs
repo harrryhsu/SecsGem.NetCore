@@ -92,6 +92,41 @@ namespace SecsGem.NetCore
         /// </summary>
         public bool SpoolOverwrite { get; set; } = false;
 
+        /// <summary>
+        /// Server only, maximum number of reports the host can define with S2F33
+        /// </summary>
+        public int MaxReports { get; set; } = 1000;
+
+        /// <summary>
+        /// Server only, maximum number of variables in a single report defined with S2F33
+        /// </summary>
+        public int MaxVariablesPerReport { get; set; } = 1000;
+
+        /// <summary>
+        /// Server only, maximum number of process programs accepted with S7F3
+        /// </summary>
+        public int MaxProcessPrograms { get; set; } = 1000;
+
+        /// <summary>
+        /// Server only, maximum total size in bytes of all process programs accepted with S7F3
+        /// </summary>
+        public long MaxProcessProgramBytes { get; set; } = 64 * 1024 * 1024;
+
+        /// <summary>
+        /// Server only, maximum number of active traces started with S2F23
+        /// </summary>
+        public int MaxTraces { get; set; } = 100;
+
+        /// <summary>
+        /// Server only, maximum number of values in a single S6F1 trace message
+        /// </summary>
+        public int MaxTraceValuesPerMessage { get; set; } = 100_000;
+
+        /// <summary>
+        /// Server only, maximum bytes of samples waiting for their trace group to complete across all traces
+        /// </summary>
+        public long MaxTraceBufferedBytes { get; set; } = 64 * 1024 * 1024;
+
         internal bool LogsMessages => Logger?.IsEnabled(LogLevel.Debug) == true;
 
         internal void Log(LogLevel level, string message, Exception ex = null)

@@ -1226,7 +1226,7 @@ namespace SecsGem.NetCore.Test.Test
         [Test]
         public async Task Trace_With_Too_Much_Data_Stops()
         {
-            _server.Traces.MaxBufferedBytes = 10_000;
+            _server._option.MaxTraceBufferedBytes = 10_000;
             _server.Feature.Edit(f => f.StatusVariables[0].Value = new string('X', 1000));
             var ids = Enumerable.Repeat((SecsId)1, 4).ToArray();
             await _client.Function.S2F23TraceInitializeSend("BIG", TimeSpan.FromMilliseconds(20), 100, 100, ids);
@@ -1243,7 +1243,7 @@ namespace SecsGem.NetCore.Test.Test
         public async Task Trace_Counts_Small_Values_Too()
         {
             // 100 samples are 300 bytes on the wire but 100 objects in memory
-            _server.Traces.MaxBufferedBytes = 5_000;
+            _server._option.MaxTraceBufferedBytes = 5_000;
             _server.Feature.Edit(f => f.StatusVariables[0].Value = (byte)1);
             await _client.Function.S2F23TraceInitializeSend(1, TimeSpan.FromMilliseconds(10), 100, 100, new SecsId[] { 1 });
             await TaskHelperWait(() => _server.Traces.Count == 0);

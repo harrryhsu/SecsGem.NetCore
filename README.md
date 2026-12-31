@@ -296,6 +296,9 @@ Only for the equipment:
 | `InitialControlState` | `HostOffline` | Control state after the start |
 | `SpoolMax`, `SpoolMaxBytes` | 10000, 100 MB | Limits for spooling, `SpoolMax = 0` turns it off |
 | `SpoolOverwrite` | `false` | Drop the oldest message instead of the new one |
+| `MaxReports`, `MaxVariablesPerReport` | 1000, 1000 | Limits for reports defined with S2F33 |
+| `MaxProcessPrograms`, `MaxProcessProgramBytes` | 1000, 64 MB | Limits for process programs accepted with S7F3 |
+| `MaxTraces`, `MaxTraceValuesPerMessage`, `MaxTraceBufferedBytes` | 100, 100000, 64 MB | Limits for traces started with S2F23 |
 
 ## Messages
 
