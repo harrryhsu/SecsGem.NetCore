@@ -11,8 +11,6 @@ namespace SecsGem.NetCore.Handler
 
         public string Lane { get; set; }
 
-        public int LaneMaxParallelism { get; set; } = 1;
-
         public int Stream { get; set; }
 
         public int Function { get; set; }

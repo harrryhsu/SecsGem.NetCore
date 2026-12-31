@@ -17,7 +17,7 @@ namespace SecsGem.NetCore.Handler
     }
 
     /// <summary>
-    /// Runs the handler on a named lane, with up to maxParallelism messages at a time (default 1, in order).
+    /// Runs the handler on a named serial lane, one message at a time in order.
     /// Without it the handler runs on the shared parallel channel.
     /// </summary>
     [AttributeUsage(AttributeTargets.Class)]
@@ -25,13 +25,9 @@ namespace SecsGem.NetCore.Handler
     {
         public string Lane { get; }
 
-        public int MaxParallelism { get; }
-
-        public SecsGemLaneAttribute(string lane, int maxParallelism = 1)
+        public SecsGemLaneAttribute(string lane)
         {
-            if (maxParallelism < 1) throw new ArgumentOutOfRangeException(nameof(maxParallelism), "Must be at least 1");
             Lane = lane;
-            MaxParallelism = maxParallelism;
         }
     }
 }
