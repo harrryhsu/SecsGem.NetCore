@@ -2,6 +2,7 @@
 **/obj
 **/bin
 **/.vs
+**/.idea
 
 **/Asset
 !**/Asset/.gitignore
