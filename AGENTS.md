@@ -43,7 +43,7 @@ Folders are for us, namespaces for users: everything is in `SecsGem.NetCore`, so
 ## Rules that are easy to break
 
 - secs4net stays in `Connection/` and `Message/`. Everything else reads and builds bodies with `SecsValue`, whose reads throw `SecsValueException` for a wrong shape. A reply that throws that is the other side's fault (`SecsGemTransactionException.Guard`), anything else is ours: do not catch more to blame the peer.
-- Anything from the network is untrusted. Put a limit on what the host can make the equipment keep or do (see `TraceRunner`: number of traces, values per message, buffered bytes).
+- Anything from the network is untrusted. Put a limit on what the host can make the equipment keep or do, and expose it on `SecsGemOption` with a sensible default (see `MaxReports`, `MaxProcessPrograms`, and `MaxTraces` used by `TraceRunner`).
 - User code (`ISecsGemEquipment`) can block, throw or run at the same time as other calls. Do not call it under a lock, and document what happens if it throws (see the table in the README).
 - Call user code only through `CallAsync` with a fallback or `NotifyAsync`. They report what it throws.
 - Messages are dispatched without waiting: past `SecsGemOption.MaxRunningHandlers` the host gets the handler's `Busy` reply right away. Every handler counts toward the limit.
