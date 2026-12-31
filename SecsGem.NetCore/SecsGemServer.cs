@@ -127,6 +127,7 @@ namespace SecsGem.NetCore
             Traces.Dispose();
             await _listening;
             await base.DisposeAsync();
+            Handler.Dispose();
             _storage?.Dispose();
         }
 

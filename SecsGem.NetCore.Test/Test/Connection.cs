@@ -57,7 +57,7 @@ namespace SecsGem.NetCore.Test.Test
                 Assert.That(await _server.Function.S1F13EstablishCommunicationRequest(), Is.True);
                 Assert.That(errors, Is.Empty);
 
-                await _client.DisposeAsync();
+                await _client.Disconnect();
                 await _server.State.WaitForConnection(GemConnectionState.Disconnected);
                 await Task.Delay(100);
                 errors.Clear();

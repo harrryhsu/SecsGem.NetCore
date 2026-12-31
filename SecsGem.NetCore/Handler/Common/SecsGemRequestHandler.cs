@@ -6,7 +6,7 @@ namespace SecsGem.NetCore.Handler
     /// <summary>
     /// Finds the handler of a message and makes sure the other side gets an answer
     /// </summary>
-    public abstract class SecsGemRequestHandler<TKernel, THandler>
+    public abstract class SecsGemRequestHandler<TKernel, THandler> : IDisposable
         where TKernel : SecsGemPeer<THandler>
         where THandler : class, ISecsGemHandler
     {
@@ -16,6 +16,8 @@ namespace SecsGem.NetCore.Handler
         /// Handlers running or waiting for their lane, see SecsGemOption.MaxRunningHandlers
         /// </summary>
         private int _running;
+
+        private readonly CancellationTokenSource _cts = new();
 
         /// <summary>
         /// Lanes that run one after the other, created when a message for that lane arrives
@@ -37,11 +39,14 @@ namespace SecsGem.NetCore.Handler
 
             private readonly int _maxWorkers;
 
+            private readonly CancellationToken _ct;
+
             private int _workers;
 
-            public Lane(int maxWorkers = 1)
+            public Lane(int maxWorkers, CancellationToken ct)
             {
                 _maxWorkers = maxWorkers;
+                _ct = ct;
                 _queue = Channel.CreateUnbounded<Func<Task>>(new() { SingleReader = maxWorkers == 1 });
             }
 
@@ -65,18 +70,25 @@ namespace SecsGem.NetCore.Handler
             /// </summary>
             private async Task Read()
             {
-                await foreach (var work in _queue.Reader.ReadAllAsync()) await work();
+                try
+                {
+                    await foreach (var work in _queue.Reader.ReadAllAsync(_ct)) await work();
+                }
+                catch (OperationCanceledException)
+                { }
             }
         }
 
         private protected SecsGemRequestHandler(TKernel kernel)
         {
-            _parallel = new Lane(kernel._option.MaxRunningHandlers);
+            _parallel = new Lane(kernel._option.MaxRunningHandlers, _cts.Token);
             foreach (var x in Assembly.GetExecutingAssembly().GetTypes())
             {
                 if (x.IsAssignableTo(typeof(SecsGemStreamHandler<TKernel>)) && !x.IsAbstract) Register(x);
             }
         }
+
+        public void Dispose() => _cts.Cancel();
 
         /// <summary>
         /// Add a handler for a message, or replace the existing one
@@ -140,7 +152,7 @@ namespace SecsGem.NetCore.Handler
             {
                 if (!_lanes.TryGetValue(name, out var lane))
                 {
-                    lane = new Lane(1);
+                    lane = new Lane(1, _cts.Token);
                     _lanes[name] = lane;
                 }
                 return lane;

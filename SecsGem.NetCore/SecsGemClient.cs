@@ -120,5 +120,11 @@ namespace SecsGem.NetCore
         {
             return Handler.Handle(new SecsGemRequestContext<SecsGemClient>(this, link, message));
         }
+
+        public override async ValueTask DisposeAsync()
+        {
+            await base.DisposeAsync();
+            Handler.Dispose();
+        }
     }
 }
